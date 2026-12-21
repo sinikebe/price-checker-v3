@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "price-checker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-21",
+  // Files in public/ are served as they are. Any other request reaches src/index.ts.
+  "assets": {
+    "directory": "./public/"
+  },
+  "observability": {
+    "enabled": true
+  }
+}
