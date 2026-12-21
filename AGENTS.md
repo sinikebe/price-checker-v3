@@ -2,6 +2,11 @@
 
 ## Cadre du projet
 
+Ce dépôt est public. Son code, son historique, les issues, les PR et les artefacts
+de CI doivent pouvoir être consultés sans exposer de secrets ni de données privées.
+Le champ npm `private: true` empêche la publication accidentelle sur npm ; il ne
+décrit pas la visibilité GitHub et doit être conservé.
+
 La V3 reprend les fonctionnalités utiles de la V2 une par une, après validation de leur intérêt. Lire le [README](README.md) et le code actuel avant de proposer une architecture. Les choix retenus sont un Worker TypeScript et un site en HTML, CSS et modules JavaScript avec types JSDoc, sans framework ni étape de build. Il n'y a pas de compte : les réglages restent sur l'appareil dans `localStorage`. La base de données sera choisie avec la première fonctionnalité qui en a besoin.
 
 La première interface présente le concept et un volet de sélection des magasins. Les enseignes et magasins de `public/app/retailers.js` sont fictifs : ne pas les présenter comme un accès réel aux enseignes.
@@ -38,7 +43,7 @@ Les issues servent au suivi des bugs, des PoC et des choix de produit ; les fich
 4. Réserver `Closes #…` aux issues dont la clôture est réellement souhaitée. Une fusion vers `dev` ne déclenche pas la clôture automatique réservée à la branche par défaut : ne pas annoncer une issue fermée sans le vérifier.
 5. Passer la PR en **Ready for review** quand le travail et ses vérifications sont terminés. Signaler un contrôle en attente ou un blocage ; ne pas confondre « PR créée » et « CI réussie ».
 6. La fusion reste soumise à une instruction explicite de l'utilisateur, après revue et réussite des contrôles sur la dernière révision. Ne pas fusionner ni activer l'auto-merge de sa propre initiative.
-7. `dev` et `main` sont permanentes. Ne supprimer une branche de travail qu'après sa fusion et après avoir vérifié qu'elle ne contient aucun nouveau commit à préserver. Ne pas supposer qu'un nettoyage automatique existe.
+7. `dev` et `main` sont permanentes. Le workflow `Suivi après fusion` supprime les branches de travail du dépôt après la réussite du suivi de version (ou lorsqu'il ne s'applique pas). Il conserve les branches de forks et toute branche ayant avancé depuis la fusion, avec une vérification atomique du commit attendu. Ne pas contourner ces protections ni supprimer une branche non fusionnée.
 
 Une revue préalable à la fusion doit être indépendante et chercher les contre-exemples : un autre agent qui n'a pas implémenté le changement, ou un relecteur humain. Fournir la demande, les références utiles et le commit exact, sans suggérer de conclusion. Vérifier les cas limites même avec une CI verte et faire revérifier les corrections sur la dernière révision. Consigner les constats vérifiés et les limites des essais dans la PR ; une relecture par l'auteur ne remplace pas cette revue indépendante.
 
@@ -86,7 +91,7 @@ npm run typecheck
 npm test
 ```
 
-`typecheck` régénère les types Workers, vérifie les tests et les types JSDoc des scripts du site. `npm test` exécute Vitest dans le moteur Workers. Ces contrôles sont ceux de la CI ; ne pas les affaiblir pour obtenir un résultat vert.
+`typecheck` régénère les types Workers, vérifie les tests et les types JSDoc des scripts du site. `npm test` vérifie le suivi de version et le nettoyage des branches dans des dépôts Git jetables puis exécute Vitest dans le moteur Workers. Ces contrôles sont ceux de la CI ; ne pas les affaiblir pour obtenir un résultat vert.
 
 - Pour un changement de comportement, ajouter ou adapter les tests qui vérifient le contrat et les régressions plausibles. Préférer des fixtures minimales, anonymisées et reproductibles aux appels systématiques aux enseignes en CI.
 - Pour une modification documentaire seule, vérifier les liens, les commandes, la cohérence avec le code et `git diff --check`. Ne pas ajouter des tests qui recopient le texte ou l'implémentation ; laisser les contrôles existants de la PR s'exécuter.
@@ -96,8 +101,32 @@ npm test
 
 ## Confidentialité et périmètre
 
-Respecter la visibilité de chaque dépôt. Le code des connecteurs privés reste dans son dépôt ; ne pas le recopier dans le site, ses fixtures ou une PR publique. Partager uniquement les contrats et exemples nécessaires, sans données privées.
+Les contributions de ce dépôt sont publiques dès leur publication, même sur une
+branche de travail ou une PR en brouillon. Relire le diff et les fichiers ajoutés
+avant de pousser. Utiliser des exemples fictifs dans les fixtures et la documentation ;
+ne pas publier des captures ou dumps bruts issus d'une session authentifiée.
+
+Le dépôt des connecteurs est distinct et reste privé. Ne pas recopier son code,
+ses captures internes ou ses configurations dans la V3. Les contrats d'échange et
+exemples nécessaires peuvent être documentés ici après retrait des données privées.
+
+Les workflows de PR doivent fonctionner sans secret ni accès à la production,
+notamment pour les contributions de forks. Ne pas exécuter le code d'une PR non
+fusionnée avec les droits d'écriture ou les secrets d'un workflow privilégié.
 
 Ne jamais versionner ni inclure dans les logs, captures, issues ou PR des identifiants de connexion, cookies, jetons, secrets, adresses personnelles, paniers privés ou exports de production. Utiliser des exemples fictifs et des fixtures nettoyées. Les secrets Workers se configurent par les mécanismes prévus par Cloudflare, hors du code versionné.
 
 Une demande sur la V3 n'autorise pas une modification de la V2, de la production ou du dépôt des connecteurs. Signaler les besoins transversaux et conserver le périmètre explicitement convenu.
+
+## Suivi des versions
+
+Suivre [les règles de version](docs/versioning.md) : patch après une fusion
+fonctionnelle vers `dev`, mineure après une fusion fonctionnelle vers `main`, majeure
+sur décision explicite avec `version:major` sur une PR vers `main`. Les changements
+de documentation et de tests seuls ne changent pas la version.
+
+Les tags `suivi-version/X.Y.Z` sont la source de vérité. Ne pas ajouter un numéro
+concurrent dans `package.json`, ne pas créer un commit automatique de version et ne
+pas déplacer un tag publié. `version:skip` et `version:force` sont des exceptions
+intentionnelles à expliquer dans la PR. Vérifier le résultat du workflow après fusion ;
+un suivi de version réussi ne prouve pas qu'un déploiement a réussi.
