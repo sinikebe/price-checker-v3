@@ -1,0 +1,101 @@
+# Consignes pour les agents — Price Checker V3
+
+## Cadre du projet
+
+La V3 reprend les fonctionnalités utiles de la V2 une par une, après validation de leur intérêt. Lire le [README](README.md) et le code actuel avant de proposer une architecture : le dépôt commence par un Worker TypeScript, des fichiers statiques et une route de santé. La base de données, les comptes et le framework d'interface ne sont pas encore choisis.
+
+- Garder une solution simple, avec une dépendance ou une couche supplémentaire seulement lorsqu'un besoin actuel la justifie.
+- Valider le concept par des preuves de faisabilité (PoC) avant de généraliser. Ne pas importer en bloc le code, le schéma ou les données de la V2, ni ajouter une compatibilité V2 par anticipation.
+- Le développement de la V2 est en pause pendant cette évaluation. Ses instances de développement ne doivent pas être relancées sans demande ; sa production reste distincte et en service.
+- Le site et l'API doivent fonctionner sur Cloudflare Workers dans le cadre gratuit défini par le README. Ne pas ajouter un serveur à administrer ou une offre payante pour masquer une limite du PoC.
+- Les instructions explicites de l'utilisateur priment sur ce document. Respecter les décisions et autorisations déjà données ; ne pas demander de nouveau une confirmation acquise.
+
+## Avant de commencer un sujet
+
+1. Rechercher les issues et PR ouvertes et fermées qui concernent le sujet. Lire les descriptions, commentaires et liens utiles pour retrouver les décisions et les critères de validation.
+2. Vérifier la branche, les modifications locales et les consignes applicables aux fichiers concernés. Préserver le travail déjà présent et celui des autres intervenants.
+3. Définir le résultat observable et le plus petit changement qui permet de le vérifier. Avancer sur les parties indépendantes lorsqu'une décision reste ouverte.
+4. Distinguer une information constatée dans le code, un comportement testé et une hypothèse. Ne pas présenter une configuration de déploiement comme une instance effectivement vérifiée.
+
+## Suivi et décisions
+
+Les issues servent au suivi des bugs, des PoC et des choix de produit ; les fichiers versionnés décrivent le fonctionnement et les consignes durables. Respecter le format explicitement demandé. Une petite modification documentaire demandée avec une PR peut être suivie directement dans cette PR, sans créer un ticket artificiel.
+
+- Avant d'ouvrir une issue, chercher les doublons, y compris parmi les issues fermées. Compléter le suivi existant lorsqu'il décrit le même problème.
+- Pour un bug, préciser l'environnement, les étapes de reproduction, le résultat attendu, le résultat observé et l'impact. Indiquer ce qui n'a pas pu être reproduit.
+- Utiliser les labels existants pertinents, les responsables, jalons, sous-issues, dépendances et champs de Project lorsqu'ils sont disponibles et utiles. Ne pas inventer une organisation absente du dépôt.
+- Pour une décision de produit ou une architecture engageante, présenter les options et leurs conséquences dans l'issue, avec une case par option et une recommandation motivée. Indiquer si les choix sont exclusifs. L'utilisateur peut répondre dans la conversation.
+- Une fois le choix validé, consigner la décision et sa date dans le corps de l'issue. Garder les options écartées et leurs raisons dans un commentaire plutôt que perdre la trace.
+- Résoudre les détails d'implémentation courants dans le périmètre autorisé. Demander une clarification seulement si une ambiguïté change réellement le résultat, le périmètre ou les conséquences.
+
+## Branches et pull requests
+
+1. Partir de `dev` à jour et travailler sur une branche dédiée. Si une issue existe, la lier dans **Development** et inclure son numéro dans un nom descriptif ; sinon utiliser un nom court comme `docs/consignes-agents` ou `feat/recherche-magasins`.
+2. Ne pas pousser directement sur `dev` ou `main`. Un travail demandé « en local » reste local jusqu'à l'autorisation de publier. Une demande de PR autorise la publication de sa branche et de la PR correspondante.
+3. Créer la PR en **Draft**, normalement vers `dev`. Décrire le besoin, le comportement obtenu, les validations et leurs limites ; relier les issues concernées. Réécrire le titre et la description si le périmètre change.
+4. Réserver `Closes #…` aux issues dont la clôture est réellement souhaitée. Une fusion vers `dev` ne déclenche pas la clôture automatique réservée à la branche par défaut : ne pas annoncer une issue fermée sans le vérifier.
+5. Passer la PR en **Ready for review** quand le travail et ses vérifications sont terminés. Signaler un contrôle en attente ou un blocage ; ne pas confondre « PR créée » et « CI réussie ».
+6. La fusion reste soumise à une instruction explicite de l'utilisateur, après revue et réussite des contrôles sur la dernière révision. Ne pas fusionner ni activer l'auto-merge de sa propre initiative.
+7. `dev` et `main` sont permanentes. Ne supprimer une branche de travail qu'après sa fusion et après avoir vérifié qu'elle ne contient aucun nouveau commit à préserver. Ne pas supposer qu'un nettoyage automatique existe.
+
+Une revue préalable à la fusion doit être indépendante et chercher les contre-exemples : un autre agent qui n'a pas implémenté le changement, ou un relecteur humain. Fournir la demande, les références utiles et le commit exact, sans suggérer de conclusion. Vérifier les cas limites même avec une CI verte et faire revérifier les corrections sur la dernière révision. Consigner les constats vérifiés et les limites des essais dans la PR ; une relecture par l'auteur ne remplace pas cette revue indépendante.
+
+## Conduire un PoC
+
+Avant l'implémentation, noter ce que le PoC doit prouver, le scénario représentatif, les critères de réussite et la limite qui le rendrait inutilisable. Adapter l'effort au risque : ne pas transformer chaque petite modification en étude d'architecture.
+
+- Vérifier le parcours complet avec des données représentatives, y compris résultat vide, indisponibilité, erreur et délai dépassé lorsqu'ils concernent le scénario.
+- Pour une dépendance externe ou une limite Cloudflare, consulter la documentation officielle actuelle et relever les contraintes pertinentes. Distinguer temps CPU, durée totale, nombre de requêtes et sous-requêtes, stockage et volumes de données.
+- Mesurer ce qui compte pour le PoC et préciser le contexte de la mesure. Un test local ou une réponse simulée ne prouve ni le fonctionnement en Preview ni l'accès réel à un site marchand.
+- Un contournement qui ajoute du coût, de l'infrastructure ou des données non prévues est un choix de projet, pas une correction silencieuse. En cas de limite bloquante, suspendre la généralisation concernée et présenter le constat, les essais et les alternatives.
+- Conserver dans l'issue ou la PR le scénario, la révision testée, les résultats et ce qui reste à confirmer. Actualiser le README lorsque le PoC devient une fonctionnalité retenue.
+
+## Développer sur Cloudflare
+
+Les points d'entrée actuels sont `src/index.ts`, `public/`, `test/`, `wrangler.jsonc` et `package.json`. Garder la configuration et les commandes documentées cohérentes avec ces fichiers.
+
+- Utiliser les versions du verrou npm et la date de compatibilité du projet. Vérifier les API et options Workers dans leur documentation actuelle avant de s'appuyer sur un comportement supposé.
+- Générer les types des bindings avec `npm run types` ; ne pas maintenir une seconde définition manuelle d'`Env`. Le fichier généré `worker-configuration.d.ts` reste hors Git.
+- N'introduire une base, un cache, une file ou un framework que pour la fonctionnalité en cours. Définir les données conservées et leur utilité avant de choisir le stockage.
+- Garder les ressources, secrets et données de production séparés de ceux de dev et des Previews. Vérifier les règles d'héritage des bindings dans `previews` avant un changement de configuration.
+- Un push peut déclencher une Preview Cloudflare. Vérifier la branche et la cible ; ne pas lancer `npm run deploy` ou un déploiement de production sans autorisation correspondante.
+- Une Preview publique, même avec `noindex`, n'est pas un espace privé. N'y exposer aucune donnée personnelle ou de production pour faciliter un test.
+- Lorsqu'une fonctionnalité nécessite un diagnostic, utiliser des logs structurés sans secrets ni données personnelles. Vérifier la disponibilité des traces séparément des logs et leur coût avant de les activer.
+
+## Fiabilité des produits et des prix
+
+Appliquer ces règles aux fonctionnalités qui manipulent ces données, sans construire leur modèle complet à l'avance.
+
+- Distinguer l'identité d'une référence (EAN ou identifiant de l'enseigne), son conditionnement et une similarité choisie par l'utilisateur. Un nom proche ou un prix identique ne suffit pas à fusionner deux références.
+- Associer un relevé à sa source, sa date, son magasin ou sa destination de livraison et son mode de récupération. Ne pas supposer les assortiments ou prix identiques entre drive, livraison et magasin physique.
+- Séparer le prix du produit des frais de livraison et des remises conditionnelles. Un prix absent ou un produit indisponible ne vaut jamais zéro.
+- Comparer des unités compatibles : kg avec kg, litre avec litre, pièce avec pièce. Conserver le contenu réel du conditionnement et expliciter toute conversion ; ne pas additionner des prix unitaires d'unités différentes comme un total de panier.
+- Quand l'utilisateur demande le moins cher à l'unité, choisir d'abord la référence sur ce critère, puis calculer le nombre de contenants nécessaire. Distinguer coût réellement payé et coût au prorata.
+- Ne pas recopier par défaut un catalogue externe ou celui de la V2. Décider, pour la fonctionnalité retenue, quelles informations propres au projet doivent être conservées et lesquelles peuvent être obtenues à la source.
+- Pour les sites marchands, limiter et espacer les essais, réutiliser les données de test adaptées et signaler les blocages. Ne pas contourner les contrôles d'accès ou les challenges ; solliciter l'utilisateur quand une action manuelle est nécessaire.
+
+## Vérifications
+
+Utiliser Node.js dans la version requise par `package.json`. Les commandes actuelles à la racine du dépôt sont :
+
+```sh
+npm ci
+npm run typecheck
+npm test
+```
+
+`typecheck` régénère les types Workers et vérifie aussi les tests. `npm test` exécute Vitest dans le moteur Workers. Ces contrôles sont ceux de la CI ; ne pas les affaiblir pour obtenir un résultat vert.
+
+- Pour un changement de comportement, ajouter ou adapter les tests qui vérifient le contrat et les régressions plausibles. Préférer des fixtures minimales, anonymisées et reproductibles aux appels systématiques aux enseignes en CI.
+- Pour une modification documentaire seule, vérifier les liens, les commandes, la cohérence avec le code et `git diff --check`. Ne pas ajouter des tests qui recopient le texte ou l'implémentation ; laisser les contrôles existants de la PR s'exécuter.
+- Quand une interface existe, jouer le parcours concerné dans le navigateur : affichage étroit, clavier, sélection, chargement, erreur et reprise selon le changement. Garder les libellés compréhensibles pour l'utilisateur, sans détails internes inutiles.
+- Après une correction, relancer les contrôles concernés. Une fois les contrôles requis réussis, ne pas multiplier les exécutions sans nouvelle modification ni doute concret.
+- Dans le compte rendu, distinguer tests locaux, CI et essais réels. Donner les résultats et les limites constatées, sans annoncer un essai non effectué.
+
+## Confidentialité et périmètre
+
+Respecter la visibilité de chaque dépôt. Le code des connecteurs privés reste dans son dépôt ; ne pas le recopier dans le site, ses fixtures ou une PR publique. Partager uniquement les contrats et exemples nécessaires, sans données privées.
+
+Ne jamais versionner ni inclure dans les logs, captures, issues ou PR des identifiants de connexion, cookies, jetons, secrets, adresses personnelles, paniers privés ou exports de production. Utiliser des exemples fictifs et des fixtures nettoyées. Les secrets Workers se configurent par les mécanismes prévus par Cloudflare, hors du code versionné.
+
+Une demande sur la V3 n'autorise pas une modification de la V2, de la production ou du dépôt des connecteurs. Signaler les besoins transversaux et conserver le périmètre explicitement convenu.
