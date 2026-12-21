@@ -74,3 +74,10 @@ Réglages du build dans Cloudflare (Workers & Pages → `price-checker` → Sett
 ## Limites à garder en tête
 
 L'offre gratuite accorde 10 ms de processeur par requête et 100 000 requêtes par jour ([limites Cloudflare](https://developers.cloudflare.com/workers/platform/limits/)). Les fichiers de `public/` ne comptent pas. Chaque fonctionnalité doit tenir dans ce cadre.
+
+## Versions
+
+Les versions sont suivies par des tags Git après fusion : patch vers `dev`, mineure
+vers `main`, majeure sur décision explicite. Documentation et tests seuls conservent
+le numéro. `npm run version:show` affiche la version du checkout. Voir les
+[règles de version](docs/versioning.md) et les [consignes de contribution des agents](AGENTS.md).

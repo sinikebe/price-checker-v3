@@ -1,0 +1,75 @@
+name: Suivi après fusion
+on:
+  pull_request:
+    types: [closed]
+permissions: {}
+jobs:
+  version:
+    if: github.event.pull_request.merged == true && contains(fromJSON('["dev", "main"]'), github.event.pull_request.base.ref)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: version-tracking
+      queue: max
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Tester les transitions dans des dépôts jetables
+        run: node --test scripts/test-version.mjs
+      - name: Lire tous les fichiers de la PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" > "$RUNNER_TEMP/version-files.json"
+      - name: Enregistrer la fusion
+        id: version
+        run: node scripts/version.mjs record --event "$GITHUB_EVENT_PATH" --files "$RUNNER_TEMP/version-files.json" --output "$GITHUB_OUTPUT"
+      - name: Publier uniquement le tag
+        if: steps.version.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          MERGED_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$MERGED_SHA"
+      - name: Résumer le suivi
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          REASON: ${{ steps.version.outputs.reason }}
+        run: printf 'Version `%s` — %s\n' "$VERSION" "$REASON" >> "$GITHUB_STEP_SUMMARY"
+  cleanup:
+    needs: version
+    if: >-
+      always() && github.event.pull_request.merged == true &&
+      (needs.version.result == 'success' || needs.version.result == 'skipped') &&
+      github.event.pull_request.head.repo.id == github.event.repository.id &&
+      github.event.pull_request.head.ref != 'main' && github.event.pull_request.head.ref != 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Supprimer uniquement la branche au commit fusionné
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_CONFIG_GLOBAL: ${{ runner.temp }}/cleanup-gitconfig
+          SOURCE_BRANCH: ${{ github.event.pull_request.head.ref }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh auth setup-git --hostname github.com
+          node scripts/cleanup-branch.mjs --branch "$SOURCE_BRANCH" --sha "$EXPECTED_SHA" --remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" >> "$GITHUB_STEP_SUMMARY"
