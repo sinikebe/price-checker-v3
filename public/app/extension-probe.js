@@ -1,0 +1,84 @@
+// @ts-check
+// Public handshake contract only; no retailer implementation or automatic requests.
+/** @typedef {{version: string, revision: string, search: string[], stores: string[]}} ExtensionInfo */
+const BRANDS = /** @type {Record<string, string>} */ ({
+  carrefour: 'Carrefour', auchan: 'Auchan', intermarche: 'Intermarché', coursesu: 'U', chronodrive: 'Chronodrive',
+});
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+function record(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
+
+/** @param {unknown} value @returns {string[] | null} */
+function brands(value) {
+  if (!record(value) || value.version !== 1 || !Array.isArray(value.targets) || value.targets.length > 32) return null;
+  const found = new Set();
+  for (const target of value.targets) {
+    if (!record(target) || typeof target.adapter !== 'string') return null;
+    if (Object.hasOwn(BRANDS, target.adapter)) found.add(BRANDS[target.adapter]);
+  }
+  return [...found];
+}
+
+/** Parse only the fields needed for diagnostics; never retain raw extension messages.
+ * @param {unknown} value @param {string} id @returns {ExtensionInfo | null} */
+export function parsePong(value, id) {
+  if (!record(value) || value.source !== 'pc-ext' || value.type !== 'pong' || value.id !== id ||
+      value.connector_id !== 'basket_browser' || typeof value.version !== 'string' ||
+      !/^\d{1,5}(?:\.\d{1,5}){0,3}$/.test(value.version) || typeof value.revision !== 'string' ||
+      !/^[a-f0-9]{40}$/.test(value.revision)) return null;
+  const search = brands(value.search), stores = brands(value.store_locator);
+  if (!search || !stores) return null;
+  return { version: value.version, revision: value.revision, search, stores };
+}
+
+/** @typedef {'connected' | 'different-package' | 'multiple' | 'incompatible' | 'absent' | 'wrong-site' | 'error'} ProbeState */
+/** @param {ExtensionInfo[]} replies @param {boolean} invalid
+ * @param {{version: string, revision: string}} expected @returns {ProbeState} */
+export function resultState(replies, invalid, expected) {
+  if (replies.length > 1 || (invalid && replies.length > 0)) return 'multiple';
+  if (invalid) return 'incompatible';
+  if (!replies.length) return 'absent';
+  return replies[0].version === expected.version && replies[0].revision === expected.revision ? 'connected' : 'different-package';
+}
+
+/** @typedef {{source: unknown, origin: string, data: unknown}} ProbeMessage */
+/** @typedef {{location: {origin: string}, setTimeout: (callback: () => void, delay: number) => number,
+ * clearTimeout: (id: number) => void,
+ * addEventListener: (type: 'message', listener: (event: ProbeMessage) => void) => void,
+ * removeEventListener: (type: 'message', listener: (event: ProbeMessage) => void) => void,
+ * postMessage: (message: unknown, targetOrigin: string) => void}} ProbeHost */
+/** Collect all responses for a short window, so duplicate installed packages are not hidden.
+ * @param {ProbeHost} win @param {number} [timeout] @returns {Promise<{replies: ExtensionInfo[], invalid: boolean}>} */
+export function probe(win, timeout = 2500) {
+  const id = 'probe-' + crypto.randomUUID();
+  return new Promise((resolve, reject) => {
+    /** @type {ExtensionInfo[]} */
+    const replies = [];
+    let invalid = false;
+    /** @param {ProbeMessage} event */
+    const receive = event => {
+      if (event.source !== win || event.origin !== win.location.origin || !record(event.data) ||
+          event.data.source !== 'pc-ext' || event.data.type !== 'pong' || event.data.id !== id) return;
+      const info = parsePong(event.data, id);
+      if (info) { if (replies.length < 2) replies.push(info); } else invalid = true;
+    };
+    const finish = () => { win.removeEventListener('message', receive); resolve({ replies, invalid }); };
+    const timer = win.setTimeout(finish, timeout);
+    win.addEventListener('message', receive);
+    try { win.postMessage({ source: 'pc-app', type: 'ping', id }, win.location.origin); }
+    catch (error) { win.clearTimeout(timer); win.removeEventListener('message', receive); reject(error); }
+  });
+}
+
+/** Explicit allowlist: no cookies, addresses, searches, page content or raw messages.
+ * @param {ProbeState} state @param {ExtensionInfo[]} replies
+ * @param {{version: string, revision: string, origin: string}} expected */
+export function diagnostic(state, replies, expected) {
+  return [
+    'Price Checker — test de connexion',
+    `Résultat : ${state}`,
+    `Site prévu : ${expected.origin}`,
+    `Paquet prévu : ${expected.version} / ${expected.revision}`,
+    ...replies.slice(0, 2).map((reply, index) => `Réponse ${index + 1} : ${reply.version} / ${reply.revision}`),
+    'Test local de connexion uniquement ; aucun accès marchand vérifié.',
+  ].join('\n');
+}

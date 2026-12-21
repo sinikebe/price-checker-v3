@@ -102,6 +102,13 @@ Réglages du build dans Cloudflare (Workers & Pages → `price-checker` → Sett
 
 L'offre gratuite accorde 10 ms de processeur par requête et 100 000 requêtes par jour ([limites Cloudflare](https://developers.cloudflare.com/workers/platform/limits/)). Les fichiers de `public/` ne comptent pas. Chaque fonctionnalité doit tenir dans ce cadre.
 
+## Tester l’extension Chrome et Edge
+
+La page `/tester-extension` explique l’installation du ZIP fourni séparément et
+vérifie sa connexion, sa version et sa révision. Aucun accès marchand n’est déclenché.
+Voir [la préparation d’une campagne](docs/extension-test.md). Le paquet et le code des
+connecteurs restent hors de ce dépôt public.
+
 ## Versions
 
 Les versions sont suivies par des tags Git après fusion : patch vers `dev`, mineure
