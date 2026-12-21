@@ -16,6 +16,9 @@ export const DEPARTMENTS = [
   { id: "entretien", name: "Hygiène et entretien" },
 ];
 
+/** Searches that find something, given as a hint in the search field. @type {readonly string[]} */
+export const EXAMPLES = ["lait", "pâtes", "boissons"];
+
 /** @type {readonly Product[]} */
 export const PRODUCTS = [
   { id: "pommes", department: "fruits-legumes", icon: "🍎", name: "Pommes", packaging: "1 kg" },
@@ -42,7 +45,7 @@ export const PRODUCTS = [
   { id: "croissants", department: "boulangerie", icon: "🥐", name: "Croissants", packaging: "sachet de 6" },
   { id: "crepes", department: "boulangerie", icon: "🥞", name: "Crêpes", packaging: "sachet de 8" },
 
-  { id: "spaghetti", department: "epicerie-salee", icon: "🍝", name: "Spaghetti", packaging: "500 g" },
+  { id: "spaghetti", department: "epicerie-salee", icon: "🍝", name: "Pâtes spaghetti", packaging: "500 g" },
   { id: "riz", department: "epicerie-salee", icon: "🍚", name: "Riz long", packaging: "1 kg" },
   { id: "tomates-pelees", department: "epicerie-salee", icon: "🥫", name: "Tomates pelées", packaging: "boîte de 400 g" },
   { id: "mais", department: "epicerie-salee", icon: "🌽", name: "Maïs doux", packaging: "boîte de 300 g" },

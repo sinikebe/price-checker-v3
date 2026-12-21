@@ -19,6 +19,12 @@ describe("searching stores", () => {
     expect(searchStores(stores, "a", "battant").map(store => store.id)).toEqual(["a2"]);
   });
 
+  it("finds a name with an apostrophe however the apostrophe is typed", () => {
+    const horloge: Store = { id: "c1", brand: "c", name: "Marché de l'Horloge", city: "L'Isle-d'Abeau", postcode: "38080" };
+    expect(searchStores([horloge], "c", "l\u2019horloge").map(store => store.id)).toEqual(["c1"]);
+    expect(searchStores([horloge], "c", "l'isle").map(store => store.id)).toEqual(["c1"]);
+  });
+
   it("requires every word of the query", () => {
     expect(searchStores(stores, "a", "marché lyon").map(store => store.id)).toEqual(["a1"]);
     expect(searchStores(stores, "a", "marché paris")).toEqual([]);

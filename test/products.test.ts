@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { countProducts, resultLabel, searchProducts, type Department, type Product } from "../public/app/products.js";
-import { DEPARTMENTS, PRODUCTS } from "../public/app/sample-products.js";
+import { DEPARTMENTS, EXAMPLES, PRODUCTS } from "../public/app/sample-products.js";
 import { normalize } from "../public/app/text.js";
 
 const departments: Department[] = [
   { id: "frais", name: "Crèmerie" },
-  { id: "sec", name: "Épicerie salée" },
+  { id: "sec", name: "Épicerie salée et sucrée" },
   { id: "vide", name: "Surgelés" },
 ];
 
@@ -50,6 +50,23 @@ describe("searching products", () => {
     expect(found("oli")).toEqual(["sec: huile"]);
   });
 
+  it("finds a name whether it is typed in the singular or the plural", () => {
+    expect(found("oeuf")).toEqual(["frais: oeufs"]);
+    expect(found("laits")).toEqual(["frais: lait", "sec: riz"]);
+    expect(found("huiles d'olives")).toEqual(["sec: huile"]);
+    expect(found("sirops")).toEqual(["sec: sirop"]);
+  });
+
+  it("does not look a department up by its linking words", () => {
+    expect(found("et")).toEqual([]);
+  });
+
+  it("finds nothing for a query that holds no word", () => {
+    expect(found("?")).toEqual([]);
+    expect(found("🍎")).toEqual([]);
+    expect(found(" .* ")).toEqual([]);
+  });
+
   it("keeps the products of every department that match, grouped by department", () => {
     expect(found("lait")).toEqual(["frais: lait", "sec: riz"]);
   });
@@ -76,8 +93,8 @@ describe("searching products", () => {
 
 describe("what is said about a search", () => {
   it("counts products in French, singular and plural", () => {
-    expect(resultLabel(45, "")).toBe("45 produits en rayon");
-    expect(resultLabel(1, "")).toBe("1 produit en rayon");
+    expect(resultLabel(45, "")).toBe("45 produits d'exemple en rayon");
+    expect(resultLabel(1, "")).toBe("1 produit d'exemple en rayon");
   });
 
   it("repeats what was asked, without the spaces around it", () => {
@@ -93,6 +110,12 @@ describe("the example catalogue", () => {
       expect(product.icon.trim(), product.id).not.toBe("");
       expect(product.name.trim(), product.id).not.toBe("");
       expect(product.packaging.trim(), product.id).not.toBe("");
+    }
+  });
+
+  it("finds something for each search it gives as a hint", () => {
+    for (const example of EXAMPLES) {
+      expect(countProducts(searchProducts(DEPARTMENTS, PRODUCTS, example)), example).toBeGreaterThan(0);
     }
   });
 

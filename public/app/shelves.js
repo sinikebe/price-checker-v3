@@ -3,25 +3,29 @@
  * shelves, each with its label on the shelf edge. Typing keeps only what matches. For now the shelves
  * hold an example catalogue. */
 import { el } from "./dom.js";
+import "./header.js";
 import { countProducts, searchProducts, resultLabel } from "./products.js";
-import { DEPARTMENTS, PRODUCTS } from "./sample-products.js";
+import { DEPARTMENTS, EXAMPLES, PRODUCTS } from "./sample-products.js";
 
 /** @typedef {import("./products.js").Gondola} Gondola */
 
 /** The search is part of the address, so a reload or a shared link shows the same shelves. */
 const PARAM = "q";
 const MAX_QUERY = 80;
+/** How long after the last keystroke the address follows, in milliseconds: browsers refuse an address that changes too often. */
+const ADDRESS_DELAY = 300;
 
 /** @param {Gondola} gondola */
 function stocked({ department, products }) {
   const sign = el("h2", { className: "gondola-sign", id: `rayon-${department.id}`, textContent: department.name });
-  const section = el("section", { className: "gondola" }, sign,
-    el("ul", { className: "shelf" }, ...products.map(product => el("li", { className: "product" },
-      el("span", { className: "product-icon", ariaHidden: "true", textContent: product.icon }),
-      // One block of text, so the label can hold three lines however name and packaging share them.
-      el("span", { className: "product-label" }, el("span", { className: "product-text" },
-        el("strong", { textContent: product.name }), el("br"),
-        el("span", { className: "product-pack", textContent: product.packaging })))))));
+  const shelf = el("ul", { className: "shelf" }, ...products.map(product => el("li", { className: "product" },
+    el("span", { className: "product-icon", ariaHidden: "true", textContent: product.icon }),
+    el("span", { className: "product-label" }, el("span", { className: "product-text" },
+      el("strong", { textContent: product.name }), el("br"),
+      el("span", { className: "product-pack", textContent: product.packaging }))))));
+  // Said out loud: some screen readers stop announcing a list once its bullets are styled away.
+  shelf.setAttribute("role", "list");
+  const section = el("section", { className: "gondola" }, sign, shelf);
   section.setAttribute("aria-labelledby", sign.id);
   return section;
 }
@@ -43,8 +47,9 @@ class Shelves extends HTMLElement {
 
     const asked = new URLSearchParams(location.search).get(PARAM) ?? "";
     const input = el("input", {
-      type: "search", id: "product-search", name: PARAM, value: asked.slice(0, MAX_QUERY), maxLength: MAX_QUERY,
-      placeholder: "lait, pâtes, boissons…", autocomplete: "off", enterKeyHint: "search",
+      // Cut by characters, so half an emoji is not left at the end.
+      type: "search", id: "product-search", name: PARAM, value: [...asked].slice(0, MAX_QUERY).join(""), maxLength: MAX_QUERY,
+      placeholder: `${EXAMPLES.join(", ")}…`, autocomplete: "off", enterKeyHint: "search",
     });
     const form = el("form", { className: "product-search" },
       el("label", { htmlFor: input.id, textContent: "Produit ou rayon" }), input);
@@ -62,16 +67,28 @@ class Shelves extends HTMLElement {
       const url = new URL(location.href);
       const query = input.value.trim();
       if (query) url.searchParams.set(PARAM, query); else url.searchParams.delete(PARAM);
-      history.replaceState(history.state, "", url);
+      // A browser may still refuse: the shelves do not depend on the address.
+      try { history.replaceState(history.state, "", url); } catch { /* The address keeps the previous search. */ }
     };
-    const showAll = () => { input.value = ""; remember(); show(); input.focus(); };
+    let remembering = 0;
+    const search = () => {
+      show();
+      window.clearTimeout(remembering);
+      remembering = window.setTimeout(remember, ADDRESS_DELAY);
+      // Typed with the shelves scrolled away: bring the first results back under the search field.
+      const hidden = status.getBoundingClientRect().top - form.getBoundingClientRect().bottom;
+      if (hidden < 0) window.scrollBy(0, hidden);
+    };
+    const showAll = () => { input.value = ""; search(); input.focus(); };
 
-    input.addEventListener("input", () => { remember(); show(); });
+    input.addEventListener("input", search);
     // The shelves already follow what is typed: validating only puts the phone keyboard away.
     form.addEventListener("submit", event => { event.preventDefault(); input.blur(); });
 
     this.append(form, status, gondolas);
     show();
+    // The address says more than the field could keep: make them agree.
+    if (asked !== input.value) remember();
   }
 }
 

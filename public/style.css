@@ -325,7 +325,7 @@ pc-shelves { display: block; }
   background: var(--surface);
 }
 
-.product { min-width: 0; padding: 0 0.2rem 0.45rem; }
+.product { display: flex; flex-direction: column; min-width: 0; padding: 0 0.2rem 0.45rem; }
 /* Placed where the product starts, then moved down to where its picture stands; as wide as the shelf. */
 .product::before {
   content: "";
@@ -337,6 +337,7 @@ pc-shelves { display: block; }
   background: var(--board-paint);
 }
 .product-icon {
+  flex: none;
   height: var(--stand);
   display: flex;
   align-items: flex-end;
@@ -349,6 +350,7 @@ pc-shelves { display: block; }
 }
 /* The label is clipped on the edge of the board and hangs below. */
 .product-label {
+  flex: 1;
   min-height: 3.6rem;
   margin-top: 0.2rem;
   display: flex;
@@ -567,7 +569,9 @@ pc-cart[open] .cart-handle-count { display: none; }
 
 /* On a very narrow window: three smaller products per row, and the handle keeps to one line. */
 @media (max-width: 24rem) {
-  .site-header { column-gap: 0.6rem; padding-inline: 0.75rem; }
+  /* Tight enough for the header to stay on one line beside a scrollbar. */
+  .site-header { column-gap: 0.5rem; padding-inline: 0.5rem; }
+  .settings-open { padding-inline: 0.6rem; }
   .cart-items li { flex-basis: 5rem; font-size: 0.8rem; }
   .cart-handle { padding: 0 2.25rem; font-size: 0.95rem; }
   /* Out of sight, but still read out with the name of the handle. */
