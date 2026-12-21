@@ -247,6 +247,9 @@ body:has(.cart) { padding-bottom: var(--cart-peek, 16rem); }
    The room of the scrollbar is kept when looking down, so the page does not jump sideways. */
 html { scroll-padding-top: var(--header-h); }
 html:has(.cart) { scroll-padding-bottom: var(--cart-peek, 16rem); scrollbar-gutter: stable; }
+/* The update bar, when it is there, takes about this much more at the bottom. */
+html:has(.update) { scroll-padding-bottom: 8rem; }
+html:has(.cart):has(.update) { scroll-padding-bottom: calc(var(--cart-peek, 16rem) + 8rem); }
 
 .cart {
   position: fixed;
