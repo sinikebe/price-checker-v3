@@ -41,13 +41,15 @@ export function nextVersion(current, branch, files, labels = []) {
   return parseVersion(next.join('.')).join('.');
 }
 export function showVersion(branch, ref = 'HEAD') {
-  const current = history().at(-1)?.parts ?? [0, 0, 0];
-  if (branch === 'main') return `${current[0]}.${current[1]}.0`;
+  if (ref !== 'HEAD' && !/^[a-f0-9]{40}$/.test(ref)) throw new Error('Invalid commit');
+  history();
+  const reachable = versions('--merged', ref);
+  const current = (branch === 'main' ? reachable.filter(item => item.parts[2] === 0) : reachable).at(-1)?.parts ?? [0, 0, 0];
+  if (branch === 'main') return current.join('.');
   if (branch === 'dev') return current.join('.');
   const bases = git('for-each-ref', '--format=%(objectname)',
     'refs/heads/dev', 'refs/heads/main', 'refs/remotes/origin/dev', 'refs/remotes/origin/main').split('\n').filter(Boolean);
   if (!bases.length) throw new Error('Fetch main or dev before displaying a work branch version.');
-  if (ref !== 'HEAD' && !/^[a-f0-9]{40}$/.test(ref)) throw new Error('Invalid commit');
   const count = git('rev-list', '--count', '--first-parent', ref, '--not', ...bases, '--');
   return `${current.join('.')}-b${count}`;
 }
@@ -65,7 +67,7 @@ export function recordVersion(event, files) {
   if (existing) return { version: existing.parts.join('.'), tag: '', reason: 'already_recorded' };
   const current = all.at(-1)?.parts.join('.') ?? '0.0.0';
   const version = nextVersion(current, branch, files, (pr.labels ?? []).map(label => label.name));
-  if (!version) return { version: branch === 'main' ? `${parseVersion(current).slice(0, 2).join('.')}.0` : current, tag: '', reason: 'unchanged' };
+  if (!version) return { version: showVersion(branch, commit), tag: '', reason: 'unchanged' };
   const latest = all.filter(sameChannel).at(-1);
   if (latest) {
     const ancestor = spawnSync('git', ['merge-base', '--is-ancestor', commit, latest.tag]);

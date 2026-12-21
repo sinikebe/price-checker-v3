@@ -20,18 +20,21 @@ Les enseignes et les magasins sont **fictifs** pour l'instant (`public/app/retai
 Choix faits jusqu'ici :
 
 - **Pas de compte.** Les réglages restent sur l'appareil (`localStorage`).
-- **Pas de framework ni d'étape de build pour le site.** Les pages sont du HTML, du CSS et des modules JavaScript servis tels quels ; les types sont écrits en commentaires JSDoc et vérifiés par `npm run typecheck`.
+- **Pas de framework ni de bundler pour le site.** Les pages sont du HTML, du CSS et des modules JavaScript ; un script insère le footer et sa version avant de servir les fichiers. Les types JSDoc sont vérifiés par `npm run typecheck`.
 - **Base de données :** à choisir avec la première fonctionnalité qui en a besoin.
 
 ## Organisation
 
 | Chemin | Rôle |
 |---|---|
-| `public/` | Site statique, servi tel quel |
+| `public/` | Sources du site statique |
+| `templates/footer.html` | Footer partagé : version et lien vers les nouveautés |
+| `scripts/build-site.mjs` | Prépare les fichiers servis dans `.site/` (hors Git) |
+| `public/nouveautes.html` | Changelog succinct, limité aux changements visibles |
 | `public/app/stores.js` | Recherche de magasins et sélection, sans interface, donc testable seul |
 | `public/app/settings.js` | Volet de réglages (`<pc-settings>`), à inclure dans chaque page |
 | `public/app/retailers.js` | Enseignes et magasins fictifs |
-| `src/index.ts` | API : reçoit toute requête qui ne correspond pas à un fichier de `public/` |
+| `src/index.ts` | API : reçoit toute requête qui ne correspond pas à un fichier du site |
 | `test/` | Tests, exécutés dans le même moteur que la production |
 | `tsconfig.site.json` | Vérification des types des scripts du site |
 | `wrangler.jsonc` | Configuration Cloudflare |
@@ -48,6 +51,11 @@ npm run typecheck
 ```
 
 `npm run typecheck` génère d'abord `worker-configuration.d.ts` à partir de `wrangler.jsonc`. Ce fichier n'est pas versionné.
+
+Wrangler lance `npm run build:site` (via sa commande équivalente Node) avant de
+servir ou déployer le site. Pour un serveur statique, lancer cette commande puis
+servir `.site/`, pas les sources de `public/`. Le footer et les nouveautés sont
+lisibles même sans JavaScript. Le navigateur ne consulte jamais GitHub.
 
 ## Déploiement
 
@@ -81,3 +89,7 @@ Les versions sont suivies par des tags Git après fusion : patch vers `dev`, min
 vers `main`, majeure sur décision explicite. Documentation et tests seuls conservent
 le numéro. `npm run version:show` affiche la version du checkout. Voir les
 [règles de version](docs/versioning.md) et les [consignes de contribution des agents](AGENTS.md).
+
+Chaque changement visible est résumé dans la page « Nouveautés » au cours de la
+même PR, selon le [guide du changelog](docs/changelog.md). Les travaux internes
+restent documentés dans les PR.

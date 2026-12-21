@@ -3,9 +3,13 @@
   "name": "price-checker",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-21",
-  // Files in public/ are served as they are. Any other request reaches src/index.ts.
+  // Stamp the shared footer before serving the static files; no frontend bundler.
+  "build": {
+    "command": "node scripts/build-site.mjs",
+    "watch_dir": ["public", "templates", "scripts"]
+  },
   "assets": {
-    "directory": "./public/"
+    "directory": "./.site/"
   },
   // Production: https://price-checker.siniverse.cc (branch main).
   // Every other branch gets a Preview at https://<branch>.price-checker.siniverse.cc,
