@@ -2,7 +2,7 @@
 
 ## Cadre du projet
 
-La V3 reprend les fonctionnalités utiles de la V2 une par une, après validation de leur intérêt. Lire le [README](README.md) et le code actuel avant de proposer une architecture. Les choix retenus sont un Worker TypeScript et un site en HTML, CSS et modules JavaScript avec types JSDoc, sans framework ni étape de build. Il n'y a pas de compte : les réglages restent sur l'appareil dans `localStorage`. La base de données sera choisie avec la première fonctionnalité qui en a besoin.
+La V3 reprend les fonctionnalités utiles de la V2 une par une, après validation de leur intérêt. Lire le [README](README.md) et le code actuel avant de proposer une architecture. Les choix retenus sont un Worker TypeScript et un site en HTML, CSS et modules JavaScript avec types JSDoc, sans framework ni compilation ; seule la liste des fichiers gardés hors ligne (`public/sw-manifest.js`) est générée, avant chaque déploiement. Il n'y a pas de compte : les réglages restent sur l'appareil dans `localStorage`. La base de données sera choisie avec la première fonctionnalité qui en a besoin.
 
 La première interface présente le concept et un volet de sélection des magasins. Les enseignes et magasins de `public/app/retailers.js` sont fictifs : ne pas les présenter comme un accès réel aux enseignes.
 
@@ -54,7 +54,7 @@ Avant l'implémentation, noter ce que le PoC doit prouver, le scénario représe
 
 ## Développer sur Cloudflare
 
-Les points d'entrée actuels sont `src/index.ts`, `public/` et ses modules `public/app/`, `test/`, `tsconfig.site.json`, `wrangler.jsonc` et `package.json`. Garder la configuration et les commandes documentées cohérentes avec ces fichiers.
+Les points d'entrée actuels sont `src/index.ts`, `public/` avec ses modules `public/app/` et son service worker `public/sw.js`, `scripts/`, `test/`, `tsconfig.site.json`, `tsconfig.sw.json`, `wrangler.jsonc` et `package.json`. Garder la configuration et les commandes documentées cohérentes avec ces fichiers.
 
 - Utiliser les versions du verrou npm et la date de compatibilité du projet. Vérifier les API et options Workers dans leur documentation actuelle avant de s'appuyer sur un comportement supposé.
 - Générer les types des bindings avec `npm run types` ; ne pas maintenir une seconde définition manuelle d'`Env`. Le fichier généré `worker-configuration.d.ts` reste hors Git.
@@ -86,7 +86,7 @@ npm run typecheck
 npm test
 ```
 
-`typecheck` régénère les types Workers, vérifie les tests et les types JSDoc des scripts du site. `npm test` exécute Vitest dans le moteur Workers. Ces contrôles sont ceux de la CI ; ne pas les affaiblir pour obtenir un résultat vert.
+`typecheck` régénère les types Workers, vérifie les tests et les types JSDoc des scripts du site et du service worker. `npm test` exécute Vitest dans le moteur Workers. Ces contrôles sont ceux de la CI ; ne pas les affaiblir pour obtenir un résultat vert.
 
 - Pour un changement de comportement, ajouter ou adapter les tests qui vérifient le contrat et les régressions plausibles. Préférer des fixtures minimales, anonymisées et reproductibles aux appels systématiques aux enseignes en CI.
 - Pour une modification documentaire seule, vérifier les liens, les commandes, la cohérence avec le code et `git diff --check`. Ne pas ajouter des tests qui recopient le texte ou l'implémentation ; laisser les contrôles existants de la PR s'exécuter.
