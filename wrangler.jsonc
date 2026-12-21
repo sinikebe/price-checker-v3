@@ -7,6 +7,10 @@
   "assets": {
     "directory": "./public/"
   },
+  // Before each deploy: write public/sw-manifest.js, the list and version of the files kept offline.
+  "build": {
+    "command": "node scripts/sw-manifest.mjs"
+  },
   // Production: https://price-checker.siniverse.cc (branch main).
   // Every other branch gets a Preview at https://<branch>.price-checker.siniverse.cc,
   // so the dev branch is served at https://dev.price-checker.siniverse.cc.
