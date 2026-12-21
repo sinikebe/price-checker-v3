@@ -96,6 +96,16 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 }
 .release-notes { padding-left: 1.25rem; }
 .release-notes li { margin-bottom: 0.5rem; }
+.extension-test a, .package-name { overflow-wrap: anywhere; }
+.extension-test code { font-size: 0.95em; background: var(--surface); padding: 0.1rem 0.2rem; }
+.extension-test button:disabled { cursor: default; opacity: 0.6; }
+.probe-status { padding: 0.75rem; background: var(--surface); border-left: 4px solid var(--line); }
+.probe-status[data-state="connected"] { border-color: var(--accent); }
+.probe-status[data-state]:not([data-state="connected"]) { border-color: #b77900; }
+.diagnostic { border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.75rem; }
+.diagnostic summary { cursor: pointer; font-weight: 600; }
+.diagnostic label { display: block; }
+.diagnostic textarea { display: block; width: 100%; margin: 0.5rem 0; padding: 0.5rem; font: 0.85rem/1.5 monospace; color: var(--text); background: var(--page); border: 1px solid var(--line); }
 h1 { font-size: 1.7rem; line-height: 1.25; margin: 0 0 0.75rem; }
 h2 { font-size: 1.2rem; margin: 2rem 0 0.5rem; }
 .lead { font-size: 1.1rem; color: var(--muted); margin: 0; }
