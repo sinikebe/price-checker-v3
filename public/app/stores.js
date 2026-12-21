@@ -1,5 +1,6 @@
 // @ts-check
 /* Searching stores and keeping the visitor's selection. No DOM and no storage here, so it can be tested on its own. */
+import { normalize } from "./text.js";
 
 /** @typedef {{ id: string, brand: string, name: string, city: string, postcode: string }} Store */
 
@@ -7,14 +8,6 @@
 export const STORAGE_KEY = "price-checker.stores";
 
 const MAX_SELECTED = 200;
-
-/**
- * Lower case without accents, so "besancon" finds "Besançon".
- * @param {string} text
- */
-export function normalize(text) {
-  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-}
 
 /**
  * The stores of one brand whose name, city or postcode contain every word of the query.
