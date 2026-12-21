@@ -24,6 +24,9 @@
 * { box-sizing: border-box; }
 
 body {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
   margin: 0;
   font: 1rem/1.55 system-ui, sans-serif;
   color: var(--text);
@@ -57,6 +60,21 @@ button { cursor: pointer; }
 .primary { background: var(--accent); color: var(--on-accent); }
 
 main { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+body > main { width: 100%; flex: 1; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem 1.5rem;
+  padding: 1rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.release-notes { padding-left: 1.25rem; }
+.release-notes li { margin-bottom: 0.5rem; }
 h1 { font-size: 1.7rem; line-height: 1.25; margin: 0 0 0.75rem; }
 h2 { font-size: 1.2rem; margin: 2rem 0 0.5rem; }
 .lead { font-size: 1.1rem; color: var(--muted); margin: 0; }

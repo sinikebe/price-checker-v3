@@ -16,8 +16,11 @@ duplique pas cette version. `private: true` reste présent pour éviter une publ
 npm accidentelle, bien que le dépôt GitHub soit public.
 
 Avant le premier tag, la version est `0.0.0`. Aucun tag de référence n'est à créer
-manuellement. Le compteur est partagé par `dev` et `main` ; `main` affiche le dernier
-palier mineur, `dev` le numéro courant. Les branches de travail ajoutent `-bN`, calculé
+manuellement. Le compteur est partagé par `dev` et `main` ; l’affichage ne considère
+que les tags accessibles depuis le commit affiché. `main` retient le dernier palier
+mineur de son historique, `dev` le dernier numéro de son historique. Un tag créé sur
+une autre branche ou sur un descendant ne change pas la version d’un ancien checkout.
+Les branches de travail ajoutent `-bN`, calculé
 par rapport aux branches permanentes présentes dans le checkout. Ces suffixes ne
 sont pas des tags publiés.
 
@@ -62,6 +65,35 @@ réconcilier le suivi explicitement. Les files GitHub étant limitées, contrôl
 
 Un push direct ne crée pas de version : les contributions passent par une PR.
 L'ajout de ce mécanisme ne reconstruit pas rétroactivement les versions de l'historique.
+
+## Version dans le footer
+
+`scripts/build-site.mjs` copie les sources de `public/` dans `.site/` et insère
+`templates/footer.html` dans chaque emplacement `<!-- site-footer -->`. Wrangler
+lance cette préparation avant de servir ou déployer le site. Les fichiers générés
+ne sont pas versionnés ; aucun numéro n’est maintenu manuellement.
+
+Workers Builds peut commencer avant que le workflow après fusion ait créé le tag.
+Pour `main` et `dev`, le build attend donc le statut GitHub `price-checker/version`
+du **commit exact**, publié après le tag (également pour une fusion sans incrément).
+Il récupère alors les tags et vérifie que le numéro annoncé appartient à l’historique
+de ce commit. Les Previews de branches de travail et les builds locaux lisent les
+tags directement et conservent le suffixe `-bN` des branches de travail.
+
+L’attente effectue au plus 18 lectures, espacées de dix secondes. Si le suivi échoue,
+si GitHub refuse la requête ou si le délai expire, le build échoue plutôt que de
+publier un numéro supposé. Relancer le build après résolution du suivi. Le premier
+déploiement de ce mécanisme nécessite sa fusion via PR ; ne pas le déployer sur une
+branche permanente par push direct. Les requêtes GitHub publiques n’ont lieu qu’au
+build, jamais dans le navigateur ou à chaque visite.
+
+Le changelog utilisateur est daté et maintenu séparément des numéros automatiques :
+voir [le guide](changelog.md). Il ne récapitule pas les détails internes des PR.
+
+Le manifeste hors ligne est calculé **après** insertion du footer, à partir de
+`.site/`. Il inclut `/nouveautes` et son empreinte change aussi lorsque la version
+affichée change. L’ancienne copie conserve ainsi son ancien numéro jusqu’à ce que
+l’utilisateur accepte la mise à jour.
 
 ## Nettoyage des branches
 

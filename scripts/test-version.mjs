@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { affectsProduct, nextVersion, parseVersion, recordVersion, showVersion } from './version.mjs';
+import { siteVersion, verifyRecordedVersion } from './build-site.mjs';
 
 test('dev increments patch, main increments minor, major is explicit on main', () => {
   assert.equal(nextVersion('0.2.8', 'dev', ['src/index.ts']), '0.2.9');
@@ -24,7 +25,7 @@ test('docs/tests do not release; delivered files and dependencies do, including 
   assert.equal(nextVersion('0.1.1', 'dev', ['src/index.ts'], ['version:skip', 'version:force']), null);
 });
 
-test('Git history records actual commits, handles retries and rejects stale events', t => {
+test('Git history records actual commits, handles retries and rejects stale events', async t => {
   const previous = process.cwd(), root = mkdtempSync(join(tmpdir(), 'pc-version-'));
   t.after(() => { process.chdir(previous); rmSync(root, { recursive: true, force: true }); });
   process.chdir(root);
@@ -52,15 +53,33 @@ test('Git history records actual commits, handles retries and rejects stale even
   assert.throws(() => recordVersion(event(missed), ['src/index.ts']), /newer merge/);
   git('checkout', '-q', first);
   assert.equal(recordVersion(old, ['src/index.ts']).version, '0.0.1');
+  assert.equal(showVersion('dev'), '0.0.1', 'a future tag must not change an old checkout');
+  assert.doesNotThrow(() => verifyRecordedVersion('0.0.1', first, 'dev'));
+  assert.throws(() => verifyRecordedVersion('0.0.2', first, 'dev'), /does not match/);
+  assert.equal(showVersion('main'), '0.0.0', 'a dev tag must not become a main release');
   git('checkout', '-q', 'dev');
   const stable = commit();
   assert.equal(recordVersion(event(stable, 'main'), ['src/index.ts']).version, '0.1.0');
   assert.equal(showVersion('main'), '0.1.0');
+  assert.equal(showVersion('main', first), '0.0.0', 'a main tag on a descendant is not deployed in an older commit');
   const doc = commit();
   assert.equal(recordVersion(event(doc), ['README.md']).tag, '');
   git('checkout', '-qb', 'feature'); commit();
   assert.equal(showVersion('feature'), '0.1.0-b1');
   assert.throws(() => recordVersion(event(first), ['src/index.ts']), /exact merged commit/);
+  git('checkout', '--detach', '-q');
+  const saved = {};
+  for (const key of ['WORKERS_CI', 'WORKERS_CI_BRANCH', 'WORKERS_CI_COMMIT_SHA', 'GITHUB_HEAD_REF']) {
+    saved[key] = process.env[key]; delete process.env[key];
+  }
+  try {
+    process.env.GITHUB_HEAD_REF = 'feature';
+    assert.equal(await siteVersion(), '0.1.0-b1', 'GitHub PR checks use a detached checkout');
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
 });
 
 test('the workflow CLI accounts for renamed files and refuses incomplete pagination', t => {

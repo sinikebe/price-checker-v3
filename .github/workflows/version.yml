@@ -14,6 +14,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: read
+      statuses: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,6 +41,15 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
           MERGED_SHA: ${{ github.event.pull_request.merge_commit_sha }}
         run: gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$MERGED_SHA"
+      - name: Signaler la version du commit au build Cloudflare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          MERGED_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: >-
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$MERGED_SHA"
+          -f state=success -f context=price-checker/version
+          -f "description=Version $VERSION"
       - name: Résumer le suivi
         env:
           VERSION: ${{ steps.version.outputs.version }}

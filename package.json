@@ -7,7 +7,8 @@
   },
   "scripts": {
     "dev": "wrangler dev",
-    "test": "node --test scripts/test-version.mjs scripts/test-cleanup.mjs && vitest run",
+    "test": "node --test scripts/test-*.mjs && vitest run",
+    "build:site": "node scripts/build-site.mjs",
     "types": "wrangler types",
     "typecheck": "wrangler types && tsc --noEmit && tsc --noEmit -p test && tsc --noEmit -p tsconfig.site.json && tsc --noEmit -p tsconfig.sw.json",
     "deploy": "wrangler deploy",

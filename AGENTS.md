@@ -7,7 +7,7 @@ de CI doivent pouvoir être consultés sans exposer de secrets ni de données pr
 Le champ npm `private: true` empêche la publication accidentelle sur npm ; il ne
 décrit pas la visibilité GitHub et doit être conservé.
 
-La V3 reprend les fonctionnalités utiles de la V2 une par une, après validation de leur intérêt. Lire le [README](README.md) et le code actuel avant de proposer une architecture. Les choix retenus sont un Worker TypeScript et un site en HTML, CSS et modules JavaScript avec types JSDoc, sans framework ni compilation ; seule la liste des fichiers gardés hors ligne (`public/sw-manifest.js`) est générée, avant chaque déploiement. Il n'y a pas de compte : les réglages restent sur l'appareil dans `localStorage`. La base de données sera choisie avec la première fonctionnalité qui en a besoin.
+La V3 reprend les fonctionnalités utiles de la V2 une par une, après validation de leur intérêt. Lire le [README](README.md) et le code actuel avant de proposer une architecture. Les choix retenus sont un Worker TypeScript et un site en HTML, CSS et modules JavaScript avec types JSDoc, sans framework ni bundler. Une préparation statique insère le footer et sa version, puis génère le manifeste hors ligne dans `.site/` avant déploiement. Il n'y a pas de compte : les réglages restent sur l'appareil dans `localStorage`. La base de données sera choisie avec la première fonctionnalité qui en a besoin.
 
 La première interface présente le concept et un volet de sélection des magasins. Les enseignes et magasins de `public/app/retailers.js` sont fictifs : ne pas les présenter comme un accès réel aux enseignes.
 
@@ -117,6 +117,19 @@ fusionnée avec les droits d'écriture ou les secrets d'un workflow privilégié
 Ne jamais versionner ni inclure dans les logs, captures, issues ou PR des identifiants de connexion, cookies, jetons, secrets, adresses personnelles, paniers privés ou exports de production. Utiliser des exemples fictifs et des fixtures nettoyées. Les secrets Workers se configurent par les mécanismes prévus par Cloudflare, hors du code versionné.
 
 Une demande sur la V3 n'autorise pas une modification de la V2, de la production ou du dépôt des connecteurs. Signaler les besoins transversaux et conserver le périmètre explicitement convenu.
+
+## Nouveautés visibles par l’utilisateur
+
+Mettre à jour `public/nouveautes.html` dans la même PR que chaque ajout, modification
+ou correction visible. Suivre [le guide du changelog](docs/changelog.md) : français,
+une phrase par changement, quelques puces, dernières nouveautés en premier.
+Regrouper les détails d’une même évolution. Ne pas y mettre les refactorings, tests,
+CI ou autres travaux internes : les PR les documentent déjà. Vérifier le texte lors
+de la revue ; ne pas inventer une nouveauté pour remplir une case.
+
+Chaque page HTML possède un emplacement `<!-- site-footer -->`. Le script de
+préparation y insère le footer partagé et la version de son checkout. Ne pas saisir
+un numéro à la main ni consulter GitHub depuis le navigateur des utilisateurs.
 
 ## Suivi des versions
 
