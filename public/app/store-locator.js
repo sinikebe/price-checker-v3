@@ -1,0 +1,57 @@
+// @ts-check
+// Public window-message contract. The extension owns all retailer navigation.
+import { record, text, parseLocations } from './stores.js';
+
+/** @param {string} reason */
+export function locatorError(reason) {
+  if (reason === 'cancelled') return 'Recherche annulée.';
+  if (reason === 'busy') return 'L’extension est déjà occupée. Attendez la fin de sa tâche avant de réessayer.';
+  if (reason === 'timeout') return 'Le site n’a pas répondu à temps. Vérifiez l’onglet de l’enseigne avant de réessayer.';
+  if (reason === 'invalid_response') return 'La réponse reçue est inexploitable. Aucun magasin n’a été ajouté.';
+  if (reason === 'address_changed') return 'L’adresse proposée a changé. Relancez la recherche et confirmez la commune.';
+  if (reason === 'extension_stopped') return 'L’extension s’est arrêtée. Rechargez-la puis vérifiez sa connexion.';
+  return 'Recherche interrompue par le site ou l’extension. Vérifiez l’onglet de l’enseigne (connexion, cookies ou contrôle du site), puis réessayez.';
+}
+
+/** One explicit request, bounded wait, no retry. Late/unrelated messages cannot replace newer results.
+ * @param {import('./extension-probe.js').ProbeHost} win
+ * @param {import('./extension-probe.js').ExtensionInfo} extension
+ * @param {import('./retailers.js').LocatorTarget} target
+ * @param {string} address @param {string | undefined} choice @param {AbortSignal} signal
+ * @param {number} [timeout] @returns {Promise<import('./stores.js').Locations>} */
+export function locateStores(win, extension, target, address, choice, signal, timeout = 90000) {
+  if (!text(address, 250, 5) || (choice !== undefined && !text(choice, 250, 5)) ||
+      !extension.targets.some(t => t.adapter === target.adapter && t.channel === target.channel)) return Promise.reject(new Error('invalid_request'));
+  if (signal.aborted) return Promise.reject(new Error('cancelled'));
+  const id = 'stores-' + crypto.randomUUID();
+  const envelope = { source: 'pc-app', id, connector_id: 'basket_browser', revision: extension.revision };
+  return new Promise((resolve, reject) => {
+    let finished = false;
+    const cleanup = () => { win.clearTimeout(timer); win.removeEventListener('message', receive); signal.removeEventListener('abort', cancel); };
+    /** @param {string} reason @param {boolean} [notify] */
+    const fail = (reason, notify = false) => {
+      if (finished) return;
+      finished = true; cleanup();
+      if (notify) { try { win.postMessage({ ...envelope, type: 'cancel' }, win.location.origin); } catch { /* Already stopped. */ } }
+      reject(new Error(reason));
+    };
+    const cancel = () => fail('cancelled', true);
+    /** @param {import('./extension-probe.js').ProbeMessage} event */
+    const receive = event => {
+      const m = event.data;
+      if (event.source !== win || event.origin !== win.location.origin || !record(m) || m.source !== 'pc-ext' ||
+          m.connector_id !== envelope.connector_id || m.revision !== extension.revision || m.id !== id || finished) return;
+      if (m.type === 'aborted') { fail(typeof m.reason === 'string' ? m.reason : 'failed'); return; }
+      if (m.type !== 'store-locations') return;
+      const result = parseLocations(m, target.adapter, target.channel, address);
+      if (!result) { fail('invalid_response'); return; }
+      finished = true; cleanup(); resolve(result);
+    };
+    const timer = win.setTimeout(() => fail('timeout', true), timeout);
+    win.addEventListener('message', receive);
+    signal.addEventListener('abort', cancel, { once: true });
+    try { win.postMessage({ ...envelope, type: 'locate-stores', adapter: target.adapter, channel: target.channel,
+      address: address.trim(), ...(choice === undefined ? {} : { selected_address: choice }) }, win.location.origin); }
+    catch { fail('extension_stopped'); }
+  });
+}

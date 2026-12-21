@@ -17,7 +17,7 @@ describe('extension connection test', () => {
     const report = diagnostic('connected', [info], expected);
     expect(report).toContain(expected.version);
     expect(report).not.toContain('private');
-    expect(Object.keys(info).sort()).toEqual(['revision', 'search', 'stores', 'version']);
+    expect(Object.keys(info).sort()).toEqual(['revision', 'search', 'stores', 'targets', 'version']);
   });
 
   it('rejects unrelated IDs, unexpected protocols and injected labels', () => {

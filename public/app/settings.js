@@ -1,109 +1,203 @@
 // @ts-check
-/* The settings pane, available on every page that includes <pc-settings>. Settings stay on this device. */
-import { BRANDS, STORES } from "./retailers.js";
-import { STORAGE_KEY, parseSelection, searchStores, toggleStore } from "./stores.js";
-
-/** @typedef {import("./stores.js").Store} Store */
-
-const MAX_RESULTS = 20;
-
-/** @returns {Store[]} */
-function load() {
-  try { return parseSelection(localStorage.getItem(STORAGE_KEY)); } catch { return []; }
-}
-
-/** @param {Store[]} selection */
-function save(selection) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(selection)); } catch { /* Storage refused: the choice lasts for this page only. */ }
-}
-
-/**
- * A new element with its properties and children. Text always goes through textContent, never HTML.
- * @template {keyof HTMLElementTagNameMap} K
- * @param {K} tag
- * @param {Partial<HTMLElementTagNameMap[K]>} [props]
- * @param {...(Node | string)} children
- * @returns {HTMLElementTagNameMap[K]}
- */
+import { BRANDS } from './retailers.js';
+import { STORAGE_KEY, PREFERENCES_KEY, MAX_SELECTED, parseSelection, parsePreferences, storeId, toggleStore, withinRadius, text } from './stores.js';
+import { probe } from './extension-probe.js';
+import { locateStores, locatorError } from './store-locator.js';
+/** @typedef {import('./stores.js').Store} Store */
+/** @typedef {import('./retailers.js').LocatorTarget} Target */
+/** @typedef {{brand: string, count: HTMLElement, list: HTMLElement, status: HTMLElement, choices: HTMLElement, buttons: HTMLButtonElement[]}} Section */
+/** @param {string} key */
+function read(key) { try { return localStorage.getItem(key); } catch { return null; } }
+/** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {Partial<HTMLElementTagNameMap[K]>} [props] @param {...(Node | string)} children @returns {HTMLElementTagNameMap[K]} */
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
   return node;
 }
-
+const modeName = { drive: 'Drive', delivery: 'Livraison' };
 class Settings extends HTMLElement {
-  /** @type {Store[]} */
-  #selection = [];
+  #selection = parseSelection(read(STORAGE_KEY));
+  #preferences = parsePreferences(read(PREFERENCES_KEY));
+  /** @type {import('./extension-probe.js').ExtensionInfo | null} */
+  #extension = null;
+  /** @type {AbortController | null} */
+  #request = null;
+  #checking = false;
+  #unsaved = new Set();
+  #lifecycle = new AbortController();
+  /** @type {Map<string, Store[]>} */
+  #results = new Map();
+  /** @type {Section[]} */
+  #sections = [];
+  #address = el('input', { type: 'text', autocomplete: 'street-address', maxLength: 250, value: this.#preferences.address });
+  #radius = el('input', { type: 'number', min: '1', max: '100', step: '1', value: String(this.#preferences.radius) });
+  #connection = el('p', { className: 'hint' });
+  #storage = el('p', { className: 'hint' });
+  #connect = el('button', { type: 'button', textContent: 'Vérifier l’extension' });
+  #cancel = el('button', { type: 'button', textContent: 'Annuler la recherche', hidden: true });
 
   connectedCallback() {
     if (this.firstChild) return;
-    this.#selection = load();
-
-    const dialog = el("dialog", { className: "settings" });
-    dialog.setAttribute("aria-labelledby", "settings-title");
-    const close = el("button", { type: "button", className: "settings-close", ariaLabel: "Fermer", textContent: "×" });
-    close.addEventListener("click", () => dialog.close());
-    // The dialog has no padding of its own: a click that lands on it is a click on the backdrop.
-    dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
-
-    dialog.append(el("div", { className: "settings-body" },
-      el("header", {}, el("h2", { id: "settings-title", textContent: "Réglages" }), close),
-      el("h3", { textContent: "Magasins" }),
-      el("p", { textContent: "Choisissez les magasins où vous faites vos courses. Vos choix restent sur cet appareil." }),
-      el("p", { className: "mock", textContent: "Enseignes et magasins fictifs, pour essayer." }),
-      ...BRANDS.map(brand => this.#brandSection(brand)),
-    ));
-
-    const open = el("button", { type: "button", className: "settings-open", textContent: "Réglages" });
-    open.addEventListener("click", () => dialog.showModal());
-    // Any element of the page marked data-open-settings opens the pane too.
-    document.addEventListener("click", event => {
-      if (event.target instanceof Element && event.target.closest("[data-open-settings]")) dialog.showModal();
+    for (const status of [this.#connection, this.#storage]) status.setAttribute('role', 'status');
+    const dialog = el('dialog', { className: 'settings' });
+    dialog.setAttribute('aria-labelledby', 'settings-title');
+    const close = el('button', { type: 'button', className: 'settings-close', ariaLabel: 'Fermer', textContent: '×' });
+    close.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
+    dialog.addEventListener('close', () => this.#request?.abort());
+    this.#connect.addEventListener('click', () => void this.#check());
+    this.#cancel.addEventListener('click', () => this.#request?.abort());
+    this.#address.addEventListener('input', () => {
+      this.#request?.abort();
+      this.#preferences.address = this.#address.value;
+      this.#results.clear();
+      this.#sections.forEach(s => { s.choices.replaceChildren(); s.status.textContent = ''; });
+      this.#persist(PREFERENCES_KEY, this.#preferences);
+      this.#render(); this.#controls();
     });
-    this.append(open, dialog);
+    this.#radius.addEventListener('input', () => {
+      if (!this.#radius.checkValidity() || !this.#radius.value) return;
+      this.#preferences.radius = this.#radius.valueAsNumber;
+      this.#persist(PREFERENCES_KEY, this.#preferences); this.#render();
+    });
+    dialog.append(el('div', { className: 'settings-body' },
+      el('header', {}, el('h2', { id: 'settings-title', textContent: 'Réglages' }), close),
+      el('h3', { textContent: 'Mes magasins' }),
+      el('p', { textContent: 'Votre adresse et vos choix restent sur cet appareil. Chaque recherche transmet votre adresse uniquement au site de l’enseigne via l’extension.' }),
+      el('label', { className: 'search' }, 'Adresse de départ ou commune', this.#address),
+      el('label', { className: 'search' }, 'Distance maximale en drive (km)', this.#radius),
+      el('p', { textContent: 'Les distances viennent du site, parfois depuis le centre de la commune. La livraison n’est pas filtrée par distance ; l’adresse exacte et les créneaux restent à vérifier sur le site.' }),
+      el('p', {}, el('a', { href: '/tester-extension', textContent: 'Installer ou vérifier l’extension' })),
+      this.#connect, this.#connection, this.#cancel, this.#storage,
+      ...BRANDS.map(brand => this.#section(brand)),
+    ));
+    const open = () => { if (!dialog.open) { dialog.showModal(); void this.#check(); } };
+    const button = el('button', { type: 'button', className: 'settings-open', textContent: 'Réglages' });
+    button.addEventListener('click', open);
+    document.addEventListener('click', e => {
+      if (e.target instanceof Element && e.target.closest('[data-open-settings]')) open();
+    }, { signal: this.#lifecycle.signal });
+    window.addEventListener('storage', e => {
+      if (e.key === STORAGE_KEY || e.key === null) { this.#selection = parseSelection(read(STORAGE_KEY)); this.#render(); }
+    }, { signal: this.#lifecycle.signal });
+    for (const event of ['online', 'offline']) window.addEventListener(event, () => this.#controls(), { signal: this.#lifecycle.signal });
+    this.append(button, dialog);
+    this.#render(); this.#controls();
   }
+  disconnectedCallback() { this.#request?.abort(); this.#lifecycle.abort(); }
 
-  /** @param {import("./retailers.js").Brand} brand */
-  #brandSection(brand) {
-    const count = el("span", { className: "count" });
-    const list = el("ul", { className: "stores" });
-    const hint = el("p", { className: "hint" });
-    const input = el("input", { type: "search", placeholder: "Ville, code postal ou nom", autocomplete: "off" });
-
-    const chosen = () => this.#selection.filter(store => store.brand === brand.id);
-    const showCount = () => {
-      const total = chosen().length;
-      count.textContent = total ? `${total} choisi${total > 1 ? "s" : ""}` : "";
-    };
-
-    // Chosen stores first, then the matches. Ticking a box does not redraw the list, so nothing moves under the pointer.
-    const showList = () => {
-      const selected = chosen();
-      const found = searchStores(STORES, brand.id, input.value).slice(0, MAX_RESULTS);
-      const stores = [...selected.filter(store => !found.some(match => match.id === store.id)), ...found];
-      list.replaceChildren(...stores.map(store => {
-        const box = el("input", { type: "checkbox", checked: selected.some(item => item.id === store.id) });
-        box.addEventListener("change", () => {
+  /** @param {string} key @param {unknown} value */
+  #persist(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); this.#unsaved.delete(key); }
+    catch { this.#unsaved.add(key); }
+    this.#storage.textContent = this.#unsaved.size ? 'Enregistrement local impossible. Des modifications ne sont conservées que sur cette page.' : '';
+  }
+  async #check() {
+    if (this.#checking || this.#request) return;
+    this.#checking = true; this.#extension = null; this.#controls();
+    this.#connection.textContent = 'Vérification de l’extension…';
+    try {
+      const { replies, invalid } = await probe(window);
+      if (replies.length > 1 || (invalid && replies.length)) this.#connection.textContent = 'Plusieurs extensions répondent. Gardez une seule installation active.';
+      else if (invalid) this.#connection.textContent = 'Extension incompatible. Installez le paquet proposé sur la page de test.';
+      else if (!replies.length) this.#connection.textContent = 'Extension non détectée sur ce site. Installez le paquet prévu pour cette adresse, puis rechargez la page.';
+      else {
+        this.#extension = replies[0];
+        this.#connection.textContent = replies[0].targets.length ? 'Extension connectée. Choisissez une enseigne et un mode pour lancer une recherche.' : 'Cette extension ne propose pas de recherche de magasins compatible.';
+      }
+    } catch { this.#connection.textContent = 'Connexion à l’extension impossible. Rechargez la page puis réessayez.'; }
+    finally { this.#checking = false; this.#controls(); }
+  }
+  #controls() {
+    const busy = this.#checking || !!this.#request;
+    this.#connect.disabled = busy;
+    this.#cancel.hidden = !this.#request;
+    for (const s of this.#sections) {
+      for (const button of s.buttons) {
+        const supported = this.#extension?.targets.some(t => t.adapter === s.brand && t.channel === button.dataset.channel);
+        button.disabled = busy || !supported || !text(this.#address.value, 250, 5) || !navigator.onLine;
+        button.title = supported ? '' : 'Ce mode n’est pas annoncé par l’extension connectée.';
+      }
+      s.choices.querySelectorAll('button').forEach(button => { button.disabled = busy; });
+    }
+  }
+  /** @param {import('./retailers.js').Brand} brand */
+  #section(brand) {
+    const count = el('span', { className: 'count' }), list = el('ul', { className: 'stores' });
+    const status = el('p', { className: 'hint' }), choices = el('div', { className: 'address-choices' });
+    status.setAttribute('role', 'status');
+    const s = { brand: brand.id, count, list, status, choices, buttons: /** @type {HTMLButtonElement[]} */ ([]) };
+    for (const channel of /** @type {const} */ (['drive', 'delivery'])) {
+      const button = el('button', { type: 'button', className: 'mode-button mode-' + channel, textContent: 'Rechercher · ' + modeName[channel] });
+      button.dataset.channel = channel;
+      button.addEventListener('click', () => {
+        const target = this.#extension?.targets.find(t => t.adapter === brand.id && t.channel === channel);
+        if (target) void this.#search(s, target);
+      });
+      s.buttons.push(button);
+    }
+    this.#sections.push(s);
+    return el('details', {}, el('summary', {}, el('span', { textContent: brand.name }), count),
+      el('div', { className: 'store-actions' }, ...s.buttons),
+      ...(brand.id === 'carrefour' ? [el('p', { textContent: 'La recherche de destinations de livraison Carrefour n’est pas encore proposée par l’extension.' })] : []),
+      status, choices, list);
+  }
+  /** @param {Section} section @param {Target} target @param {string} [choice] */
+  async #search(section, target, choice) {
+    if (this.#request || this.#checking || !this.#extension) return;
+    const address = this.#address.value.trim(), controller = new AbortController();
+    this.#request = controller;
+    section.choices.replaceChildren();
+    this.#results.delete(target.adapter + ':' + target.channel); this.#render();
+    section.status.textContent = `${modeName[target.channel]} : recherche en cours dans un onglet de l’enseigne…${target.city ? ' Le site recherche par commune.' : ''}`;
+    this.#controls();
+    try {
+      const answer = await locateStores(window, this.#extension, target, address, choice, controller.signal);
+      if (controller.signal.aborted || this.#address.value.trim() !== address) return;
+      if (answer.kind === 'addresses') {
+        section.status.textContent = answer.addresses.length ? 'Confirmez l’adresse ou la commune proposée par le site :' : 'Aucune adresse trouvée. Précisez la commune ou le code postal.';
+        for (const label of answer.addresses) {
+          const button = el('button', { type: 'button', textContent: label });
+          button.addEventListener('click', () => void this.#search(section, target, label));
+          section.choices.append(button);
+        }
+      } else {
+        this.#results.set(target.adapter + ':' + target.channel, answer.stores);
+        this.#selection = this.#selection.map(s => answer.stores.find(found => storeId(found) === storeId(s)) ?? s);
+        this.#persist(STORAGE_KEY, this.#selection);
+        section.status.textContent = `${modeName[target.channel]} : ${answer.stores.length} résultat(s) pour ${answer.address}.${answer.partial ? ' Liste partielle fournie par le site.' : ''}${answer.skipped ? ` ${answer.skipped} entrée(s) écartée(s).` : ''}`;
+        this.#render();
+      }
+    } catch (error) {
+      if (this.#address.value.trim() === address) section.status.textContent = locatorError(error instanceof Error ? error.message : 'failed');
+    } finally { if (this.#request === controller) this.#request = null; this.#controls(); }
+  }
+  #render() {
+    for (const section of this.#sections) {
+      const selected = this.#selection.filter(s => s.brand === section.brand);
+      const found = withinRadius([...this.#results.values()].flat().filter(s => s.brand === section.brand), this.#preferences.radius);
+      const rows = [...selected.filter(s => !found.some(f => storeId(f) === storeId(s))), ...found];
+      section.count.textContent = selected.length ? `${selected.length} choisi(s)` : '';
+      section.list.replaceChildren(...rows.map(store => {
+        const box = el('input', { type: 'checkbox', checked: selected.some(s => storeId(s) === storeId(store)) });
+        box.addEventListener('change', () => {
+          if (box.checked && this.#selection.length >= MAX_SELECTED) { box.checked = false; this.#storage.textContent = 'Vous avez atteint la limite de 200 choix.'; return; }
           this.#selection = toggleStore(this.#selection, store);
-          save(this.#selection);
-          showCount();
+          this.#persist(STORAGE_KEY, this.#selection);
+          const count = this.#selection.filter(s => s.brand === section.brand).length;
+          section.count.textContent = count ? `${count} choisi(s)` : '';
         });
-        return el("li", {}, el("label", {}, box,
-          el("span", {}, el("strong", { textContent: store.name }), el("small", { textContent: `${store.postcode} ${store.city}` }))));
+        const current = store.searched_from === this.#address.value.trim();
+        const distance = store.distance_km === null ? '' : `${store.distance_km.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} km${store.distance_origin ? ' depuis ' + store.distance_origin.label + ' (commune)' : ' depuis l’adresse recherchée'}`;
+        const outside = store.channel === 'drive' && !withinRadius([store], this.#preferences.radius).length;
+        return el('li', {}, el('label', {}, box, el('span', {},
+          el('span', { className: 'mode-badge mode-' + store.channel, textContent: modeName[store.channel] }),
+          el('strong', { textContent: store.name }), el('small', { textContent: store.address }),
+          el('small', { textContent: store.services.join(' · ') }),
+          el('small', { textContent: current ? distance + (outside ? ' · Choix hors rayon conservé' : '') : 'Choix conservé depuis une recherche précédente ; relancez pour actualiser la distance ou la destination.' }))));
       }));
-      hint.textContent = input.value.trim()
-        ? (found.length ? "" : "Aucun magasin trouvé.")
-        : (selected.length ? "" : "Aucun magasin choisi pour cette enseigne.");
-    };
-
-    input.addEventListener("input", showList);
-    showCount();
-    showList();
-    return el("details", {},
-      el("summary", {}, el("span", { textContent: brand.name }), count),
-      el("label", { className: "search" }, "Rechercher un magasin", input),
-      list, hint);
+      if (!rows.length) section.list.append(el('li', { className: 'hint', textContent: 'Aucun magasin sélectionné ni résultat dans ce rayon.' }));
+    }
   }
 }
-
-customElements.define("pc-settings", Settings);
+customElements.define('pc-settings', Settings);
