@@ -79,11 +79,13 @@ class Shelves extends HTMLElement {
       const hidden = status.getBoundingClientRect().top - form.getBoundingClientRect().bottom;
       if (hidden < 0) window.scrollBy(0, hidden);
     };
-    const showAll = () => { input.value = ""; search(); input.focus(); };
+    // A search that is settled goes to the address at once, without waiting for the pause.
+    const settle = () => { window.clearTimeout(remembering); remember(); };
+    const showAll = () => { input.value = ""; search(); settle(); input.focus(); };
 
     input.addEventListener("input", search);
-    // The shelves already follow what is typed: validating only puts the phone keyboard away.
-    form.addEventListener("submit", event => { event.preventDefault(); input.blur(); });
+    // The shelves already follow what is typed: validating puts the phone keyboard away.
+    form.addEventListener("submit", event => { event.preventDefault(); settle(); input.blur(); });
 
     this.append(form, status, gondolas);
     show();

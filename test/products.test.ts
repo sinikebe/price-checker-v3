@@ -57,8 +57,14 @@ describe("searching products", () => {
     expect(found("sirops")).toEqual(["sec: sirop"]);
   });
 
-  it("does not look a department up by its linking words", () => {
-    expect(found("et")).toEqual([]);
+  it("does not turn a word still being typed into the start of another", () => {
+    expect(found("sirs")).toEqual([]);
+    expect(found("laix")).toEqual([]);
+  });
+
+  it("finds a department by its full name, linking words included", () => {
+    expect(found("Épicerie salée et sucrée")).toEqual(["sec: huile, riz, the, sirop"]);
+    expect(found("epicerie sucree")).toEqual(["sec: huile, riz, the, sirop"]);
   });
 
   it("finds nothing for a query that holds no word", () => {

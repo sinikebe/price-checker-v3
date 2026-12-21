@@ -10,21 +10,37 @@ import { normalize } from "./text.js";
  */
 
 /**
- * The words of a text, as they are compared: "Jus d'orange" gives "jus", "d" and "orange". A final "s"
- * or "x" is left out, so "baguettes" finds "Baguette" and "eaux" finds "Eau".
+ * The words of a text, as they are compared: "Jus d'orange" gives "jus", "d" and "orange".
  * @param {string} text
  */
 function words(text) {
-  return normalize(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
-    .map(word => (word.length > 3 ? word.replace(/[sx]$/, "") : word));
+  return normalize(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+}
+
+/**
+ * A word without the "s" or "x" of its plural: "baguettes" and "baguette" are one word, "eaux" and "eau" too.
+ * @param {string} word
+ */
+function singular(word) {
+  return word.length > 3 ? word.replace(/[sx]$/, "") : word;
+}
+
+/**
+ * Whether what was typed finds this word: by its start, as it is being typed, or as the same word in
+ * the singular or the plural. "pois" is not a start of "poires", and does not become one by losing its "s".
+ * @param {string} name
+ * @param {string} typed
+ */
+function matches(name, typed) {
+  return name.startsWith(typed) || singular(name) === singular(typed);
 }
 
 /**
  * The departments that hold a match, in the order of the store, each with its matching products.
- * A product matches when every word of the query starts a word of its name or of the name of its
- * department: "the" finds "Thé vert", not "Sirop de menthe". The linking words of a department, like
- * "et", are not what it is looked up by. An empty query matches everything: the visitor walks along all
- * the shelves. A query that holds no word, like "?", names no product.
+ * A product matches when every word of the query finds a word of its name or of the name of its
+ * department: "the" finds "Thé vert", not "Sirop de menthe", and "fruits et légumes" finds its whole
+ * department. An empty query matches everything: the visitor walks along all the shelves. A query that
+ * holds no word, like "?", names no product.
  * @param {readonly Department[]} departments
  * @param {readonly Product[]} products
  * @param {string} query
@@ -34,11 +50,11 @@ export function searchProducts(departments, products, query) {
   const asked = words(query);
   if (!asked.length && query.trim()) return [];
   return departments.flatMap(department => {
-    const departmentWords = words(department.name).filter(word => word.length > 2);
+    const departmentWords = words(department.name);
     const found = products.filter(product => {
       if (product.department !== department.id) return false;
       const names = [...words(product.name), ...departmentWords];
-      return asked.every(word => names.some(name => name.startsWith(word)));
+      return asked.every(typed => names.some(name => matches(name, typed)));
     });
     return found.length ? [{ department, products: found }] : [];
   });
