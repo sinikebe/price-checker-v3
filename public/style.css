@@ -10,7 +10,9 @@
   --grip: #003f38;
   --rim: #8d9c9a;
   --board-top: #c5d0ce;
+  --board-shade: #d3dad8;
   --wire: rgb(110 130 128 / 0.5);
+  /* The height of the header: a first guess, then what header.js measures. */
   --header-h: 3.85rem;
   --handle-h: 3.5rem;
   --wall: 3.6rem;
@@ -30,6 +32,7 @@
     --grip: #3fa898;
     --rim: #6f8482;
     --board-top: #93a7a5;
+    --board-shade: #0f1d1c;
     --wire: rgb(150 175 172 / 0.4);
   }
 }
@@ -53,19 +56,18 @@ button { cursor: pointer; }
   position: sticky;
   top: 0;
   z-index: 5;
-  /* One line and one known height: what sticks under the header relies on it. */
-  height: var(--header-h);
+  min-height: 3.4rem;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 0 1rem;
-  white-space: nowrap;
+  gap: 0.25rem 1rem;
+  padding: 0.6rem 1rem;
   background: var(--page);
   border-bottom: 1px solid var(--line);
 }
 
-.site-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: var(--text); text-decoration: none; }
+.site-name { font-weight: 700; color: var(--text); text-decoration: none; }
 .site-header nav { margin-right: auto; }
 .site-header nav a { padding: 0.3rem 0; font-weight: 600; text-decoration: none; border-bottom: 2px solid transparent; }
 .site-header nav a[aria-current="page"] { border-bottom-color: currentColor; }
@@ -111,7 +113,6 @@ h1 { font-size: 1.7rem; line-height: 1.25; margin: 0 0 0.75rem; }
 h2 { font-size: 1.2rem; margin: 2rem 0 0.5rem; }
 .lead { font-size: 1.1rem; color: var(--muted); margin: 0; }
 .steps li { margin-bottom: 0.75rem; }
-.steps strong { display: block; }
 .notice {
   margin-top: 2rem;
   padding: 0.75rem 1rem;
@@ -286,7 +287,7 @@ pc-shelves { display: block; }
   border: 2px solid var(--accent);
   border-radius: 0.5rem;
 }
-.shelves-status { margin: 0.25rem 0 0; color: var(--muted); }
+.shelves-status { margin: 0.25rem 0 0; color: var(--muted); overflow-wrap: anywhere; }
 
 .gondola { margin-top: 1.75rem; }
 .gondola-sign {
@@ -299,41 +300,47 @@ pc-shelves { display: block; }
   border-radius: 0.5rem 0.5rem 0 0;
 }
 
-/* Each row of the grid is one shelf, drawn behind the products: the back of the gondola, the board they
-   stand on, seen slightly from above and lit at the front, its front edge, then the height the labels
-   hang over. All rows have that one height, so a row that is not full still has its board from one
-   upright to the other. */
+/* Each row of the grid is one shelf. Every product draws the board of its whole row, from one upright
+   to the other, at the height its picture stands on: a row that is not full still has its board, and a
+   row is as tall as its longest label needs. The board is seen slightly from above and lit at the
+   front, with its shadow under it. Its colours are opaque, so the boards of one row can overlap. */
 .shelf {
   --stand: 4.75rem;
   --depth: 1rem;
   --board: 0.5rem;
-  --hang: 3.75rem;
-  --shelf-h: calc(var(--stand) + var(--board) + var(--hang));
+  --board-h: calc(var(--depth) + var(--board) + 1rem);
+  --board-paint: linear-gradient(to bottom,
+    var(--rim), var(--board-top) var(--depth),
+    var(--rim) 0 calc(var(--depth) + var(--board)),
+    var(--board-shade) 0, var(--surface));
+  position: relative;
+  isolation: isolate;
   list-style: none;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--facing, 6.75rem), 1fr));
-  grid-auto-rows: var(--shelf-h);
   margin: 0;
   padding: 0 0.4rem;
   border-inline: 0.45rem solid var(--rim);
   border-bottom: 0.8rem solid var(--rim);
-  background:
-    linear-gradient(to bottom,
-      transparent calc(var(--stand) - var(--depth)),
-      var(--rim) 0,
-      var(--board-top) var(--stand),
-      var(--rim) 0 calc(var(--stand) + var(--board)),
-      rgb(0 0 0 / 0.16) 0,
-      transparent calc(var(--stand) + var(--board) + 1rem))
-    0 100% / 100% var(--shelf-h) repeat-y,
-    var(--surface);
+  background: var(--surface);
 }
 
-.product { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 0 0.2rem 0.45rem; }
+.product { min-width: 0; padding: 0 0.2rem 0.45rem; }
+/* Placed where the product starts, then moved down to where its picture stands; as wide as the shelf. */
+.product::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  z-index: -1;
+  height: var(--board-h);
+  margin-top: calc(var(--stand) - var(--depth));
+  background: var(--board-paint);
+}
 .product-icon {
-  flex: 1;
+  height: var(--stand);
   display: flex;
   align-items: flex-end;
+  justify-content: center;
   /* Standing on the board, a little behind its front edge. */
   padding-bottom: 0.4rem;
   font-size: 3rem;
@@ -342,8 +349,7 @@ pc-shelves { display: block; }
 }
 /* The label is clipped on the edge of the board and hangs below. */
 .product-label {
-  width: 100%;
-  height: calc(var(--board) + var(--hang) - 0.65rem);
+  min-height: 3.6rem;
   margin-top: 0.2rem;
   display: flex;
   flex-direction: column;
@@ -355,33 +361,34 @@ pc-shelves { display: block; }
   border-radius: 0.25rem;
   box-shadow: 0 0.1rem 0.15rem rgb(0 0 0 / 0.15);
 }
-/* Three lines at most, shared between the name and the packaging; anything longer is cut with "…". */
-.product-text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  font-size: 0.85rem;
-  line-height: 1.2;
-}
+.product-text { overflow-wrap: anywhere; font-size: 0.85rem; line-height: 1.2; }
 .product-pack { font-size: 0.8rem; color: var(--muted); }
 
-/* Nothing found: one bare shelf, with a word on it. */
+/* Nothing found: one bare shelf, with a word above it. */
 .shelf-empty {
   grid-template-columns: 1fr;
-  grid-auto-rows: auto;
   justify-items: center;
   gap: 0.75rem;
-  padding: 1.5rem 1rem calc(var(--board) + var(--hang) + 1.25rem);
+  padding: 1.5rem 1rem calc(var(--board-h) + 2rem);
   text-align: center;
-  background-repeat: no-repeat;
+}
+.shelf-empty::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 1.75rem;
+  z-index: -1;
+  height: var(--board-h);
+  background: var(--board-paint);
 }
 .shelf-empty p { margin: 0; }
 
 /* The cart, seen from behind its handle. It lies back at the bottom of the window; its handle turns the
    view down onto its content. The page leaves room at its end for the part that stays in view. */
-body:has(pc-cart) { padding-bottom: var(--cart-peek, 16rem); }
+body:has(.cart) { padding-bottom: var(--cart-peek, 16rem); }
+/* What takes the focus is brought into the part of the window that the header and the cart leave free.
+   The room of the scrollbar is kept when looking down, so the page does not jump sideways. */
+html { scroll-padding-top: var(--header-h); }
+html:has(.cart) { scroll-padding-bottom: var(--cart-peek, 16rem); scrollbar-gutter: stable; }
 
 .cart {
   position: fixed;
@@ -457,16 +464,18 @@ pc-cart[settled] .basket { overflow-y: auto; }
 pc-cart[open] .basket-head, pc-cart[open] .basket-note { opacity: 1; }
 .basket-note { margin: 0.5rem 0 1rem; padding: 0.4rem 0.6rem; font-size: 0.9rem; color: var(--muted); background: var(--page); border-radius: 0.4rem; }
 
-/* The wire sides of the cart, standing on its edges. */
+/* The wire sides of the cart, standing on its edges. Looking down into the cart, they fade out. */
 .cart-wall {
   position: absolute;
   pointer-events: none;
+  transition: opacity 0.3s;
   background:
     repeating-linear-gradient(90deg, var(--wire) 0 2px, transparent 2px 1.25rem),
     repeating-linear-gradient(0deg, var(--wire) 0 2px, transparent 2px 1.05rem);
   border: 0.25rem solid var(--rim);
   border-radius: 0.3rem;
 }
+pc-cart[open] .cart-wall { opacity: 0; }
 .cart-wall.near, .cart-wall.far { height: var(--wall); transform-origin: 50% 100%; transform: rotateX(-90deg); }
 .cart-wall.near { inset: auto calc(-1 * var(--rim-w)) calc(-1 * var(--rim-w)); }
 .cart-wall.far { inset: calc(-1 * var(--wall) - var(--rim-w)) calc(-1 * var(--rim-w)) auto; }
@@ -558,15 +567,21 @@ pc-cart[open] .cart-handle-count { display: none; }
 
 /* On a very narrow window: three smaller products per row, and the handle keeps to one line. */
 @media (max-width: 24rem) {
-  .site-header { gap: 0.6rem; padding: 0 0.75rem; }
+  .site-header { column-gap: 0.6rem; padding-inline: 0.75rem; }
   .cart-items li { flex-basis: 5rem; font-size: 0.8rem; }
   .cart-handle { padding: 0 2.25rem; font-size: 0.95rem; }
-  .cart-handle-count { display: none; }
+  /* Out of sight, but still read out with the name of the handle. */
+  .cart-handle-count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
 /* On a short window the cart lies flatter, so it takes less of the height. */
 @media (max-height: 38rem) {
   :root { --tilt: 77deg; --wall: 2rem; }
+}
+
+/* On a window too short for both the page and the cart, the closed cart is reduced to its handle. */
+@media (max-height: 30rem) {
+  pc-cart:not([open]) .cart-view { display: none; }
 }
 
 /* Turning the view down: the aisle slides up out of sight as the cart comes up. It only moves and
@@ -579,7 +594,7 @@ html.looking-down main, html.looking-down .site-footer {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .basket, .cart-items li, .basket-head, .basket-note, .cart::before, main, .site-footer { transition: none; }
+  .basket, .cart-items li, .cart-wall, .basket-head, .basket-note, .cart::before, main, .site-footer { transition: none; }
 }
 
 /* "New version available": a bar that stays at the bottom of the window until the visitor answers.
@@ -605,6 +620,7 @@ html.looking-down main, html.looking-down .site-footer {
   border-radius: 0.5rem;
 }
 
-/* With the cart at the bottom of the window, the bar sits just above it. */
-body:has(pc-cart) .update { position: fixed; inset: auto 0 var(--cart-peek, 16rem); z-index: 4; }
-html.looking-down .update { bottom: var(--handle-h); }
+/* With the cart at the bottom of the window, the bar sticks just above it. Looking into the cart puts
+   the question aside: it is back when looking up. */
+body:has(.cart) .update { bottom: var(--cart-peek, 16rem); z-index: 4; }
+html.looking-down .update { display: none; }

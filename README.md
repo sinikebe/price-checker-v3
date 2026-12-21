@@ -44,6 +44,7 @@ Choix faits jusqu'ici :
 | `public/app/sample-products.js` | Catalogue d'exemple, fictif |
 | `public/app/text.js` | Comparaison de ce qui est tapé avec les noms : casse, accents, ligatures, apostrophes |
 | `public/app/dom.js` | Création d'éléments de page, partagée par les modules d'interface |
+| `public/app/header.js` | Mesure la hauteur réelle de l'en-tête, pour ce qui se place juste dessous |
 | `public/app/pwa.js` | Enregistre le service worker et propose les mises à jour ; à inclure dans chaque page |
 | `public/sw.js` | Service worker : garde une copie du site pour l'usage hors ligne |
 | `public/manifest.webmanifest`, `public/icons/` | Ce qui rend le site installable |
