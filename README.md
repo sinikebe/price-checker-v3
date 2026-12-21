@@ -35,7 +35,7 @@ Choix faits jusqu'ici :
 | `public/app/pwa.js` | Enregistre le service worker et propose les mises à jour ; à inclure dans chaque page |
 | `public/sw.js` | Service worker : garde une copie du site pour l'usage hors ligne |
 | `public/manifest.webmanifest`, `public/icons/` | Ce qui rend le site installable |
-| `scripts/` | Génère `public/sw-manifest.js` avant chaque déploiement |
+| `scripts/sw-manifest.mjs`, `scripts/site-files.mjs` | Génèrent `public/sw-manifest.js` avant chaque déploiement |
 | `src/index.ts` | API : reçoit toute requête qui ne correspond pas à un fichier de `public/` |
 | `test/` | Tests, exécutés dans le même moteur que la production |
 | `tsconfig.site.json`, `tsconfig.sw.json` | Vérification des types des scripts du site et du service worker |
@@ -89,3 +89,10 @@ Réglages du build dans Cloudflare (Workers & Pages → `price-checker` → Sett
 ## Limites à garder en tête
 
 L'offre gratuite accorde 10 ms de processeur par requête et 100 000 requêtes par jour ([limites Cloudflare](https://developers.cloudflare.com/workers/platform/limits/)). Les fichiers de `public/` ne comptent pas. Chaque fonctionnalité doit tenir dans ce cadre.
+
+## Versions
+
+Les versions sont suivies par des tags Git après fusion : patch vers `dev`, mineure
+vers `main`, majeure sur décision explicite. Documentation et tests seuls conservent
+le numéro. `npm run version:show` affiche la version du checkout. Voir les
+[règles de version](docs/versioning.md) et les [consignes de contribution des agents](AGENTS.md).

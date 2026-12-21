@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { cleanupBranch } from './cleanup-branch.mjs';
+
+test('cleanup preserves permanent and advanced branches, deletes only the expected ref and can be retried', t => {
+  const previous = process.cwd(), root = mkdtempSync(join(tmpdir(), 'pc-cleanup-'));
+  t.after(() => { process.chdir(previous); rmSync(root, { recursive: true, force: true }); });
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const remote = join(root, 'remote.git'), local = join(root, 'local');
+  git('init', '--bare', remote); git('init', '-b', 'main', local); process.chdir(local);
+  git('config', 'user.name', 'Test'); git('config', 'user.email', 'test@example.invalid');
+  writeFileSync('file.txt', 'first'); git('add', '.'); git('commit', '-qm', 'first');
+  const sha = git('rev-parse', 'HEAD');
+  for (const branch of ['main', 'dev', 'feature']) git('push', remote, `HEAD:refs/heads/${branch}`);
+  for (const branch of ['main', 'dev']) assert.equal(cleanupBranch({ branch, sha, remote }), 'permanent_branch');
+  assert.equal(cleanupBranch({ branch: 'feature', sha, remote }), 'deleted');
+  assert.equal(cleanupBranch({ branch: 'feature', sha, remote }), 'already_deleted');
+  writeFileSync('file.txt', 'new work'); git('commit', '-qam', 'second');
+  git('push', remote, 'HEAD:refs/heads/feature');
+  assert.equal(cleanupBranch({ branch: 'feature', sha, remote }), 'new_commits_preserved');
+  assert.match(git('ls-remote', remote, 'refs/heads/feature'), new RegExp(git('rev-parse', 'HEAD')));
+  git('push', remote, `${sha}:refs/heads/race`);
+  writeFileSync('.git/hooks/pre-push', '#!/bin/sh\ngit --git-dir="$2" update-ref refs/heads/race ' + git('rev-parse', 'HEAD') + '\n', { mode: 0o755 });
+  assert.equal(cleanupBranch({ branch: 'race', sha, remote }), 'new_commits_preserved');
+  assert.match(git('ls-remote', remote, 'refs/heads/race'), new RegExp(git('rev-parse', 'HEAD')));
+  assert.throws(() => cleanupBranch({ branch: '../main', sha, remote }));
+  assert.match(git('ls-remote', remote, 'refs/heads/main'), new RegExp(sha));
+  assert.match(git('ls-remote', remote, 'refs/heads/dev'), new RegExp(sha));
+});

@@ -13,6 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -20,3 +23,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - name: Afficher la version testée
+        env:
+          VERSION_BRANCH: ${{ github.head_ref || github.ref_name }}
+          VERSION_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: npm run version:show -- --branch "$VERSION_BRANCH" --ref "$VERSION_REF"
