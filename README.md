@@ -109,10 +109,12 @@ L'offre gratuite accorde 10 ms de processeur par requête et 100 000 requêtes p
 
 ## Tester l’extension Chrome et Edge
 
-La page `/tester-extension` explique l’installation du ZIP fourni séparément et
-vérifie sa connexion, sa version et sa révision. Aucun accès marchand n’est déclenché.
+La page `/tester-extension` propose le téléchargement direct du ZIP et explique son installation ; elle
+vérifie sa connexion, sa version et sa révision. Le même paquet inclut dev et prod ;
+les prévisualisations s’autorisent une à une depuis son menu. Aucun accès marchand n’est déclenché.
 Voir [la préparation d’une campagne](docs/extension-test.md). Le paquet et le code des
-connecteurs restent hors de ce dépôt public.
+connecteurs restent hors de l’historique Git public ; seul le ZIP installable est
+distribué comme fichier de Release.
 
 ## Versions
 
