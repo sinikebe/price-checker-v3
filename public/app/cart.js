@@ -106,9 +106,11 @@ class Cart extends HTMLElement {
     this.append(cart);
     show(false);
     measure();
-    // The window changes, in width or in height alone, or the text of the page changes size.
+    // The window changes, in width or in height alone, or the text of the page changes size. A change
+    // of height can make the cart lie flatter: it is measured again once it has stopped moving.
     window.addEventListener("resize", measure);
     new ResizeObserver(measure).observe(document.documentElement);
+    basket.addEventListener("transitionend", measure);
   }
 }
 
