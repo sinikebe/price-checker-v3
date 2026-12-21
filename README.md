@@ -12,11 +12,11 @@ Réécriture complète de [Price Checker V2](https://github.com/sinikebe/price-c
 
 Première ébauche :
 
-- une page d'accueil qui présente le principe ;
+- une page d'accueil qui présente le principe, avec un chariot en bas de la fenêtre, vu comme quand on le pousse ; sa poignée fait baisser le regard sur son contenu, pour l'instant un panier d'exemple ;
 - un volet de réglages, accessible depuis toutes les pages, où l'on cherche et choisit ses magasins, enseigne par enseigne ;
 - un site consultable hors ligne et installable comme application, qui propose la mise à jour quand une nouvelle version est disponible.
 
-Les enseignes et les magasins sont **fictifs** pour l'instant (`public/app/retailers.js`).
+Les enseignes et les magasins sont **fictifs** pour l'instant (`public/app/retailers.js`), comme le panier d'exemple (`public/app/sample-basket.js`).
 
 Choix faits jusqu'ici :
 
@@ -35,6 +35,11 @@ Choix faits jusqu'ici :
 | `public/app/stores.js` | Recherche de magasins et sélection, sans interface, donc testable seul |
 | `public/app/settings.js` | Volet de réglages (`<pc-settings>`), à inclure dans chaque page |
 | `public/app/retailers.js` | Enseignes et magasins fictifs |
+| `public/app/cart.js` | Chariot de la page d'accueil (`<pc-cart>`) : fermé, il montre ses produits ; ouvert, il affiche le panier |
+| `public/app/basket.js` | Ce qu'on dit d'un panier, sans interface, donc testable seul |
+| `public/app/sample-basket.js` | Panier d'exemple, fictif |
+| `public/app/dom.js` | Création d'éléments de page, partagée par les modules d'interface |
+| `public/app/header.js` | Mesure la hauteur réelle de l'en-tête, pour ce qui se place juste dessous |
 | `public/app/pwa.js` | Enregistre le service worker et propose les mises à jour ; à inclure dans chaque page |
 | `public/sw.js` | Service worker : garde une copie du site pour l'usage hors ligne |
 | `public/manifest.webmanifest`, `public/icons/` | Ce qui rend le site installable |

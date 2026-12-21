@@ -9,7 +9,7 @@ décrit pas la visibilité GitHub et doit être conservé.
 
 La V3 reprend les fonctionnalités utiles de la V2 une par une, après validation de leur intérêt. Lire le [README](README.md) et le code actuel avant de proposer une architecture. Les choix retenus sont un Worker TypeScript et un site en HTML, CSS et modules JavaScript avec types JSDoc, sans framework ni bundler. Une préparation statique insère le footer et sa version, puis génère le manifeste hors ligne dans `.site/` avant déploiement. Il n'y a pas de compte : les réglages restent sur l'appareil dans `localStorage`. La base de données sera choisie avec la première fonctionnalité qui en a besoin.
 
-La première interface présente le concept et un volet de sélection des magasins. Les enseignes et magasins de `public/app/retailers.js` sont fictifs : ne pas les présenter comme un accès réel aux enseignes.
+La première interface présente le concept, un chariot contenant un panier d'exemple et un volet de sélection des magasins. Les enseignes et magasins de `public/app/retailers.js` et le panier de `public/app/sample-basket.js` sont fictifs : ne pas les présenter comme un accès réel aux enseignes ni comme le panier de l'utilisateur.
 
 - Garder une solution simple, avec une dépendance ou une couche supplémentaire seulement lorsqu'un besoin actuel la justifie.
 - Valider le concept par des preuves de faisabilité (PoC) avant de généraliser. Ne pas importer en bloc le code, le schéma ou les données de la V2, ni ajouter une compatibilité V2 par anticipation.
