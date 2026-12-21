@@ -1,6 +1,6 @@
 // @ts-check
 import { TEST_PACKAGE } from './tester-package.js';
-import { probe, resultState, diagnostic } from './extension-probe.js';
+import { probe, resultState, diagnostic, siteKind } from './extension-probe.js';
 
 /** @typedef {import('./extension-probe.js').ProbeState} ProbeState */
 /** @typedef {import('./extension-probe.js').ExtensionInfo} ExtensionInfo */
@@ -17,8 +17,8 @@ const messages = /** @type {Record<ProbeState, string>} */ ({
   'different-package': 'Une autre version du paquet répond. Installez le ZIP fourni pour cette campagne, puis rechargez cette page.',
   multiple: 'Plusieurs réponses reçues. Gardez une seule extension Price Checker active, puis rechargez cette page.',
   incompatible: 'Une extension répond, mais son format est incompatible. Installez le ZIP fourni puis rechargez cette page.',
-  absent: 'Aucune réponse. Vérifiez que l’extension et le mode développeur sont activés, puis rechargez cette page après l’installation.',
-  'wrong-site': 'Ce ZIP est prévu pour le site de dev indiqué ci-dessous. Ouvrez la page de test sur ce site pour vérifier la connexion.',
+  absent: 'Aucune réponse. Vérifiez que l’extension est activée. Sur une prévisualisation, autorisez aussi cette adresse dans le menu de l’extension, puis rechargez cette page.',
+  'wrong-site': 'Cette adresse n’est pas prise en charge par ce paquet. Utilisez dev, prod ou une prévisualisation Price Checker autorisée.',
   error: 'Le test n’a pas pu être lancé. Rechargez cette page puis réessayez.',
 });
 
@@ -42,11 +42,15 @@ function render(state, replies = []) {
 
 const filename = document.querySelector('#package-filename');
 if (filename) filename.textContent = TEST_PACKAGE.filename;
-const site = /** @type {HTMLAnchorElement} */ (document.querySelector('#test-site'));
-site.href = TEST_PACKAGE.origin + '/tester-extension';
-site.textContent = TEST_PACKAGE.origin + '/tester-extension';
+const kind = siteKind(location.origin, TEST_PACKAGE);
+const preview = /** @type {HTMLElement} */ (document.querySelector('#preview-address'));
+if (kind === 'preview') {
+  preview.hidden = false;
+  const address = /** @type {HTMLElement} */ (document.querySelector('#preview-origin'));
+  address.textContent = location.origin;
+}
 
-if (location.origin !== TEST_PACKAGE.origin) {
+if (kind === 'unsupported') {
   button.disabled = true;
   render('wrong-site');
 } else {
