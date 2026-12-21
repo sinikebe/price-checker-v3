@@ -11,6 +11,7 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
     <link rel="stylesheet" href="/style.css">
     <script type="module" src="/app/settings.js"></script>
+    <script type="module" src="/app/cart.js"></script>
     <script type="module" src="/app/pwa.js"></script>
   </head>
   <body>
@@ -19,35 +20,34 @@
       <pc-settings></pc-settings>
     </header>
 
-    <main>
+    <main class="aisle">
       <h1>Comparez le prix de vos courses entre vos magasins</h1>
       <p class="lead">Price Checker calcule ce que coûte votre panier dans chacun des magasins que vous choisissez.</p>
 
-      <h2>Le principe</h2>
-      <ol class="steps">
+      <ol class="signs" aria-label="Le principe">
         <li>
-          <strong>Vous choisissez vos magasins.</strong>
-          Enseigne par enseigne, dans les réglages, toujours accessibles en haut de la page.
+          <strong>Choisissez vos magasins</strong>
+          Enseigne par enseigne, dans les réglages.
         </li>
         <li>
-          <strong>Vous composez votre panier.</strong>
+          <strong>Remplissez votre panier</strong>
           Avec les produits que vous achetez vraiment.
         </li>
         <li>
-          <strong>Votre navigateur relève les prix.</strong>
-          Il consulte les sites des enseignes pour vos produits, comme vous l'auriez fait vous-même, et rien d'autre.
+          <strong>Votre navigateur relève les prix</strong>
+          Sur les sites des enseignes, pour vos produits et rien d'autre.
         </li>
       </ol>
 
-      <h2>Ce à quoi nous tenons</h2>
-      <ul>
+      <ul class="labels" aria-label="Ce à quoi nous tenons">
         <li><strong>Pas de compte.</strong> Vos réglages restent sur votre appareil.</li>
         <li><strong>Pas de collecte massive.</strong> Seuls les prix de vos propres produits sont demandés aux enseignes.</li>
       </ul>
 
-      <p class="notice">Le site est en construction. Pour l'instant, seul le choix des magasins est disponible, avec des enseignes fictives.</p>
+      <p class="notice">Le site est en construction. Pour l'instant, seul le choix des magasins est disponible, avec des enseignes fictives. Le chariot en bas de l'écran contient un panier d'exemple.</p>
       <p><button type="button" class="primary" data-open-settings>Choisir mes magasins</button></p>
     </main>
+    <pc-cart></pc-cart>
     <!-- site-footer -->
   </body>
 </html>

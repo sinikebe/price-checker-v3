@@ -1,5 +1,6 @@
 // @ts-check
 /* The settings pane, available on every page that includes <pc-settings>. Settings stay on this device. */
+import { el } from "./dom.js";
 import { BRANDS, STORES } from "./retailers.js";
 import { STORAGE_KEY, parseSelection, searchStores, toggleStore } from "./stores.js";
 
@@ -15,20 +16,6 @@ function load() {
 /** @param {Store[]} selection */
 function save(selection) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(selection)); } catch { /* Storage refused: the choice lasts for this page only. */ }
-}
-
-/**
- * A new element with its properties and children. Text always goes through textContent, never HTML.
- * @template {keyof HTMLElementTagNameMap} K
- * @param {K} tag
- * @param {Partial<HTMLElementTagNameMap[K]>} [props]
- * @param {...(Node | string)} children
- * @returns {HTMLElementTagNameMap[K]}
- */
-function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
 }
 
 class Settings extends HTMLElement {
