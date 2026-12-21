@@ -17,15 +17,16 @@
   <body>
     <header class="site-header">
       <a class="site-name" href="/">Price Checker</a>
+      <nav aria-label="Pages du site"><a href="/produits">Produits</a></nav>
       <pc-settings></pc-settings>
     </header>
     <main class="extension-test">
       <h1>Tester l’extension</h1>
-      <p class="lead">Le même ZIP s’installe dans Chrome et Edge sur ordinateur. Aucun compte GitHub ni outil de développement à installer.</p>
+      <p class="lead">Un seul ZIP pour dev, prod et les prévisualisations que vous autorisez, dans Chrome et Edge sur ordinateur. Aucun compte GitHub ni outil de développement à installer.</p>
 
       <h2>1. Récupérer le paquet</h2>
-      <p><a id="download-extension" class="primary download-link" href="https://github.com/sinikebe/price-checker-v3/releases/download/extension-test-0.13.0-dev-17de9c229df8/price-checker-extension-0.13.0-chromium-dev-17de9c229df8.zip" download="price-checker-extension-0.13.0-chromium-dev-17de9c229df8.zip">Télécharger le ZIP pour Chrome et Edge</a></p>
-      <p>Version 0.13.0 · ZIP de 52 Ko. Téléchargement hébergé sur GitHub, sans compte requis. Une connexion Internet est nécessaire.</p>
+      <p><a id="download-extension" class="primary download-link" href="https://github.com/sinikebe/price-checker-v3/releases/download/extension-test-0.14.0-shared-f7ecddfbb4d6/price-checker-extension-0.14.0-chromium-shared-f7ecddfbb4d6.zip" download="price-checker-extension-0.14.0-chromium-shared-f7ecddfbb4d6.zip">Télécharger le ZIP pour Chrome et Edge</a></p>
+      <p>Version 0.14.0 · ZIP de 56 Ko. Téléchargement hébergé sur GitHub, sans compte requis. Une connexion Internet est nécessaire.</p>
       <p class="package-name"><strong>Paquet de cette campagne :</strong> <span id="package-filename">Price Checker pour Chrome et Edge</span></p>
       <p>Extrayez tout le ZIP dans un dossier que vous conserverez. Il contient une notice <code>LISEZ-MOI.txt</code> et un sous-dossier <code>extension</code>.</p>
 
@@ -36,7 +37,19 @@
         <li>Sélectionnez le sous-dossier <code>extension</code>, celui qui contient <code>manifest.json</code>.</li>
         <li>Gardez le mode développeur activé, puis <strong>rechargez cette page</strong> avant de vérifier la connexion.</li>
       </ol>
-      <p>Le paquet est configuré pour cette adresse :<br><a id="test-site" href="https://dev.price-checker.siniverse.cc/tester-extension">https://dev.price-checker.siniverse.cc/tester-extension</a></p>
+      <p>Dev et prod sont inclus dans le même paquet :</p>
+      <ul>
+        <li><a href="https://dev.price-checker.siniverse.cc/tester-extension">Site de développement</a></li>
+        <li><a href="https://price-checker.siniverse.cc/tester-extension">Site de production</a></li>
+      </ul>
+      <h2>Autoriser une prévisualisation</h2>
+      <ol class="steps">
+        <li>Ouvrez le menu des extensions du navigateur, puis cliquez sur <strong>Price Checker</strong>.</li>
+        <li>Collez l’URL de la prévisualisation, cliquez sur <strong>Autoriser cette adresse</strong> puis confirmez l’autorisation demandée par le navigateur.</li>
+        <li>Rechargez cette page, puis vérifiez la connexion ci-dessous.</li>
+      </ol>
+      <p id="preview-address" hidden>Adresse à coller pour cette prévisualisation : <code id="preview-origin"></code></p>
+      <p>Seules les prévisualisations HTTPS sous <code>price-checker.siniverse.cc</code> sont acceptées, une adresse à la fois. Vous pouvez retirer chaque autorisation dans le même menu. Un autre navigateur ou profil demande sa propre autorisation.</p>
 
       <h2>3. Vérifier la connexion</h2>
       <p>Ce test vérifie que l’extension répond et qu’il s’agit du paquet prévu. Il ne consulte aucun magasin et ne modifie aucun panier.</p>
@@ -52,7 +65,7 @@
         <button id="copy-report" type="button">Copier le diagnostic</button>
         <p id="copy-status" role="status"></p>
       </details>
-      <p class="notice">Une connexion réussie ne valide pas encore la récupération des prix chez les enseignes. Les magasins des réglages V3 restent fictifs à ce stade.</p>
+      <p class="notice">Une connexion réussie ne valide pas encore la récupération des prix chez les enseignes.</p>
 
       <h2>Mettre à jour ou retirer l’extension</h2>
       <p>Les ZIP de test ne se mettent pas à jour automatiquement. Pour un nouveau paquet, extrayez-le, supprimez l’ancienne extension depuis la page des extensions, puis chargez le nouveau dossier et rechargez cette page. Gardez une seule version active.</p>

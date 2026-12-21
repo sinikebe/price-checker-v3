@@ -4,7 +4,7 @@ Le volet de réglages remplace les anciennes données fictives par la découvert
 l’extension installée. Il reste utilisable pour lire et retirer ses choix sans
 extension et hors ligne. Il ne demande ni prix ni produits et ne change aucun panier.
 
-1. Installer le ZIP prévu pour l’origine du site, puis ouvrir les réglages.
+1. Installer le ZIP partagé dev/prod, autoriser l’adresse dans le menu de l’extension s’il s’agit d’une prévisualisation, puis ouvrir les réglages.
 2. Saisir une adresse ou une commune et le rayon souhaité pour les points de retrait.
 3. Lancer une recherche pour une enseigne et un mode annoncé par l’extension.
 4. Si nécessaire, confirmer l’une des adresses proposées par le site marchand.

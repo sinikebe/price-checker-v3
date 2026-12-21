@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { diagnostic, parsePong, probe, resultState } from '../public/app/extension-probe.js';
+import { diagnostic, parsePong, probe, resultState, siteKind } from '../public/app/extension-probe.js';
 
-const expected = { version: '0.13.0', revision: 'a'.repeat(40), origin: 'https://client.example' };
+const expected = { version: '0.14.0', revision: 'a'.repeat(40), origin: 'https://client.example', origins: ['https://client.example', 'https://dev.client.example'], preview_domain: 'client.example' };
 const pong = (id: string) => ({
   source: 'pc-ext', type: 'pong', id, connector_id: 'basket_browser',
   version: expected.version, revision: expected.revision,
@@ -10,6 +10,12 @@ const pong = (id: string) => ({
 });
 
 describe('extension connection test', () => {
+  it('allows both fixed sites and exact HTTPS preview origins, never adjacent hosts or ports', () => {
+    expect(siteKind(expected.origin, expected)).toBe('base');
+    expect(siteKind('https://dev.client.example', expected)).toBe('base');
+    expect(siteKind('https://branch.client.example', expected)).toBe('preview');
+    for (const origin of ['https://branch.client.example:444','http://branch.client.example','https://branch.client.example.evil.test','https://a.b.client.example','https://-bad.client.example','https://branch.client.example/path']) expect(siteKind(origin,expected)).toBe('unsupported');
+  });
   it('accepts the documented handshake and keeps only bounded public diagnostics', () => {
     const info = parsePong({ ...pong('test'), cookie: 'private', address: 'private', token: 'private' }, 'test')!;
     expect(info.search).toEqual(['Auchan', 'U']);

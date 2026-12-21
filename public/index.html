@@ -11,44 +11,48 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
     <link rel="stylesheet" href="/style.css">
     <script type="module" src="/app/settings.js"></script>
+    <script type="module" src="/app/cart.js"></script>
     <script type="module" src="/app/pwa.js"></script>
   </head>
   <body>
     <header class="site-header">
       <a class="site-name" href="/">Price Checker</a>
+      <nav aria-label="Pages du site"><a href="/produits">Produits</a></nav>
       <pc-settings></pc-settings>
     </header>
 
-    <main>
+    <main class="aisle">
       <h1>Comparez le prix de vos courses entre vos magasins</h1>
       <p class="lead">Price Checker calcule ce que coûte votre panier dans chacun des magasins que vous choisissez.</p>
 
-      <h2>Le principe</h2>
-      <ol class="steps">
+      <ol class="signs" role="list" aria-label="Le principe">
         <li>
-          <strong>Vous choisissez vos magasins.</strong>
-          Enseigne par enseigne, dans les réglages, toujours accessibles en haut de la page.
+          <strong>Choisissez vos magasins</strong>
+          Enseigne par enseigne, dans les réglages.
         </li>
         <li>
-          <strong>Vous composez votre panier.</strong>
+          <strong>Remplissez votre panier</strong>
           Avec les produits que vous achetez vraiment.
         </li>
         <li>
-          <strong>Votre navigateur relève les prix.</strong>
-          Il consulte les sites des enseignes pour vos produits, comme vous l'auriez fait vous-même, et rien d'autre.
+          <strong>Votre navigateur relève les prix</strong>
+          Sur les sites des enseignes, pour vos produits et rien d'autre.
         </li>
       </ol>
 
-      <h2>Ce à quoi nous tenons</h2>
-      <ul>
+      <ul class="labels" role="list" aria-label="Ce à quoi nous tenons">
         <li><strong>Pas de compte.</strong> Vos réglages restent sur votre appareil.</li>
         <li><strong>Pas de collecte massive.</strong> Seuls les prix de vos propres produits sont demandés aux enseignes.</li>
       </ul>
 
-      <p class="notice">Le site est en construction. Choisissez vos magasins réels grâce à l’extension ; les prix et le panier viendront ensuite.</p>
-      <p><button type="button" class="primary" data-open-settings>Choisir mes magasins</button></p>
+      <p class="notice">Le site est en construction. Choisissez vos magasins réels grâce à l’extension et parcourez les rayons. Les produits et le panier du chariot restent des exemples.</p>
+      <p class="actions">
+        <button type="button" class="primary" data-open-settings>Choisir mes magasins</button>
+        <a class="secondary" href="/produits">Parcourir les rayons</a>
+      </p>
       <p>Vous participez aux essais ? <a href="/tester-extension">Installer et vérifier l’extension Chrome ou Edge</a>.</p>
     </main>
+    <pc-cart></pc-cart>
     <!-- site-footer -->
   </body>
 </html>

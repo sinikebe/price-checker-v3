@@ -70,14 +70,25 @@ export function probe(win, timeout = 2500) {
   });
 }
 
+/** @param {string} origin @param {{origins: readonly string[], preview_domain: string}} expected
+ * @returns {'base' | 'preview' | 'unsupported'} */
+export function siteKind(origin, expected) {
+  if (expected.origins.includes(origin)) return 'base';
+  try {
+    const url = new URL(origin), suffix = '.' + expected.preview_domain;
+    if (!expected.preview_domain || url.origin !== origin || url.protocol !== 'https:' || url.port || !url.hostname.endsWith(suffix)) return 'unsupported';
+    return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(url.hostname.slice(0, -suffix.length)) ? 'preview' : 'unsupported';
+  } catch { return 'unsupported'; }
+}
+
 /** Explicit allowlist: no cookies, addresses, searches, page content or raw messages.
  * @param {ProbeState} state @param {ExtensionInfo[]} replies
- * @param {{version: string, revision: string, origin: string}} expected */
+ * @param {{version: string, revision: string, origins: readonly string[]}} expected */
 export function diagnostic(state, replies, expected) {
   return [
     'Price Checker — test de connexion',
     `Résultat : ${state}`,
-    `Site prévu : ${expected.origin}`,
+    `Sites prévus : ${expected.origins.join(', ')}`,
     `Paquet prévu : ${expected.version} / ${expected.revision}`,
     ...replies.slice(0, 2).map((reply, index) => `Réponse ${index + 1} : ${reply.version} / ${reply.revision}`),
     'Test local de connexion uniquement ; aucun accès marchand vérifié.',

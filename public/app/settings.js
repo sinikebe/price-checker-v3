@@ -1,5 +1,6 @@
 // @ts-check
 import { BRANDS } from './retailers.js';
+import { el } from './dom.js';
 import { STORAGE_KEY, PREFERENCES_KEY, MAX_SELECTED, parseSelection, parsePreferences, storeId, toggleStore, withinRadius, text } from './stores.js';
 import { probe } from './extension-probe.js';
 import { locateStores, locatorError } from './store-locator.js';
@@ -8,12 +9,6 @@ import { locateStores, locatorError } from './store-locator.js';
 /** @typedef {{brand: string, count: HTMLElement, list: HTMLElement, status: HTMLElement, choices: HTMLElement, buttons: HTMLButtonElement[]}} Section */
 /** @param {string} key */
 function read(key) { try { return localStorage.getItem(key); } catch { return null; } }
-/** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {Partial<HTMLElementTagNameMap[K]>} [props] @param {...(Node | string)} children @returns {HTMLElementTagNameMap[K]} */
-function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-}
 const modeName = { drive: 'Drive', delivery: 'Livraison' };
 class Settings extends HTMLElement {
   #selection = parseSelection(read(STORAGE_KEY));
@@ -100,7 +95,7 @@ class Settings extends HTMLElement {
       const { replies, invalid } = await probe(window);
       if (replies.length > 1 || (invalid && replies.length)) this.#connection.textContent = 'Plusieurs extensions répondent. Gardez une seule installation active.';
       else if (invalid) this.#connection.textContent = 'Extension incompatible. Installez le paquet proposé sur la page de test.';
-      else if (!replies.length) this.#connection.textContent = 'Extension non détectée sur ce site. Installez le paquet prévu pour cette adresse, puis rechargez la page.';
+      else if (!replies.length) this.#connection.textContent = 'Extension non détectée sur ce site. Installez le paquet partagé ; sur une prévisualisation, autorisez cette adresse dans son menu, puis rechargez la page.';
       else {
         this.#extension = replies[0];
         this.#connection.textContent = replies[0].targets.length ? 'Extension connectée. Choisissez une enseigne et un mode pour lancer une recherche.' : 'Cette extension ne propose pas de recherche de magasins compatible.';
