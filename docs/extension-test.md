@@ -1,39 +1,52 @@
-# Campagne de test de l’extension
+# Page de test et paquet partagé
 
-La page `/tester-extension` guide l’installation du ZIP Chromium dans Chrome et Edge
-sur ordinateur et vérifie la connexion par le contrat public `ping` / `pong`.
-Le lien est disponible depuis l’accueil et le footer. La page est aussi conservée
-hors ligne, mais aucune recherche de prix n’y est déclenchée.
+`/tester-extension` propose un seul ZIP pour Chrome et Edge, les instructions
+et un test de connexion. Il inclut dev et prod ; une prévisualisation s’autorise
+à la demande dans le menu de l’extension, sans reconstruire un paquet.
 
-Le paquet est transmis séparément aux testeurs. Il ne faut ni ajouter son code ou
-son ZIP au dépôt public, ni donner aux testeurs accès au dépôt privé. Les artefacts
-de la CI privée ne constituent pas une adresse publique de téléchargement.
+Le dépôt des connecteurs reste privé. Seul le paquet installable est distribué
+comme fichier de Release publique de ce dépôt, jamais dans l’historique Git.
+Les artefacts de CI privée ne sont pas des liens de téléchargement publics.
 
-Pour préparer une campagne :
+## Mettre à jour la distribution
 
-1. Construire le ZIP versionné dans le dépôt des connecteurs pour l’origine exacte
-   du site de test. L’adresse de dev et celle d’une Preview sont distinctes.
-2. Mettre à jour uniquement les métadonnées publiques de `public/app/tester-package.js`
-   depuis le JSON du paquet : version, révision, origine, identifiant et nom du ZIP.
-   Ne pas copier de configuration privée, de code marchand ou de secrets.
-3. Vérifier la connexion avec l’archive réellement extraite et transmettre ce ZIP
-   avec le lien de la page, une fois la page disponible sur l’origine cible.
+1. Construire le ZIP partagé dans le dépôt des connecteurs avec les origines dev
+   et prod et le domaine de prévisualisation. Le JSON de schéma 2 décrit `origins`
+   et `preview_domain`, ainsi que version, révision, nom et empreinte du ZIP.
+2. Publier l’archive testée sous un tag `extension-test-<version>-shared-<révision
+   courte>`, comme préversion, sans la marquer Latest. Ne jamais remplacer un fichier
+   publié. Ces tags sont distincts des versions `suivi-version/` du site.
+3. Reporter les métadonnées publiques dans `public/app/tester-package.js`, y compris
+   URL précise, taille et SHA-256 ; mettre à jour le lien HTML disponible sans JS.
+   Le test de téléchargement vérifie sa cohérence avec les métadonnées.
+4. Télécharger sans compte, comparer le SHA-256 et tester l’archive extraite.
 
-Le bouton envoie une seule demande `ping`, à l’origine courante, après installation
-de l’écouteur. Les réponses d’un autre onglet/iframe, d’une autre origine ou d’une
-ancienne demande sont ignorées. La fenêtre de réponse de 2,5 secondes permet de
-signaler plusieurs extensions actives au lieu de choisir silencieusement l’une.
-Une révision différente du paquet prévu est signalée même si son numéro est identique.
-Une page sur la mauvaise origine n’envoie pas de demande et indique la bonne adresse.
+Le ZIP n’est pas préchargé par la PWA. Les instructions restent consultables hors
+ligne ; le téléchargement nécessite le réseau. Ne publier ni backend, ni secrets,
+ni sessions ou captures privées avec ce paquet.
 
-Le diagnostic est une liste fermée de champs : état, origine publique prévue,
-version et révision prévues/détectées. Les messages bruts et les capacités ne sont
-pas exportés. Rien n’est envoyé au serveur ni stocké dans localStorage. La copie
-dans le presse-papiers se fait uniquement au clic, avec sélection manuelle de secours.
+## Origines et diagnostic
 
-Le résultat prouve que le pont de l’extension répond. Il ne valide pas ses accès
-marchands, ses recherches de produits, ni sa compatibilité exhaustive avec tous les
-navigateurs. Les magasins fictifs des réglages ne sont pas utilisés par ce test.
+La page accepte les deux origines fixes et les sous-domaines directs HTTPS du
+domaine de prévisualisation, sans port particulier. Elle n’accorde aucune permission
+elle-même. Sur une Preview, elle montre l’origine à coller dans le menu de l’extension :
+« Autoriser cette adresse », confirmation native du navigateur, puis rechargement.
+Chaque hôte est autorisé séparément et peut être retiré dans le même menu. Sans
+réponse, la page explique à la fois l’installation et l’autorisation des Previews.
+Les adresses étrangères gardent le test désactivé.
 
-Installation documentée par [Chrome](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world)
+Le test écoute avant d’envoyer un unique `ping` vers l’origine courante. Il rejette
+les autres fenêtres, origines et identifiants ; les réponses sont collectées pendant
+2,5 secondes pour distinguer plusieurs extensions. Une révision différente est
+signalée, même si le numéro de version est identique. Aucune requête marchande n’est
+lancée. Le diagnostic ne contient que résultat, origines publiques et versions,
+jamais cookies, adresses de livraison, paniers ou messages bruts. Il n’est envoyé
+nulle part ; la copie reste un clic explicite avec sélection manuelle de secours.
+
+Ce test prouve la connexion, pas la récupération réelle de prix. La confirmation
+native des permissions relève du navigateur ; les tests automatisés du refus et
+de la révocation ne doivent pas être présentés comme une validation manuelle de
+cette fenêtre.
+
+Installation : [Chrome](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world)
 et [Edge](https://learn.microsoft.com/microsoft-edge/extensions/getting-started/extension-sideloading).
