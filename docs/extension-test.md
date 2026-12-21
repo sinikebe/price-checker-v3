@@ -5,19 +5,30 @@ sur ordinateur et vérifie la connexion par le contrat public `ping` / `pong`.
 Le lien est disponible depuis l’accueil et le footer. La page est aussi conservée
 hors ligne, mais aucune recherche de prix n’y est déclenchée.
 
-Le paquet est transmis séparément aux testeurs. Il ne faut ni ajouter son code ou
-son ZIP au dépôt public, ni donner aux testeurs accès au dépôt privé. Les artefacts
-de la CI privée ne constituent pas une adresse publique de téléchargement.
+Le bouton de téléchargement pointe vers un fichier de Release publique du dépôt
+V3. Aucun compte GitHub n’est requis. Le ZIP n’entre jamais dans l’historique Git
+et le dépôt des connecteurs reste privé. Seul le paquet installable prévu pour les
+testeurs est distribué : aucun backend, secret ou export privé.
+Les artefacts de CI privée ne constituent pas des liens publics de téléchargement.
 
 Pour préparer une campagne :
 
 1. Construire le ZIP versionné dans le dépôt des connecteurs pour l’origine exacte
    du site de test. L’adresse de dev et celle d’une Preview sont distinctes.
-2. Mettre à jour uniquement les métadonnées publiques de `public/app/tester-package.js`
-   depuis le JSON du paquet : version, révision, origine, identifiant et nom du ZIP.
-   Ne pas copier de configuration privée, de code marchand ou de secrets.
-3. Vérifier la connexion avec l’archive réellement extraite et transmettre ce ZIP
-   avec le lien de la page, une fois la page disponible sur l’origine cible.
+2. Publier le ZIP testé comme fichier d’une préversion GitHub, sous un tag distinct
+   `extension-test-<version>-dev-<révision courte>`. Ne pas la marquer « Latest ».
+   Ces tags de distribution ne remplacent pas les tags `suivi-version/` du site.
+   Ne pas remplacer un fichier publié : changer d’URL pour un nouveau paquet.
+3. Mettre à jour les métadonnées publiques de `public/app/tester-package.js`
+   depuis le paquet publié : version, révision, origine, identifiant, nom du ZIP,
+   URL précise, taille et SHA-256. Mettre à jour aussi le lien HTML, disponible
+   sans JavaScript ; un test empêche sa divergence avec ces métadonnées.
+4. Télécharger sans authentification depuis ce lien, comparer le SHA-256, le
+   manifeste, l’origine et la révision, puis tester l’archive extraite. Partager
+   uniquement le lien de la page sur l’origine cible une fois déployée.
+
+Le ZIP externe n’est pas préchargé ni mis en cache par la PWA. La page et ses
+instructions restent lisibles hors ligne ; le téléchargement nécessite le réseau.
 
 Le bouton envoie une seule demande `ping`, à l’origine courante, après installation
 de l’écouteur. Les réponses d’un autre onglet/iframe, d’une autre origine ou d’une

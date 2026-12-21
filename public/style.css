@@ -76,6 +76,7 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .release-notes { padding-left: 1.25rem; }
 .release-notes li { margin-bottom: 0.5rem; }
 .extension-test a, .package-name { overflow-wrap: anywhere; }
+.download-link { display: inline-block; text-decoration: none; }
 .extension-test code { font-size: 0.95em; background: var(--surface); padding: 0.1rem 0.2rem; }
 .extension-test button:disabled { cursor: default; opacity: 0.6; }
 .probe-status { padding: 0.75rem; background: var(--surface); border-left: 4px solid var(--line); }

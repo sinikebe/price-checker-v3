@@ -109,6 +109,10 @@ ne pas publier des captures ou dumps bruts issus d'une session authentifiée.
 Le dépôt des connecteurs est distinct et reste privé. Ne pas recopier son code,
 ses captures internes ou ses configurations dans la V3. Les contrats d'échange et
 exemples nécessaires peuvent être documentés ici après retrait des données privées.
+Exception de distribution demandée pour les testeurs : le ZIP installable de
+l’extension peut être publié comme fichier de Release publique et lié depuis la
+page de test. Ne pas le versionner dans Git ni inclure de backend, secrets ou données
+de session. Cette distribution ne rend pas le dépôt des connecteurs public.
 
 Les workflows de PR doivent fonctionner sans secret ni accès à la production,
 notamment pour les contributions de forks. Ne pas exécuter le code d'une PR non
