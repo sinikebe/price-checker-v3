@@ -1,0 +1,8 @@
+{
+  // Type check of the service worker: same rules as the site's scripts, in a worker instead of a page.
+  "extends": "./tsconfig.site.json",
+  "compilerOptions": {
+    "lib": ["es2024", "webworker"]
+  },
+  "include": ["public/sw.js"]
+}

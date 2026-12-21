@@ -4,6 +4,7 @@ import { resolve, join, relative, isAbsolute, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseVersion, showVersion } from './version.mjs';
+import { writeManifest } from './sw-manifest.mjs';
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const REPOSITORY = 'sinikebe/price-checker-v3';
@@ -83,6 +84,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     const version = await siteVersion();
     buildSite('public', '.site', 'templates/footer.html', version);
+    await writeManifest('.site');
     console.log(`Site prepared: ${version}`);
   } catch (error) {
     console.error(error.message);

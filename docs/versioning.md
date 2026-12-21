@@ -90,10 +90,10 @@ build, jamais dans le navigateur ou à chaque visite.
 Le changelog utilisateur est daté et maintenu séparément des numéros automatiques :
 voir [le guide](changelog.md). Il ne récapitule pas les détails internes des PR.
 
-La PR PWA ouverte (#2) génère aussi un fichier avant déploiement : lors de son
-intégration, enchaîner les préparations dans un seul `build.command` et calculer son
-manifeste **après** insertion du footer, à partir de `.site/`. Inclure `/nouveautes`
-dans le parcours hors ligne. Cette PR ne modifie pas la branche PWA.
+Le manifeste hors ligne est calculé **après** insertion du footer, à partir de
+`.site/`. Il inclut `/nouveautes` et son empreinte change aussi lorsque la version
+affichée change. L’ancienne copie conserve ainsi son ancien numéro jusqu’à ce que
+l’utilisateur accepte la mise à jour.
 
 ## Nettoyage des branches
 
