@@ -10,15 +10,30 @@ Réécriture complète de [Price Checker V2](https://github.com/sinikebe/price-c
 
 ## État actuel
 
-Squelette seulement : une page d'accueil statique et `GET /api/health`. Aucune fonctionnalité de la V2 n'est encore reprise. La base de données, les comptes et l'interface seront choisis avec la première fonctionnalité qui en a besoin.
+Première ébauche :
+
+- une page d'accueil qui présente le principe ;
+- un volet de réglages, accessible depuis toutes les pages, où l'on cherche et choisit ses magasins, enseigne par enseigne.
+
+Les enseignes et les magasins sont **fictifs** pour l'instant (`public/app/retailers.js`).
+
+Choix faits jusqu'ici :
+
+- **Pas de compte.** Les réglages restent sur l'appareil (`localStorage`).
+- **Pas de framework ni d'étape de build pour le site.** Les pages sont du HTML, du CSS et des modules JavaScript servis tels quels ; les types sont écrits en commentaires JSDoc et vérifiés par `npm run typecheck`.
+- **Base de données :** à choisir avec la première fonctionnalité qui en a besoin.
 
 ## Organisation
 
 | Chemin | Rôle |
 |---|---|
 | `public/` | Site statique, servi tel quel |
+| `public/app/stores.js` | Recherche de magasins et sélection, sans interface, donc testable seul |
+| `public/app/settings.js` | Volet de réglages (`<pc-settings>`), à inclure dans chaque page |
+| `public/app/retailers.js` | Enseignes et magasins fictifs |
 | `src/index.ts` | API : reçoit toute requête qui ne correspond pas à un fichier de `public/` |
 | `test/` | Tests, exécutés dans le même moteur que la production |
+| `tsconfig.site.json` | Vérification des types des scripts du site |
 | `wrangler.jsonc` | Configuration Cloudflare |
 
 ## Développement

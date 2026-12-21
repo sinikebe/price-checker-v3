@@ -1,0 +1,141 @@
+:root {
+  color-scheme: light dark;
+  --text: #172f32;
+  --muted: #55696b;
+  --page: #ffffff;
+  --surface: #f2f6f5;
+  --line: #d5dfdd;
+  --accent: #005e53;
+  --on-accent: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e6efed;
+    --muted: #a3b5b3;
+    --page: #10201f;
+    --surface: #182c2b;
+    --line: #2d4543;
+    --accent: #6fd3c3;
+    --on-accent: #06211e;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font: 1rem/1.55 system-ui, sans-serif;
+  color: var(--text);
+  background: var(--page);
+}
+
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 1rem;
+  background: var(--page);
+  border-bottom: 1px solid var(--line);
+}
+
+.site-name { font-weight: 700; color: var(--text); text-decoration: none; }
+
+.settings-open, .primary {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+}
+.settings-open { background: transparent; color: var(--accent); }
+.primary { background: var(--accent); color: var(--on-accent); }
+
+main { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+h1 { font-size: 1.7rem; line-height: 1.25; margin: 0 0 0.75rem; }
+h2 { font-size: 1.2rem; margin: 2rem 0 0.5rem; }
+.lead { font-size: 1.1rem; color: var(--muted); margin: 0; }
+.steps li { margin-bottom: 0.75rem; }
+.steps strong { display: block; }
+.notice {
+  margin-top: 2rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border-left: 4px solid var(--accent);
+}
+
+/* The settings pane: a panel on the right edge, full width on a phone. */
+dialog.settings {
+  margin: 0 0 0 auto;
+  padding: 0;
+  width: min(26rem, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-left: 1px solid var(--line);
+  color: var(--text);
+  background: var(--page);
+}
+dialog.settings::backdrop { background: rgb(0 0 0 / 0.4); }
+
+.settings-body { min-height: 100%; padding: 1rem; }
+.settings-body header { display: flex; align-items: center; justify-content: space-between; }
+.settings-body h2 { margin: 0; }
+.settings-body h3 { margin: 1.25rem 0 0.25rem; }
+.settings-body p { margin: 0.25rem 0; color: var(--muted); }
+.settings-close {
+  width: 2.25rem;
+  height: 2.25rem;
+  font-size: 1.4rem;
+  line-height: 1;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+.settings-body .mock {
+  margin: 0.75rem 0;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.9rem;
+  background: var(--surface);
+  border-radius: 0.4rem;
+}
+
+.settings details { border-top: 1px solid var(--line); padding: 0.6rem 0; }
+.settings details:last-of-type { border-bottom: 1px solid var(--line); }
+.settings summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.settings summary::-webkit-details-marker { display: none; }
+.settings summary::before { content: "▸"; color: var(--muted); }
+.settings details[open] summary::before { content: "▾"; }
+.settings summary span:first-child { flex: 1; }
+.settings .count { font-weight: 400; color: var(--accent); }
+
+.settings .search { display: block; margin-top: 0.75rem; font-size: 0.9rem; color: var(--muted); }
+.settings .search input {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.5rem 0.6rem;
+  font-size: 1rem;
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.settings .stores { list-style: none; margin: 0.5rem 0 0; padding: 0; }
+.settings .stores label { display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.45rem 0; cursor: pointer; }
+.settings .stores input { margin-top: 0.3rem; }
+.settings .stores strong, .settings .stores small { display: block; }
+.settings .stores small { color: var(--muted); }
+.settings .hint:empty { display: none; }
