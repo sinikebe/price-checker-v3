@@ -1,72 +1,102 @@
 // @ts-check
-/* Searching stores and keeping the visitor's selection. No DOM and no storage here, so it can be tested on its own. */
-import { normalize } from "./text.js";
-
-/** @typedef {{ id: string, brand: string, name: string, city: string, postcode: string }} Store */
-
-/** Where the selection is kept on the device. */
-export const STORAGE_KEY = "price-checker.stores";
-
-const MAX_SELECTED = 200;
-
-/**
- * The stores of one brand whose name, city or postcode contain every word of the query.
- * An empty query finds nothing: the visitor searches, the list is never dumped.
- * @param {readonly Store[]} stores
- * @param {string} brand
- * @param {string} query
- * @returns {Store[]}
- */
-export function searchStores(stores, brand, query) {
-  const words = normalize(query).split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
-  return stores.filter(store => {
-    if (store.brand !== brand) return false;
-    const text = normalize(`${store.name} ${store.city} ${store.postcode}`);
-    return words.every(word => text.includes(word));
-  });
+import { BRANDS } from './retailers.js';
+/** @typedef {import('./retailers.js').Channel} Channel */
+/** @typedef {{key: string, brand: string, channel: Channel, name: string, address: string,
+ * distance_km: number | null, services: string[], identification: 'store_id' | 'name_address' | 'delivery_area',
+ * distance_origin?: {label: string, precision: 'city'}, delivery_area?: {city: string, postcode: string},
+ * searched_from: string}} Store */
+/** @typedef {{kind: 'addresses', addresses: string[]} | {kind: 'stores', address: string, stores: Store[], partial: boolean, skipped: number}} Locations */
+export const STORAGE_KEY = 'price-checker.stores';
+export const PREFERENCES_KEY = 'price-checker.store-search';
+export const MAX_SELECTED = 200;
+/** @param {unknown} v @returns {v is Record<string, unknown>} */
+export function record(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+/** @param {unknown} v @param {number} max @param {number} [min] @returns {v is string} */
+export function text(v, max, min = 1) {
+  return typeof v === 'string' && v.trim().length >= min && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v);
 }
-
-/**
- * The selection with this store added, or removed if it was already there.
- * @param {readonly Store[]} selection
- * @param {Store} store
- * @returns {Store[]}
- */
-export function toggleStore(selection, store) {
-  return selection.some(chosen => chosen.id === store.id)
-    ? selection.filter(chosen => chosen.id !== store.id)
-    : [...selection, store];
-}
-
-/**
- * @param {unknown} value
- * @returns {value is Store}
- */
-function isStore(value) {
-  if (!value || typeof value !== "object") return false;
-  const store = /** @type {Record<string, unknown>} */ (value);
-  return ["id", "brand", "name", "city", "postcode"].every(key => {
-    const field = store[key];
-    return typeof field === "string" && field.length > 0 && field.length <= 200;
-  });
-}
-
-/**
- * The selection saved on the device. Anything unreadable, malformed or duplicated is dropped, never thrown.
- * @param {string | null} text
- * @returns {Store[]}
- */
-export function parseSelection(text) {
-  let value;
-  try { value = JSON.parse(text ?? "[]"); } catch { return []; }
-  if (!Array.isArray(value)) return [];
-  /** @type {Store[]} */
-  const selection = [];
-  for (const item of value) {
-    if (selection.length >= MAX_SELECTED) break;
-    if (!isStore(item) || selection.some(chosen => chosen.id === item.id)) continue;
-    selection.push({ id: item.id, brand: item.brand, name: item.name, city: item.city, postcode: item.postcode });
+/** @param {Pick<Store, 'brand' | 'channel' | 'key'>} store */
+export function storeId(store) { return JSON.stringify([store.brand, store.channel, store.key]); }
+/** Validate and copy only public fields used by the app. No merchant-specific extraction here.
+ * @param {unknown} value @param {string} brand @param {Channel} channel @param {string} from @returns {Store | null} */
+export function parseStore(value, brand, channel, from) {
+  if (!record(value) || !BRANDS.some(b => b.id === brand) || value.channel !== channel || !['drive', 'delivery'].includes(channel) ||
+      !text(from, 250, 5) || !text(value.key, 1000) || !text(value.name, 250) || !text(value.address, 300) ||
+      !Array.isArray(value.services) || value.services.length > 20 || !value.services.every(s => text(s, 150)) ||
+      !['store_id', 'name_address', 'delivery_area'].includes(String(value.identification))) return null;
+  const distance = value.distance_km;
+  if (distance !== null && (typeof distance !== 'number' || !Number.isFinite(distance) || distance < 0 || distance > 1000)) return null;
+  if (channel === 'drive' && (distance === null || value.identification === 'delivery_area')) return null;
+  /** @type {Store} */
+  const result = { key: value.key, brand, channel, name: value.name, address: value.address,
+    distance_km: distance, services: [...new Set(/** @type {string[]} */ (value.services))],
+    identification: /** @type {Store['identification']} */ (value.identification), searched_from: from };
+  if (value.distance_origin !== undefined) {
+    if (!record(value.distance_origin) || value.distance_origin.precision !== 'city' || !text(value.distance_origin.label, 250)) return null;
+    result.distance_origin = { label: value.distance_origin.label, precision: 'city' };
   }
-  return selection;
+  if (value.identification === 'delivery_area') {
+    if (!record(value.delivery_area) || !text(value.delivery_area.city, 100) || typeof value.delivery_area.postcode !== 'string' ||
+        !/^\d{5}$/.test(value.delivery_area.postcode) || channel !== 'delivery' || distance !== null) return null;
+    result.delivery_area = { city: value.delivery_area.city, postcode: value.delivery_area.postcode };
+  } else if (value.delivery_area !== undefined) return null;
+  return result;
+}
+/** Exclude conflicting identities instead of merging by display name.
+ * @param {Store[]} stores */
+function unique(stores) {
+  const conflicts = new Set();
+  /** @type {Map<string, Store>} */
+  const byId = new Map();
+  for (const store of stores) {
+    const id = storeId(store), prior = byId.get(id);
+    if (prior && JSON.stringify(prior) !== JSON.stringify(store)) conflicts.add(id);
+    else byId.set(id, store);
+  }
+  return [...byId].filter(([id]) => !conflicts.has(id)).map(([, store]) => store);
+}
+/** @param {unknown} value @param {string} brand @param {Channel} channel @param {string} from @returns {Locations | null} */
+export function parseLocations(value, brand, channel, from) {
+  if (!record(value)) return null;
+  try {
+    const url = new URL(String(value.source_url));
+    if (!BRANDS.some(b => b.id === brand && b.origin === url.origin) || url.username || url.password) return null;
+  } catch { return null; }
+  if (value.kind === 'addresses') {
+    if (!Array.isArray(value.addresses) || value.addresses.length > 30 || !value.addresses.every(a => text(a, 250, 5))) return null;
+    return { kind: 'addresses', addresses: [...new Set(/** @type {string[]} */ (value.addresses))] };
+  }
+  if (value.kind !== 'stores' || !text(value.address, 250, 5) || !Array.isArray(value.stores) || value.stores.length > 300 ||
+      typeof value.partial !== 'boolean' || !Number.isSafeInteger(value.skipped) || Number(value.skipped) < 0) return null;
+  const parsed = value.stores.map(s => parseStore(s, brand, channel, from)).filter(s => s !== null);
+  const stores = unique(parsed).sort((a, b) => (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity) || a.name.localeCompare(b.name));
+  const skipped = Number(value.skipped) + value.stores.length - stores.length;
+  return { kind: 'stores', address: value.address, stores, partial: value.partial || skipped > 0, skipped };
+}
+/** @param {string | null} raw @returns {Store[]} */
+export function parseSelection(raw) {
+  try {
+    const data = JSON.parse(raw ?? '[]');
+    if (!Array.isArray(data)) return [];
+    return unique(data.slice(0, 1000).map(v => record(v) && typeof v.searched_from === 'string' ? parseStore(v, String(v.brand), /** @type {Channel} */ (v.channel), v.searched_from) : null)
+      .filter(s => s !== null)).slice(0, MAX_SELECTED);
+  } catch { return []; }
+}
+/** @param {readonly Store[]} selection @param {Store} store */
+export function toggleStore(selection, store) {
+  return selection.some(s => storeId(s) === storeId(store))
+    ? selection.filter(s => storeId(s) !== storeId(store))
+    : selection.length >= MAX_SELECTED ? [...selection] : [...selection, store];
+}
+/** @param {readonly Store[]} stores @param {number} radius */
+export function withinRadius(stores, radius) {
+  return stores.filter(s => s.channel === 'delivery' || (s.distance_km !== null && s.distance_km <= radius));
+}
+/** @param {string | null} raw */
+export function parsePreferences(raw) {
+  try {
+    const v = JSON.parse(raw ?? '{}');
+    return { address: record(v) && text(v.address, 250, 0) ? v.address : '',
+      radius: record(v) && typeof v.radius === 'number' && Number.isFinite(v.radius) && v.radius >= 1 && v.radius <= 100 ? v.radius : 5 };
+  } catch { return { address: '', radius: 5 }; }
 }

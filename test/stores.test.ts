@@ -1,66 +1,66 @@
-import { describe, expect, it } from "vitest";
-import { BRANDS, STORES } from "../public/app/retailers.js";
-import { parseSelection, searchStores, toggleStore, type Store } from "../public/app/stores.js";
+import { describe, expect, it } from 'vitest';
+import { locatorTargets } from '../public/app/retailers.js';
+import { parseStore, parseLocations, parseSelection, parsePreferences, storeId, toggleStore, withinRadius, type Store } from '../public/app/stores.js';
+const from = '75001 Paris';
+const card = { key: '00123', name: 'Magasin exemple', address: '1 rue Exemple 75001 Paris', distance_km: 2,
+  channel: 'drive' as const, services: ['Drive'], identification: 'store_id' as const };
+const store = parseStore(card, 'intermarche', 'drive', from)!;
+const reply = (stores: unknown[]) => ({kind: 'stores', address: from, stores, partial: false, skipped: 0, source_url: 'https://www.intermarche.com/accueil'});
 
-const stores: Store[] = [
-  { id: "a1", brand: "a", name: "Marché Part-Dieu", city: "Lyon", postcode: "69003" },
-  { id: "a2", brand: "a", name: "Marché Battant", city: "Besançon", postcode: "25000" },
-  { id: "b1", brand: "b", name: "Hyper Confluence", city: "Lyon", postcode: "69002" },
-];
-
-describe("searching stores", () => {
-  it("ignores case and accents", () => {
-    expect(searchStores(stores, "a", "besancon").map(store => store.id)).toEqual(["a2"]);
+describe('real store choices', () => {
+  it('keeps opaque IDs and separates brands, modes and delivery areas', () => {
+    const delivery = parseStore({...card, channel: 'delivery'}, 'intermarche', 'delivery', from)!;
+    const other = parseStore(card, 'coursesu', 'drive', from)!;
+    expect(store.key).toBe('00123');
+    const selected = toggleStore(toggleStore([store], delivery), other);
+    expect(new Set(selected.map(storeId)).size).toBe(3);
+    expect(toggleStore(selected, store)).toEqual([delivery, other]);
+    expect(parseSelection(JSON.stringify(selected))).toEqual(selected);
   });
-
-  it("finds by city, postcode or name, within one brand only", () => {
-    expect(searchStores(stores, "a", "lyon").map(store => store.id)).toEqual(["a1"]);
-    expect(searchStores(stores, "b", "690").map(store => store.id)).toEqual(["b1"]);
-    expect(searchStores(stores, "a", "battant").map(store => store.id)).toEqual(["a2"]);
+  it('rejects mocks, malformed data, private extra fields and contradictory identities', () => {
+    expect(parseSelection('oops')).toEqual([]);
+    expect(parseSelection(JSON.stringify([{id: 'alpha-1', brand:'alpha', name:'mock', city:'Paris', postcode:'75001'}]))).toEqual([]);
+    expect(parseSelection(JSON.stringify([store, store, {...store, cookie:'secret'}]))).toEqual([store]);
+    expect(parseSelection(JSON.stringify([store, {...store, name:'Different place'}]))).toEqual([]);
+    expect(parseSelection(JSON.stringify([{...store, searched_from:undefined}]))).toEqual([]);
+    for (const distance_km of [undefined, -1, Infinity, NaN, '2', null]) expect(parseStore({...card,distance_km}, 'intermarche', 'drive', from)).toBeNull();
   });
-
-  it("finds a name with an apostrophe however the apostrophe is typed", () => {
-    const horloge: Store = { id: "c1", brand: "c", name: "Marché de l'Horloge", city: "L'Isle-d'Abeau", postcode: "38080" };
-    expect(searchStores([horloge], "c", "l\u2019horloge").map(store => store.id)).toEqual(["c1"]);
-    expect(searchStores([horloge], "c", "l'isle").map(store => store.id)).toEqual(["c1"]);
+  it('filters drive by distance, never delivery; reads back the public delivery context', () => {
+    const area = parseStore({...card, key:'delivery-zone', channel:'delivery', distance_km:null, identification:'delivery_area',
+      delivery_area:{city:'Paris',postcode:'75001'}}, 'coursesu','delivery',from)!;
+    const physical = parseStore({...card, channel:'delivery',distance_km:20}, 'intermarche','delivery',from)!;
+    expect(withinRadius([store,area,physical],1)).toEqual([area,physical]);
+    expect(parseSelection(JSON.stringify([area]))).toEqual([area]);
+    expect(parseStore({...area, delivery_area:undefined},'coursesu','delivery',from)).toBeNull();
+    expect(parseStore({...area, distance_km:0},'coursesu','delivery',from)).toBeNull();
   });
-
-  it("requires every word of the query", () => {
-    expect(searchStores(stores, "a", "marché lyon").map(store => store.id)).toEqual(["a1"]);
-    expect(searchStores(stores, "a", "marché paris")).toEqual([]);
+  it('preserves city distance provenance and original search without leaking extra fields', () => {
+    const v = parseStore({...card,distance_origin:{label:from,precision:'city',token:'secret'},cookie:'secret'},'auchan','drive','1 rue Exemple 75001 Paris')!;
+    expect(v.distance_origin).toEqual({label:from,precision:'city'});
+    expect(v.searched_from).toBe('1 rue Exemple 75001 Paris');
+    expect(JSON.stringify(v)).not.toContain('secret');
   });
-
-  it("finds nothing for an empty query", () => {
-    expect(searchStores(stores, "a", "   ")).toEqual([]);
+  it('validates reply origin, suggestions, channels and partial or conflicting results', () => {
+    expect(parseLocations({...reply([]),source_url:'https://evil.example'},'intermarche','drive',from)).toBeNull();
+    expect(parseLocations({...reply([]),source_url:'https://user:pass@www.intermarche.com/'},'intermarche','drive',from)).toBeNull();
+    expect(parseLocations({...reply([]),kind:'addresses', addresses:[from,from]},'intermarche','drive',from)).toEqual({kind:'addresses',addresses:[from]});
+    const result = parseLocations(reply([card,{...card,key:'bad',channel:'delivery'}, {...card,key:'conflict'}, {...card,key:'conflict',address:'Elsewhere'}]),'intermarche','drive',from)!;
+    expect(result.kind).toBe('stores');
+    if(result.kind==='stores') { expect(result.stores).toEqual([store]); expect(result.partial).toBe(true); expect(result.skipped).toBe(3); }
+    expect(parseLocations(reply([]),'intermarche','drive',from)).toMatchObject({kind:'stores',stores:[],partial:false});
   });
-});
-
-describe("the selection", () => {
-  it("adds a store, then removes it", () => {
-    const [first, second] = stores as [Store, Store, Store];
-    const added = toggleStore([first], second);
-    expect(added.map(store => store.id)).toEqual(["a1", "a2"]);
-    expect(toggleStore(added, first).map(store => store.id)).toEqual(["a2"]);
+  it('bounds local choices and restores valid preferences', () => {
+    const many: Store[] = Array.from({length:201},(_,i)=>({...store,key:String(i)}));
+    expect(parseSelection(JSON.stringify(many))).toHaveLength(200);
+    expect(toggleStore(many.slice(0,200),many[200]!)).toHaveLength(200);
+    expect(parsePreferences(JSON.stringify({address:from,radius:10}))).toEqual({address:from,radius:10});
+    expect(parsePreferences('{')).toEqual({address:'',radius:5});
+    expect(parsePreferences('{"radius":-1}').radius).toBe(5);
   });
-
-  it("reads back what was saved", () => {
-    expect(parseSelection(JSON.stringify(stores))).toEqual(stores);
-  });
-
-  it("drops what it cannot read instead of failing", () => {
-    expect(parseSelection(null)).toEqual([]);
-    expect(parseSelection("not json")).toEqual([]);
-    expect(parseSelection('{"id":"a1"}')).toEqual([]);
-    const mixed = JSON.stringify([stores[0], { id: "x" }, "text", null, stores[0], { ...stores[1], extra: 1 }]);
-    expect(parseSelection(mixed)).toEqual([stores[0], stores[1]]);
-  });
-});
-
-describe("the mock data", () => {
-  it("gives every store a unique id and a known brand", () => {
-    const brands = new Set(BRANDS.map(brand => brand.id));
-    expect(new Set(STORES.map(store => store.id)).size).toBe(STORES.length);
-    expect(STORES.every(store => brands.has(store.brand))).toBe(true);
-    expect(BRANDS.every(brand => STORES.some(store => store.brand === brand.id))).toBe(true);
+  it('uses only advertised, known retailer/mode capabilities', () => {
+    const t={adapter:'carrefour',channel:'drive',site_origin:'https://www.carrefour.fr'};
+    expect(locatorTargets({version:1,targets:[t,t,{...t,channel:'store'},{...t,site_origin:'https://evil.example'}]})).toEqual([{adapter:'carrefour',channel:'drive',city:false}]);
+    expect(locatorTargets({version:2,targets:[t]})).toEqual([]);
+    expect(locatorTargets({version:1,targets:[{...t,adapter:'__proto__'}]})).toEqual([]);
   });
 });

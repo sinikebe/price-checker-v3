@@ -17,7 +17,9 @@ Première ébauche :
 - un volet de réglages, accessible depuis toutes les pages, où l'on cherche et choisit ses magasins, enseigne par enseigne ;
 - un site consultable hors ligne et installable comme application, qui propose la mise à jour quand une nouvelle version est disponible.
 
-Les enseignes et les magasins sont **fictifs** pour l'instant (`public/app/retailers.js`), comme le panier d'exemple (`public/app/sample-basket.js`) et le catalogue d'exemple (`public/app/sample-products.js`), sans marque ni prix.
+Les magasins sont recherchés sur les sites des enseignes par l’extension : Carrefour en drive, Auchan, Intermarché et U en drive et livraison, selon les capacités de l’extension installée. Une recherche part toujours d’une action explicite dans les réglages. Adresse, rayon et choix restent sur l’appareil. Voir le [contrat et les limites](docs/store-selection.md).
+
+Le panier d'exemple (`public/app/sample-basket.js`) et le catalogue d'exemple (`public/app/sample-products.js`) restent **fictifs**, sans marque ni prix.
 
 Choix faits jusqu'ici :
 
@@ -35,7 +37,8 @@ Choix faits jusqu'ici :
 | `public/nouveautes.html` | Changelog succinct, limité aux changements visibles |
 | `public/app/stores.js` | Recherche de magasins et sélection, sans interface, donc testable seul |
 | `public/app/settings.js` | Volet de réglages (`<pc-settings>`), à inclure dans chaque page |
-| `public/app/retailers.js` | Enseignes et magasins fictifs |
+| `public/app/retailers.js` | Noms et origines publics des enseignes, capacités de localisation |
+| `public/app/store-locator.js` | Contrat de recherche avec l’extension, annulation et attente bornée |
 | `public/app/cart.js` | Chariot de la page d'accueil (`<pc-cart>`) : fermé, il montre ses produits ; ouvert, il affiche le panier |
 | `public/app/basket.js` | Ce qu'on dit d'un panier, sans interface, donc testable seul |
 | `public/app/sample-basket.js` | Panier d'exemple, fictif |
