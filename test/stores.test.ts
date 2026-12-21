@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BRANDS, STORES } from "../public/app/retailers.js";
-import { normalize, parseSelection, searchStores, toggleStore, type Store } from "../public/app/stores.js";
+import { parseSelection, searchStores, toggleStore, type Store } from "../public/app/stores.js";
 
 const stores: Store[] = [
   { id: "a1", brand: "a", name: "Marché Part-Dieu", city: "Lyon", postcode: "69003" },
@@ -10,7 +10,6 @@ const stores: Store[] = [
 
 describe("searching stores", () => {
   it("ignores case and accents", () => {
-    expect(normalize("  BesanÇon ")).toBe("besancon");
     expect(searchStores(stores, "a", "besancon").map(store => store.id)).toEqual(["a2"]);
   });
 

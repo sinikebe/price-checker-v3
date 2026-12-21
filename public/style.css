@@ -9,8 +9,9 @@
   --on-accent: #ffffff;
   --grip: #003f38;
   --rim: #8d9c9a;
+  --board-top: #c5d0ce;
   --wire: rgb(110 130 128 / 0.5);
-  --header-h: 3.4rem;
+  --header-h: 3.85rem;
   --handle-h: 3.5rem;
   --wall: 3.6rem;
   --rim-w: 0.4rem;
@@ -28,6 +29,7 @@
     --on-accent: #06211e;
     --grip: #3fa898;
     --rim: #6f8482;
+    --board-top: #93a7a5;
     --wire: rgb(150 175 172 / 0.4);
   }
 }
@@ -51,25 +53,32 @@ button { cursor: pointer; }
   position: sticky;
   top: 0;
   z-index: 5;
-  min-height: var(--header-h);
+  /* One line and one known height: what sticks under the header relies on it. */
+  height: var(--header-h);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.6rem 1rem;
+  padding: 0 1rem;
+  white-space: nowrap;
   background: var(--page);
   border-bottom: 1px solid var(--line);
 }
 
-.site-name { font-weight: 700; color: var(--text); text-decoration: none; }
+.site-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: var(--text); text-decoration: none; }
+.site-header nav { margin-right: auto; }
+.site-header nav a { padding: 0.3rem 0; font-weight: 600; text-decoration: none; border-bottom: 2px solid transparent; }
+.site-header nav a[aria-current="page"] { border-bottom-color: currentColor; }
 
-.settings-open, .primary {
+.settings-open, .primary, .secondary {
   padding: 0.45rem 0.9rem;
   border: 1px solid var(--accent);
   border-radius: 0.5rem;
 }
-.settings-open { background: transparent; color: var(--accent); }
+.settings-open, .secondary { background: transparent; color: var(--accent); }
 .primary { background: var(--accent); color: var(--on-accent); }
+a.primary, a.secondary { display: inline-block; text-decoration: none; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 
 main { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
 body > main { width: 100%; flex: 1; }
@@ -227,6 +236,137 @@ main.aisle { max-width: 52rem; }
   border: 1px solid var(--line);
   border-radius: 0.3rem;
 }
+
+/* Products page: facing the shelves. One gondola per department, its name on the sign above; the
+   products stand on its shelves, each with its label clipped on the shelf edge. */
+main.shelves-page { max-width: 64rem; }
+pc-shelves { display: block; }
+.shelves-note { margin: 0; padding: 0.4rem 0.6rem; font-size: 0.9rem; color: var(--muted); background: var(--surface); border-radius: 0.4rem; }
+
+/* The search stays within reach under the header while the shelves go by. */
+.product-search {
+  position: sticky;
+  top: calc(var(--header-h) - 1px);
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.75rem;
+  margin: 0.75rem -1rem 0;
+  padding: 0.6rem 1rem;
+  background: var(--page);
+}
+/* The shelves fade out as they pass under it. */
+.product-search::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 0.6rem;
+  background: linear-gradient(var(--page), transparent);
+  pointer-events: none;
+}
+.product-search label { font-weight: 600; }
+.product-search input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  padding: 0.55rem 0.7rem;
+  font-size: 1rem;
+  background: var(--page);
+  border: 2px solid var(--accent);
+  border-radius: 0.5rem;
+}
+.shelves-status { margin: 0.25rem 0 0; color: var(--muted); }
+
+.gondola { margin-top: 1.75rem; }
+.gondola-sign {
+  margin: 0;
+  padding: 0.45rem 1rem;
+  font-size: 1.1rem;
+  text-align: center;
+  color: var(--on-accent);
+  background: var(--accent);
+  border-radius: 0.5rem 0.5rem 0 0;
+}
+
+/* Each row of the grid is one shelf, drawn behind the products: the back of the gondola, the board they
+   stand on, seen slightly from above and lit at the front, its front edge, then the height the labels
+   hang over. All rows have that one height, so a row that is not full still has its board from one
+   upright to the other. */
+.shelf {
+  --stand: 4.75rem;
+  --depth: 1rem;
+  --board: 0.5rem;
+  --hang: 3.75rem;
+  --shelf-h: calc(var(--stand) + var(--board) + var(--hang));
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--facing, 6.75rem), 1fr));
+  grid-auto-rows: var(--shelf-h);
+  margin: 0;
+  padding: 0 0.4rem;
+  border-inline: 0.45rem solid var(--rim);
+  border-bottom: 0.8rem solid var(--rim);
+  background:
+    linear-gradient(to bottom,
+      transparent calc(var(--stand) - var(--depth)),
+      var(--rim) 0,
+      var(--board-top) var(--stand),
+      var(--rim) 0 calc(var(--stand) + var(--board)),
+      rgb(0 0 0 / 0.16) 0,
+      transparent calc(var(--stand) + var(--board) + 1rem))
+    0 100% / 100% var(--shelf-h) repeat-y,
+    var(--surface);
+}
+
+.product { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 0 0.2rem 0.45rem; }
+.product-icon {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  /* Standing on the board, a little behind its front edge. */
+  padding-bottom: 0.4rem;
+  font-size: 3rem;
+  line-height: 1;
+  filter: drop-shadow(0 0.15rem 0.1rem rgb(0 0 0 / 0.3));
+}
+/* The label is clipped on the edge of the board and hangs below. */
+.product-label {
+  width: 100%;
+  height: calc(var(--board) + var(--hang) - 0.65rem);
+  margin-top: 0.2rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.2rem 0.25rem;
+  text-align: center;
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  box-shadow: 0 0.1rem 0.15rem rgb(0 0 0 / 0.15);
+}
+/* Three lines at most, shared between the name and the packaging; anything longer is cut with "…". */
+.product-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+  line-height: 1.2;
+}
+.product-pack { font-size: 0.8rem; color: var(--muted); }
+
+/* Nothing found: one bare shelf, with a word on it. */
+.shelf-empty {
+  grid-template-columns: 1fr;
+  grid-auto-rows: auto;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: 1.5rem 1rem calc(var(--board) + var(--hang) + 1.25rem);
+  text-align: center;
+  background-repeat: no-repeat;
+}
+.shelf-empty p { margin: 0; }
 
 /* The cart, seen from behind its handle. It lies back at the bottom of the window; its handle turns the
    view down onto its content. The page leaves room at its end for the part that stays in view. */
@@ -391,6 +531,10 @@ pc-cart[open] .cart-target { display: none; }
 .cart-handle-count { font-weight: 400; opacity: 0.85; }
 pc-cart[open] .cart-handle-count { display: none; }
 
+@media (min-width: 40rem) {
+  .shelf { --facing: 7.5rem; }
+}
+
 @media (max-width: 40rem) {
   .signs { grid-template-columns: 1fr; gap: 2.6rem; }
   .labels { grid-template-columns: 1fr; }
@@ -403,6 +547,7 @@ pc-cart[open] .cart-handle-count { display: none; }
 
 /* On a very narrow window: three smaller products per row, and the handle keeps to one line. */
 @media (max-width: 24rem) {
+  .site-header { gap: 0.6rem; padding: 0 0.75rem; }
   .cart-items li { flex-basis: 5rem; font-size: 0.8rem; }
   .cart-handle { padding: 0 2.25rem; font-size: 0.95rem; }
   .cart-handle-count { display: none; }

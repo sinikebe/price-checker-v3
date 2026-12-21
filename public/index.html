@@ -17,6 +17,7 @@
   <body>
     <header class="site-header">
       <a class="site-name" href="/">Price Checker</a>
+      <nav aria-label="Pages du site"><a href="/produits">Produits</a></nav>
       <pc-settings></pc-settings>
     </header>
 
@@ -44,8 +45,11 @@
         <li><strong>Pas de collecte massive.</strong> Seuls les prix de vos propres produits sont demandés aux enseignes.</li>
       </ul>
 
-      <p class="notice">Le site est en construction. Pour l'instant, seul le choix des magasins est disponible, avec des enseignes fictives. Le chariot en bas de l'écran contient un panier d'exemple.</p>
-      <p><button type="button" class="primary" data-open-settings>Choisir mes magasins</button></p>
+      <p class="notice">Le site est en construction. Pour l'instant, vous pouvez choisir vos magasins et parcourir les rayons. Les enseignes, les produits et le panier du chariot sont des exemples.</p>
+      <p class="actions">
+        <button type="button" class="primary" data-open-settings>Choisir mes magasins</button>
+        <a class="secondary" href="/produits">Parcourir les rayons</a>
+      </p>
     </main>
     <pc-cart></pc-cart>
     <!-- site-footer -->
