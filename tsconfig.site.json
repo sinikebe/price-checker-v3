@@ -17,5 +17,5 @@
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["public/app/**/*.js"]
+  "include": ["public/app/**/*.js", "scripts/site-files.mjs"]
 }

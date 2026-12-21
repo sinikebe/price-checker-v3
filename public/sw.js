@@ -3,32 +3,45 @@
  *
  * sw-manifest.js is generated at each deploy and holds the list of files and their version. When it changes,
  * the browser installs this worker again next to the running one. The new copy then waits: pages show
- * "new version available", and only the visitor's agreement makes it take over (see app/pwa.js). */
+ * "new version available", and the visitor's agreement makes it take over (see app/pwa.js). */
 
 const worker = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 
 importScripts("/sw-manifest.js");
 const { version, files } = /** @type {{ PRECACHE: { version: string, files: string[] } }} */ (/** @type {unknown} */ (self)).PRECACHE;
 
-const PREFIX = "price-checker-";
-const CACHE = PREFIX + version;
+const CACHE = "price-checker-" + version;
+/** Copies are named after their version. Only names of exactly this shape are ever deleted. */
+const COPY = /^price-checker-[0-9a-f]{16}$/;
+
+/**
+ * Fetches files fresh from the network and stores them. One failure rejects: the caller knows the copy has gaps.
+ * @param {Cache} cache
+ * @param {string[]} urls
+ */
+async function keep(cache, urls) {
+  await Promise.all(urls.map(async url => {
+    const response = await fetch(url, { cache: "reload" });
+    if (!response.ok || response.redirected) throw new Error("Cannot keep " + url + " offline");
+    await cache.put(url, response);
+  }));
+}
 
 worker.addEventListener("install", event => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    // Every file, fresh from the network. One failure aborts the install, so a copy is always complete.
-    await Promise.all(files.map(async url => {
-      const response = await fetch(url, { cache: "reload" });
-      if (!response.ok || response.redirected) throw new Error("Cannot keep " + url + " offline");
-      await cache.put(url, response);
-    }));
-  })());
+  // A failure aborts the install, and the browser tries again at its next check.
+  event.waitUntil(caches.open(CACHE).then(cache => keep(cache, files)));
 });
 
 worker.addEventListener("activate", event => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names.filter(name => name.startsWith(PREFIX) && name !== CACHE).map(name => caches.delete(name)));
+    await Promise.all(names.filter(name => COPY.test(name) && name !== CACHE).map(name => caches.delete(name)));
+    // An older version taking over in the meantime may have deleted this copy while it was being made.
+    const cache = await caches.open(CACHE);
+    const kept = new Set((await cache.keys()).map(request => new URL(request.url).pathname));
+    await keep(cache, files.filter(url => !kept.has(url))).catch(() => { /* Offline: the gaps are filled as pages are visited. */ });
+    // Take charge of the pages already open, so they are offered the next update too.
+    await worker.clients.claim();
   })());
 });
 
@@ -44,10 +57,13 @@ worker.addEventListener("fetch", event => {
   if (request.method !== "GET" || url.origin !== worker.location.origin || url.pathname.startsWith("/api/")) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const kept = await cache.match(url.pathname);
+    const kept = await cache.match(request, { ignoreSearch: true, ignoreVary: true });
     if (kept) return kept;
     try {
-      return await fetch(request);
+      const response = await fetch(request);
+      // A file missing from the copy is put back as soon as the network provides it.
+      if (response.ok && !response.redirected && files.includes(url.pathname)) await cache.put(url.pathname, response.clone());
+      return response;
     } catch (error) {
       // Offline, on a page that is not in the copy: show the home page rather than a browser error.
       const home = request.mode === "navigate" ? await cache.match("/") : undefined;
