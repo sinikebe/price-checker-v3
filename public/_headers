@@ -1,0 +1,3 @@
+# Previews (dev and the other branches) stay out of search engines.
+https://:preview.price-checker.siniverse.cc/*
+  X-Robots-Tag: noindex

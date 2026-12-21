@@ -7,6 +7,21 @@
   "assets": {
     "directory": "./public/"
   },
+  // Production: https://price-checker.siniverse.cc (branch main).
+  // Every other branch gets a Preview at https://<branch>.price-checker.siniverse.cc,
+  // so the dev branch is served at https://dev.price-checker.siniverse.cc.
+  "routes": [
+    {
+      "pattern": "price-checker.siniverse.cc",
+      "custom_domain": true,
+      "previews_enabled": true
+    }
+  ],
+  // One address per build: nothing is served on workers.dev.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Settings of the Previews. They do not inherit the production ones.
+  "previews": {},
   "observability": {
     "enabled": true
   }

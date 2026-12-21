@@ -36,10 +36,25 @@ npm run typecheck
 
 ## Déploiement
 
-Deux possibilités :
+Cloudflare construit et déploie à chaque push, une fois le dépôt relié au Worker `price-checker`.
 
-- `npm run deploy`, après connexion à un compte Cloudflare ;
-- relier ce dépôt au Worker dans le tableau de bord Cloudflare, pour déployer à chaque push sur `main`. Le Worker doit s'appeler `price-checker`, comme dans `wrangler.jsonc`.
+| Branche | Adresse |
+|---|---|
+| `main` | https://price-checker.siniverse.cc |
+| `dev` | https://dev.price-checker.siniverse.cc |
+| toute autre branche | `https://<branche>.price-checker.siniverse.cc` |
+
+Les adresses autres que la production sont des « Previews » Cloudflare. Elles sont publiques, mais marquées `noindex` pour les moteurs de recherche (`public/_headers`). Leurs réglages viennent du bloc `previews` de `wrangler.jsonc`, pas de ceux de la production.
+
+Réglages du build dans Cloudflare (Workers & Pages → `price-checker` → Settings → Builds) :
+
+| Réglage | Valeur |
+|---|---|
+| Branche de production | `main` |
+| Commande de build | `npm run typecheck && npm test` |
+| Commande de déploiement | `npx wrangler deploy` |
+| Commande de Preview | `npx wrangler preview` |
+| Builds de Preview | activés |
 
 ## Limites à garder en tête
 
