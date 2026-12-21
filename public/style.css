@@ -10,7 +10,8 @@
   --grip: #003f38;
   --rim: #8d9c9a;
   --wire: rgb(110 130 128 / 0.5);
-  --header-h: 3.4rem;
+  /* The height of the header: a first guess, then what header.js measures. */
+  --header-h: 3.85rem;
   --handle-h: 3.5rem;
   --wall: 3.6rem;
   --rim-w: 0.4rem;
@@ -51,11 +52,12 @@ button { cursor: pointer; }
   position: sticky;
   top: 0;
   z-index: 5;
-  min-height: var(--header-h);
+  min-height: 3.4rem;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.25rem 1rem;
   padding: 0.6rem 1rem;
   background: var(--page);
   border-bottom: 1px solid var(--line);
@@ -102,7 +104,6 @@ h1 { font-size: 1.7rem; line-height: 1.25; margin: 0 0 0.75rem; }
 h2 { font-size: 1.2rem; margin: 2rem 0 0.5rem; }
 .lead { font-size: 1.1rem; color: var(--muted); margin: 0; }
 .steps li { margin-bottom: 0.75rem; }
-.steps strong { display: block; }
 .notice {
   margin-top: 2rem;
   padding: 0.75rem 1rem;
@@ -241,7 +242,11 @@ main.aisle { max-width: 52rem; }
 
 /* The cart, seen from behind its handle. It lies back at the bottom of the window; its handle turns the
    view down onto its content. The page leaves room at its end for the part that stays in view. */
-body:has(pc-cart) { padding-bottom: var(--cart-peek, 16rem); }
+body:has(.cart) { padding-bottom: var(--cart-peek, 16rem); }
+/* What takes the focus is brought into the part of the window that the header and the cart leave free.
+   The room of the scrollbar is kept when looking down, so the page does not jump sideways. */
+html { scroll-padding-top: var(--header-h); }
+html:has(.cart) { scroll-padding-bottom: var(--cart-peek, 16rem); scrollbar-gutter: stable; }
 
 .cart {
   position: fixed;
@@ -317,16 +322,18 @@ pc-cart[settled] .basket { overflow-y: auto; }
 pc-cart[open] .basket-head, pc-cart[open] .basket-note { opacity: 1; }
 .basket-note { margin: 0.5rem 0 1rem; padding: 0.4rem 0.6rem; font-size: 0.9rem; color: var(--muted); background: var(--page); border-radius: 0.4rem; }
 
-/* The wire sides of the cart, standing on its edges. */
+/* The wire sides of the cart, standing on its edges. Looking down into the cart, they fade out. */
 .cart-wall {
   position: absolute;
   pointer-events: none;
+  transition: opacity 0.3s;
   background:
     repeating-linear-gradient(90deg, var(--wire) 0 2px, transparent 2px 1.25rem),
     repeating-linear-gradient(0deg, var(--wire) 0 2px, transparent 2px 1.05rem);
   border: 0.25rem solid var(--rim);
   border-radius: 0.3rem;
 }
+pc-cart[open] .cart-wall { opacity: 0; }
 .cart-wall.near, .cart-wall.far { height: var(--wall); transform-origin: 50% 100%; transform: rotateX(-90deg); }
 .cart-wall.near { inset: auto calc(-1 * var(--rim-w)) calc(-1 * var(--rim-w)); }
 .cart-wall.far { inset: calc(-1 * var(--wall) - var(--rim-w)) calc(-1 * var(--rim-w)) auto; }
@@ -416,12 +423,18 @@ pc-cart[open] .cart-handle-count { display: none; }
 @media (max-width: 24rem) {
   .cart-items li { flex-basis: 5rem; font-size: 0.8rem; }
   .cart-handle { padding: 0 2.25rem; font-size: 0.95rem; }
-  .cart-handle-count { display: none; }
+  /* Out of sight, but still read out with the name of the handle. */
+  .cart-handle-count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
 /* On a short window the cart lies flatter, so it takes less of the height. */
 @media (max-height: 38rem) {
   :root { --tilt: 77deg; --wall: 2rem; }
+}
+
+/* On a window too short for both the page and the cart, the closed cart is reduced to its handle. */
+@media (max-height: 30rem) {
+  pc-cart:not([open]) .cart-view { display: none; }
 }
 
 /* Turning the view down: the aisle slides up out of sight as the cart comes up. It only moves and
@@ -434,7 +447,7 @@ html.looking-down main, html.looking-down .site-footer {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .basket, .cart-items li, .basket-head, .basket-note, .cart::before, main, .site-footer { transition: none; }
+  .basket, .cart-items li, .cart-wall, .basket-head, .basket-note, .cart::before, main, .site-footer { transition: none; }
 }
 
 /* "New version available": a bar that stays at the bottom of the window until the visitor answers.
@@ -460,6 +473,7 @@ html.looking-down main, html.looking-down .site-footer {
   border-radius: 0.5rem;
 }
 
-/* With the cart at the bottom of the window, the bar sits just above it. */
-body:has(pc-cart) .update { position: fixed; inset: auto 0 var(--cart-peek, 16rem); z-index: 4; }
-html.looking-down .update { bottom: var(--handle-h); }
+/* With the cart at the bottom of the window, the bar sticks just above it. Looking into the cart puts
+   the question aside: it is back when looking up. */
+body:has(.cart) .update { bottom: var(--cart-peek, 16rem); z-index: 4; }
+html.looking-down .update { display: none; }
