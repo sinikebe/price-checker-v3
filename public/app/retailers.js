@@ -24,3 +24,21 @@ export function locatorTargets(value) {
   }
   return targets;
 }
+
+/** @typedef {{adapter: string, channel: Channel | 'session', selection: 'saved_store' | 'session'}} SearchTarget */
+/** @param {unknown} value @returns {SearchTarget[]} */
+export function searchTargets(value) {
+  if (!value || typeof value !== 'object') return [];
+  const data = /** @type {{version?: unknown, targets?: unknown}} */ (value);
+  if (data.version !== 1 || !Array.isArray(data.targets) || data.targets.length > 32) return [];
+  /** @type {SearchTarget[]} */
+  const targets = [];
+  for (const row of data.targets) {
+    if (!row || typeof row !== 'object' || !BRANDS.some(b => b.id === row.adapter && b.origin === row.product_origin)) continue;
+    const saved = row.selection === 'saved_store' && ['drive', 'delivery'].includes(row.channel);
+    const session = row.adapter === 'carrefour' && row.channel === 'session' && row.store_key === 'session';
+    if ((!saved && !session) || targets.some(t => t.adapter === row.adapter && t.channel === row.channel)) continue;
+    targets.push({ adapter: row.adapter, channel: row.channel, selection: saved ? 'saved_store' : 'session' });
+  }
+  return targets;
+}

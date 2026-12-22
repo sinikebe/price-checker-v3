@@ -1,7 +1,7 @@
 // @ts-check
 // Public handshake contract only; no retailer implementation or automatic requests.
-import { locatorTargets } from './retailers.js';
-/** @typedef {{version: string, revision: string, search: string[], stores: string[], targets: import('./retailers.js').LocatorTarget[]}} ExtensionInfo */
+import { locatorTargets, searchTargets } from './retailers.js';
+/** @typedef {{version: string, revision: string, search: string[], stores: string[], targets: import('./retailers.js').LocatorTarget[], searchTargets?: import('./retailers.js').SearchTarget[]}} ExtensionInfo */
 const BRANDS = /** @type {Record<string, string>} */ ({
   carrefour: 'Carrefour', auchan: 'Auchan', intermarche: 'Intermarché', coursesu: 'U', chronodrive: 'Chronodrive',
 });
@@ -28,7 +28,7 @@ export function parsePong(value, id) {
       !/^[a-f0-9]{40}$/.test(value.revision)) return null;
   const search = brands(value.search), stores = brands(value.store_locator);
   if (!search || !stores) return null;
-  return { version: value.version, revision: value.revision, search, stores, targets: locatorTargets(value.store_locator) };
+  return { version: value.version, revision: value.revision, search, stores, targets: locatorTargets(value.store_locator), searchTargets: searchTargets(value.search) };
 }
 
 /** @typedef {'connected' | 'different-package' | 'multiple' | 'incompatible' | 'absent' | 'wrong-site' | 'error'} ProbeState */

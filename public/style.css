@@ -260,6 +260,11 @@ main.aisle { max-width: 52rem; }
    products stand on its shelves, each with its label clipped on the shelf edge. */
 main.shelves-page { max-width: 64rem; }
 pc-shelves { display: block; }
+.offer-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
+.offer-list li { padding: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; overflow-wrap: anywhere; }
+.offer-list a { font-weight: 700; }
+.offer-list p { margin: .5rem 0; }
+.product-search .actions { margin-top: .75rem; }
 .shelves-note { margin: 0; padding: 0.4rem 0.6rem; font-size: 0.9rem; color: var(--muted); background: var(--surface); border-radius: 0.4rem; }
 
 /* The search stays within reach under the header while the shelves go by. */

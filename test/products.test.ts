@@ -1,134 +1,51 @@
-import { describe, expect, it } from "vitest";
-import { countProducts, resultLabel, searchProducts, type Department, type Product } from "../public/app/products.js";
-import { DEPARTMENTS, EXAMPLES, PRODUCTS } from "../public/app/sample-products.js";
-import { normalize } from "../public/app/text.js";
-
-const departments: Department[] = [
-  { id: "frais", name: "Crèmerie" },
-  { id: "sec", name: "Épicerie salée et sucrée" },
-  { id: "vide", name: "Surgelés" },
-];
-
-const products: Product[] = [
-  { id: "lait", department: "frais", icon: "🥛", name: "Lait demi-écrémé", packaging: "1 L" },
-  { id: "oeufs", department: "frais", icon: "🥚", name: "Œufs", packaging: "boîte de 12" },
-  { id: "huile", department: "sec", icon: "🌻", name: "Huile d'olive", packaging: "75 cl" },
-  { id: "riz", department: "sec", icon: "🍚", name: "Riz au lait", packaging: "1 kg" },
-  { id: "the", department: "sec", icon: "🍵", name: "Thé vert", packaging: "25 sachets" },
-  { id: "sirop", department: "sec", icon: "🌿", name: "Sirop de menthe", packaging: "75 cl" },
-];
-
-/** What a search finds, as "department: product, product". */
-function found(query: string) {
-  return searchProducts(departments, products, query)
-    .map(gondola => `${gondola.department.id}: ${gondola.products.map(product => product.id).join(", ")}`);
-}
-
-describe("comparing what is typed with names", () => {
-  it("ignores case, accents, ligatures and curly apostrophes", () => {
-    expect(normalize("  BesanÇon ")).toBe("besancon");
-    expect(normalize("Œufs")).toBe("oeufs");
-    expect(normalize("d\u2019olive")).toBe("d'olive");
-  });
-});
-
-describe("searching products", () => {
-  it("shows every department that has products for an empty query, in the order of the store", () => {
-    expect(found("")).toEqual(["frais: lait, oeufs", "sec: huile, riz, the, sirop"]);
-    expect(found("   ")).toEqual(found(""));
-  });
-
-  it("finds by name whatever the accents, ligatures and apostrophes typed", () => {
-    expect(found("ecreme")).toEqual(["frais: lait"]);
-    expect(found("OEUFS")).toEqual(["frais: oeufs"]);
-    expect(found("d\u2019olive")).toEqual(["sec: huile"]);
-  });
-
-  it("matches the start of words, not their middle", () => {
-    expect(found("the")).toEqual(["sec: the"]);
-    expect(found("ment")).toEqual(["sec: sirop"]);
-    expect(found("oli")).toEqual(["sec: huile"]);
-  });
-
-  it("finds a name whether it is typed in the singular or the plural", () => {
-    expect(found("oeuf")).toEqual(["frais: oeufs"]);
-    expect(found("laits")).toEqual(["frais: lait", "sec: riz"]);
-    expect(found("huiles d'olives")).toEqual(["sec: huile"]);
-    expect(found("sirops")).toEqual(["sec: sirop"]);
-  });
-
-  it("does not turn a word still being typed into the start of another", () => {
-    expect(found("sirs")).toEqual([]);
-    expect(found("laix")).toEqual([]);
-  });
-
-  it("finds a department by its full name, linking words included", () => {
-    expect(found("Épicerie salée et sucrée")).toEqual(["sec: huile, riz, the, sirop"]);
-    expect(found("epicerie sucree")).toEqual(["sec: huile, riz, the, sirop"]);
-  });
-
-  it("finds nothing for a query that holds no word", () => {
-    expect(found("?")).toEqual([]);
-    expect(found("🍎")).toEqual([]);
-    expect(found(" .* ")).toEqual([]);
-  });
-
-  it("keeps the products of every department that match, grouped by department", () => {
-    expect(found("lait")).toEqual(["frais: lait", "sec: riz"]);
-  });
-
-  it("finds a whole department by its name", () => {
-    expect(found("cremerie")).toEqual(["frais: lait, oeufs"]);
-  });
-
-  it("requires every word, in the name or the department", () => {
-    expect(found("epicerie riz")).toEqual(["sec: riz"]);
-    expect(found("lait olive")).toEqual([]);
-  });
-
-  it("leaves out a product whose department is unknown", () => {
-    const stray: Product = { id: "x", department: "ailleurs", icon: "❓", name: "Lait", packaging: "1 L" };
-    expect(searchProducts(departments, [stray], "lait")).toEqual([]);
-  });
-
-  it("counts what the gondolas hold", () => {
-    expect(countProducts(searchProducts(departments, products, ""))).toBe(6);
-    expect(countProducts([])).toBe(0);
-  });
-});
-
-describe("what is said about a search", () => {
-  it("counts products in French, singular and plural", () => {
-    expect(resultLabel(45, "")).toBe("45 produits d'exemple en rayon");
-    expect(resultLabel(1, "")).toBe("1 produit d'exemple en rayon");
-  });
-
-  it("repeats what was asked, without the spaces around it", () => {
-    expect(resultLabel(2, "  lait ")).toBe("2 produits pour «\u00a0lait\u00a0»");
-    expect(resultLabel(0, "xyz")).toBe("Aucun produit pour «\u00a0xyz\u00a0»");
-  });
-});
-
-describe("the example catalogue", () => {
-  it("gives every product a unique id, a picture, a name and a packaging", () => {
-    expect(new Set(PRODUCTS.map(product => product.id)).size).toBe(PRODUCTS.length);
-    for (const product of PRODUCTS) {
-      expect(product.icon.trim(), product.id).not.toBe("");
-      expect(product.name.trim(), product.id).not.toBe("");
-      expect(product.packaging.trim(), product.id).not.toBe("");
-    }
-  });
-
-  it("finds something for each search it gives as a hint", () => {
-    for (const example of EXAMPLES) {
-      expect(countProducts(searchProducts(DEPARTMENTS, PRODUCTS, example)), example).toBeGreaterThan(0);
-    }
-  });
-
-  it("puts every product in a department, and leaves no department empty", () => {
-    expect(new Set(DEPARTMENTS.map(department => department.id)).size).toBe(DEPARTMENTS.length);
-    const shown = searchProducts(DEPARTMENTS, PRODUCTS, "");
-    expect(countProducts(shown)).toBe(PRODUCTS.length);
-    expect(shown.map(gondola => gondola.department.id)).toEqual(DEPARTMENTS.map(department => department.id));
-  });
+import {describe,it,expect} from 'vitest';
+import {parseResults,searchTarget,validEan} from '../public/app/products.js';
+import {searchTargets} from '../public/app/retailers.js';
+import type {Store} from '../public/app/stores.js';
+const store:Store={brand:'intermarche',key:'00123',name:'Intermarché Exemple',address:'1 rue Exemple 75001 Paris',channel:'drive',distance_km:2,identification:'store_id',services:['Drive','Livraison'],searched_from:'75001 Paris'};
+const item={ean:'3560070937059',name:'Mayonnaise',brand:'Exemple',quantity:'470 g',price:1.25,available:true,unit_price_label:'2,66 €/kg',url:'https://www.intermarche.com/produit/mayonnaise/3560070937059'};
+const result=()=>({context:{name:store.name,store_key:store.key,channel:'drive',verified:true,channel_verified:false,identification:'store_id',catalogue_channels:['drive','delivery']},items:[item],partial:true,skipped:0});
+describe('merchant product results',()=>{
+ it('accepts a confirmed store catalogue without claiming the checkout channel is verified',()=>{
+  expect(parseResults(result(),store)).toMatchObject({catalogue:true,items:[{price:1.25,quantity:'470 g',ean:item.ean}]});
+ });
+ it('rejects another store, mode or unconfirmed catalogue before retaining any prices',()=>{
+  for(const changed of [{store_key:'123'},{channel:'delivery'},{verified:false},{catalogue_channels:['delivery']},{identification:'name_address'}])expect(()=>parseResults({...result(),context:{...result().context,...changed}},store)).toThrow();
+ });
+ it('requires the exact destination and postal code for delivery prices',()=>{
+  const area={city:'Paris',postcode:'75001'},delivery:Store={...store,brand:'auchan',channel:'delivery',key:'delivery-75001-paris',identification:'delivery_area',delivery_area:area,distance_km:null};
+  const r={...result(),context:{name:'Auchan',channel:'delivery',store_key:delivery.key,identification:'delivery_area',verified:false,channel_verified:true,delivery_area:area},items:[]};
+  expect(parseResults(r,delivery).catalogue).toBe(false);
+  expect(()=>parseResults({...r,context:{...r.context,delivery_area:{...area,postcode:'75002'}}},delivery)).toThrow('wrong_store');
+ });
+ it('matches Carrefour by public name AND address, not a guessed slug',()=>{
+  const s:Store={...store,brand:'carrefour',name:'Carrefour City Exemple',identification:'name_address',key:'opaque-name-address'};
+  const r={...result(),context:{name:s.name,address:s.address,channel:'drive',verified:true,channel_verified:true,identification:'store_url',store_key:'city-exemple'},items:[]};
+  expect(parseResults(r,s).items).toEqual([]);
+  for(const changed of [{address:undefined},{address:'2 rue Exemple 75001 Paris'},{name:'Carrefour Market Exemple'}])expect(()=>parseResults({...r,context:{...r.context,...changed}},s)).toThrow('carrefour_selection');
+ });
+ it('keeps reference-only and multiple-EAN Auchan products without inventing identities',()=>{
+  const s:Store={...store,brand:'auchan'};
+  const r={...result(),context:{...result().context,channel_verified:true},items:[{...item,ean:'',reference:'C123',url:'https://www.auchan.fr/mayonnaise/pr-C123',ean_options:['3560070937059','3665468403601']}]};
+  expect(parseResults(r,s).items[0]?.ean_options).toHaveLength(2);
+  expect(parseResults({...r,items:[{...r.items[0],ean_options:undefined}]},s).items[0]?.reference).toBe('C123');
+ });
+ it('drops bad prices, identities and links; never changes absence into zero',()=>{
+  for(const change of [{price:0},{price:-1},{price:Infinity},{price:null},{ean:'1234567890123'},{url:'https://www.intermarche.com.evil.test/p'},{url:'javascript:alert(1)'},{ean_options:['invalid']}]){
+   const r=parseResults({...result(),items:[{...item,...change}]},store);expect(r.items).toHaveLength(0);expect(r.skipped).toBe(1);
+  }
+  expect(parseResults({...result(),items:[{...item,available:false,price:null}]},store).items[0]?.price).toBeNull();
+ });
+ it('excludes conflicting offers and does not leak extra fields',()=>{
+  expect(parseResults({...result(),items:[item,item]},store).items).toHaveLength(1);
+  expect(parseResults({...result(),items:[item,{...item,price:2},item]},store)).toMatchObject({items:[],skipped:3});
+  expect(JSON.stringify(parseResults({...result(),items:[{...item,cookie:'private'}]},store))).not.toContain('private');
+ });
+ it('validates bounded targets, ignoring unknown brands and unavailable modes',()=>{
+  const targets=searchTargets({version:1,targets:[{adapter:'intermarche',selection:'saved_store',channel:'drive',product_origin:'https://www.intermarche.com'},{adapter:'auchan',selection:'saved_store',channel:'delivery',product_origin:'https://evil.test'}]});
+  expect(targets).toHaveLength(1);
+  const ext={version:'0.14.0',revision:'a'.repeat(40),search:[],stores:[],targets:[],searchTargets:targets};
+  expect(searchTarget(ext,store)).toBeDefined();expect(searchTarget(ext,{...store,channel:'delivery'})).toBeUndefined();
+  expect(validEan(item.ean)).toBe(true);expect(validEan('00000000')).toBe(false);
+ });
 });
