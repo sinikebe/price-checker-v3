@@ -31,12 +31,12 @@ class Shelves extends HTMLElement {
   /** What is on screen for each store, to redraw only the store that changes. @type {Map<string, Section>} */
   #sections = new Map();
   #selection = ticked();
-  /** The selection before it was emptied or a reference removed from the bar. @type {readonly Reference[] | null} */
+  /** The selection before the last removal, until something else is ticked. @type {readonly Reference[] | null} */
   #before = null;
   #panel = selectionPanel({
     remove:id=>this.#select(removeReference(this.#selection,id),this.#selection),
     clear:()=>this.#select([],this.#selection),
-    restore:()=>this.#select(this.#observed(this.#before ?? [])),
+    restore:()=>this.#select(this.#before ?? []),
   });
   connectedCallback() {
     if (this.firstChild) return;
@@ -62,6 +62,9 @@ class Shelves extends HTMLElement {
     window.addEventListener('stores-changed',e=>{if(e instanceof CustomEvent)changed(parseSelection(JSON.stringify(e.detail)));},{signal:this.#lifecycle.signal});
     window.addEventListener('storage',e=>{if(e.key===STORAGE_KEY||e.key===null)changed(saved());},{signal:this.#lifecycle.signal});
     window.addEventListener('pagehide',()=>this.#running?.abort(),{signal:this.#lifecycle.signal});
+    // Back to a page the browser kept as it was: another page of this tab may have changed what is saved since.
+    window.addEventListener('pageshow',e=>{if(e.persisted){changed(saved());this.#select(ticked());}},{signal:this.#lifecycle.signal});
+    new ResizeObserver(()=>document.documentElement.style.setProperty('--search-h',`${form.offsetHeight}px`)).observe(form);
     this.append(form,el('p',{},'La recherche change parfois le magasin actif du site marchand. Sur mobile, revenez ici pour les résultats ou les instructions. ',
       el('a',{href:'/tester-extension',textContent:'Installer ou vérifier l’extension'})),this.#status,this.#results,this.#panel.element);
     this.#render();this.#select(this.#selection);
@@ -94,8 +97,9 @@ class Shelves extends HTMLElement {
           if(controller.signal.aborted)break;
           this.#rows.set(key,{status:`${result.items.length} référence(s) pour « ${query} »`,result});
           // A ticked reference found again gets its new price, without another request.
-          const renewed=observe(this.#selection,store,result);
-          if(renewed!==this.#selection)this.#select(renewed,this.#before);
+          // So does one that « Rétablir » could bring back.
+          const renewed=observe(this.#selection,store,result),before=this.#before && observe(this.#before,store,result);
+          if(renewed!==this.#selection || before!==this.#before)this.#select(renewed,before);
         } catch(e) {
           if(controller.signal.aborted)break;
           const reason=e instanceof Error?e.message:'failed';this.#rows.set(key,{status:searchError(reason)});
@@ -124,12 +128,12 @@ class Shelves extends HTMLElement {
     return selection;
   }
   /** Keeps this selection, and ticks the same references in every store.
-   * @param {readonly Reference[]} selection @param {readonly Reference[] | null} [before] what « Rétablir » brings back
-   * @param {string} [message] */
-  #select(selection,before=null,message='') {
+   * @param {readonly Reference[]} selection @param {readonly Reference[] | null} [before] what « Rétablir » brings back */
+  #select(selection,before=null) {
     this.#selection=selection;this.#before=before;
+    let message='';
     try {sessionStorage.setItem(SELECTION_KEY,JSON.stringify(selection));}
-    catch {message ||= 'Enregistrement impossible. La sélection ne dure que le temps de cette page.';}
+    catch {message='Enregistrement impossible. La sélection ne dure que le temps de cette page.';}
     const ids=new Set(selection.map(r=>r.id));
     for(const box of this.#results.querySelectorAll('input'))box.checked=ids.has(box.dataset.reference ?? '');
     this.#panel.show(selection,!!before?.length,message);
@@ -140,9 +144,13 @@ class Shelves extends HTMLElement {
     const box=el('input',{type:'checkbox',checked:this.#selection.some(r=>r.id===id),ariaLabel:`Sélectionner ${item.name}`});
     box.dataset.reference=id;
     box.addEventListener('change',()=>{
-      if(!box.checked)this.#select(removeReference(this.#selection,id));
-      else if(this.#selection.length>=MAX_REFERENCES)this.#select(this.#selection,this.#before,`La sélection est limitée à ${MAX_REFERENCES} références.`);
-      else this.#select(this.#observed(addReference(this.#selection,store.brand,item)));
+      box.setCustomValidity('');
+      if(!box.checked)this.#select(removeReference(this.#selection,id),this.#selection);
+      else if(this.#selection.length<MAX_REFERENCES)this.#select(this.#observed(addReference(this.#selection,store.brand,item)));
+      else {
+        // Said next to the box: the bar may be out of view.
+        box.checked=false;box.setCustomValidity(`La sélection est limitée à ${MAX_REFERENCES} références. Retirez-en une pour cocher celle-ci.`);box.reportValidity();
+      }
     });
     return el('label',{className:'offer-tick'},box,'Sélectionner');
   }

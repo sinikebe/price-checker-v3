@@ -18,9 +18,16 @@ describe('naming a reference', () => {
   it('keeps the retailer\'s own number inside that retailer', () => {
     expect(referenceId('auchan', offer({ ean: '', reference: 'C123' }))).toBe('auchan:C123');
     // Counter and variable-weight numbers: another shop may give the same one to another product.
-    for (const ean of ['2000000000008', '0200000000004', '0400000000002', '20000004']) {
+    for (const ean of ['2000000000008', '0200000000004', '0400000000002', '20000004', '01234565', '00000020000004', '000020000004']) {
       expect(referenceId('intermarche', offer({ ean })), ean).not.toBe(referenceId('coursesu', offer({ ean })));
     }
+    for (const ean of ['3017620422003', '96385074']) expect(referenceId('intermarche', offer({ ean })), ean).toBe(referenceId('coursesu', offer({ ean })));
+  });
+  it('names a short number the same way with or without the zeros in front', () => {
+    expect(new Set(['20000004', '000020000004', '0000020000004', '00000020000004'].map(ean => referenceId('intermarche', offer({ ean })))).size).toBe(1);
+  });
+  it('keeps the retailer\'s own number even when an EAN comes with it, so the name never changes', () => {
+    expect(referenceId('auchan', offer({ reference: 'C123' }))).toBe('auchan:C123');
   });
   it('never matches on possible EANs', () => {
     expect(referenceId('auchan', offer({ ean: '', reference: 'C123', ean_options: ['3560070937059'] }))).toBe('auchan:C123');
@@ -51,16 +58,42 @@ describe('the prices seen while searching', () => {
     let seen = observe(picked, inter, results([offer()]));
     seen = observe(seen, u, results([offer({ price: 1.1, unit_price_label: '2,34 €/kg' })]));
     expect(seen[0]?.prices).toEqual([
-      { store: storeId(inter), name: 'Magasin i1', channel: 'drive', price: 1.25, unit: '2,66 €/kg', at: '2026-12-22T10:00:00.000Z' },
-      { store: storeId(u), name: 'Magasin u1', channel: 'drive', price: 1.1, unit: '2,34 €/kg', at: '2026-12-22T10:00:00.000Z' },
+      { store: storeId(inter), name: 'Magasin i1', channel: 'drive', area: '', catalogue: false, price: 1.25, unit: '2,66 €/kg', at: '2026-12-22T10:00:00.000Z' },
+      { store: storeId(u), name: 'Magasin u1', channel: 'drive', area: '', catalogue: false, price: 1.1, unit: '2,34 €/kg', at: '2026-12-22T10:00:00.000Z' },
     ]);
     expect(sortedPrices(seen[0]!).map(p => p.price)).toEqual([1.1, 1.25]);
   });
   it('renews a price when a later search shows the reference again, never with an older one', () => {
-    const first = observe(picked, inter, results([offer()]));
-    const later = observe(first, inter, results([offer({ price: 1.4 })], '2026-12-24T10:00:00.000Z'));
+    const now = Date.parse('2026-12-25T00:00:00.000Z');
+    const first = observe(picked, inter, results([offer()]), now);
+    const later = observe(first, inter, results([offer({ price: 1.4 })], '2026-12-24T10:00:00.000Z'), now);
     expect(later[0]?.prices).toMatchObject([{ price: 1.4, at: '2026-12-24T10:00:00.000Z' }]);
-    expect(observe(later, inter, results([offer()]))).toBe(later);
+    expect(observe(later, inter, results([offer()]), now)).toBe(later);
+  });
+  it('reads the same results twice without a change, and does not hold on to a date to come', () => {
+    const now = Date.parse('2026-12-22T12:00:00.000Z');
+    const seen = observe(picked, inter, results([offer()]), now);
+    expect(observe(seen, inter, results([offer({ price: 9 })]), now)).toBe(seen);
+    const ahead = observe(picked, inter, results([offer()], '2027-12-22T10:00:00.000Z'), now);
+    expect(observe(ahead, inter, results([offer({ price: 1.4 })]), now)[0]?.prices).toMatchObject([{ price: 1.4 }]);
+  });
+  it('keeps what the price holds for: mode still to confirm, delivery destination', () => {
+    const delivery: Store = { ...store('auchan', 'd1', 'delivery'), distance_km: null, identification: 'delivery_area', delivery_area: { city: 'Lyon', postcode: '69001' } };
+    const reference = addReference([], 'auchan', offer({ ean: '', reference: 'C1' }));
+    expect(observe(reference, delivery, results([offer({ ean: '', reference: 'C1' })]))[0]?.prices[0]).toMatchObject({ channel: 'delivery', area: '69001 Lyon', catalogue: false });
+    expect(observe(picked, inter, { ...results([offer()]), catalogue: true })[0]?.prices[0]?.catalogue).toBe(true);
+  });
+  it('tells two stores of the same name apart, and forgets none of the chosen ones', () => {
+    let seen: readonly Reference[] = picked;
+    for (let i = 0; i < 200; i++) seen = observe(seen, { ...store('intermarche', `k${i}`), name: 'Même nom' }, results([offer({ price: i + 1 })]));
+    expect(seen[0]?.prices).toHaveLength(200);
+    expect(sortedPrices(seen[0]!)[0]?.price).toBe(1);
+    expect(parseReferences(JSON.stringify(seen))).toEqual(seen);
+    expect(observe(seen, store('intermarche', 'one-more'), results([offer()]))[0]?.prices).toHaveLength(200);
+  });
+  it('sorts equal prices by store name', () => {
+    const seen = observe(observe(picked, { ...u, name: 'Zoé' }, results([offer()])), { ...inter, name: 'Élan' }, results([offer()]));
+    expect(sortedPrices(seen[0]!).map(p => p.name)).toEqual(['Élan', 'Zoé']);
   });
   it('leaves everything as it was when the results hold nothing ticked', () => {
     expect(observe(picked, inter, results([offer({ ean: '3665468403601' })]))).toBe(picked);
@@ -81,10 +114,12 @@ describe('reading the selection back', () => {
   it('drops what it cannot read, field by field, and copies nothing else', () => {
     for (const raw of [null, 'oops', '{}', '[null, 1, {"id":"x"}]']) expect(parseReferences(raw)).toEqual([]);
     const [reference] = selection, [price] = reference!.prices;
-    for (const bad of [{ price: 0 }, { price: '1' }, { price: -1 }, { at: 'hier' }, { channel: 'store' }, { store: '' }]) {
+    for (const bad of [{ price: 0 }, { price: '1' }, { price: -1 }, { at: 'hier' }, { channel: 'store' }, { store: '' }, { area: undefined }, { catalogue: 1 }]) {
       expect(parseReferences(JSON.stringify([{ ...reference, prices: [{ ...price, ...bad }] }]))[0]?.prices, JSON.stringify(bad)).toEqual([]);
     }
     expect(JSON.stringify(parseReferences(JSON.stringify([{ ...reference, cookie: 'private' }, reference])))).toBe(JSON.stringify(selection));
+    const many = Array.from({ length: MAX_REFERENCES + 5 }, (_, i) => ({ ...reference, id: `auchan:C${i}` }));
+    expect(parseReferences(JSON.stringify(many))).toHaveLength(MAX_REFERENCES);
   });
 });
 
@@ -98,7 +133,7 @@ describe('how recent a price is', () => {
     expect(ago(8)).toEqual({ level: 'month', label: 'il y a 8 jours' });
     expect(ago(30).level).toBe('month');
     expect(ago(31).level).toBe('older');
-    expect(ago(100).label).toBe('il y a 3 mois');
+    expect([60, 61, 100, 364].map(days => ago(days).label)).toEqual(['il y a 60 jours', 'il y a 2 mois', 'il y a 3 mois', 'il y a 12 mois']);
     expect(ago(400).label).toBe('il y a plus d’un an');
   });
   it('takes a date slightly ahead of the clock for today', () => {

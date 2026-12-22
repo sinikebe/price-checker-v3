@@ -289,7 +289,8 @@ pc-shelves { display: block; }
   background: var(--surface);
   border-top: 2px solid var(--accent);
 }
-.selection[hidden], .selection [hidden] { display: none; }
+.selection[data-empty] { margin: 0; padding: 0; border: 0; }
+.selection [hidden] { display: none; }
 .selection-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; }
 .selection-bar p { margin: 0 auto 0 0; font-weight: 600; }
 .selection .hint { margin: 0; color: var(--muted); }
@@ -305,7 +306,8 @@ pc-shelves { display: block; }
 }
 .selection-list p { margin: 0.15rem 0; font-size: 0.95rem; }
 .selection-list button { flex: none; padding: 0.25rem 0.6rem; }
-html:has(.selection:not([hidden])):not(:has(.update)) { scroll-padding-bottom: var(--selection-h, 4rem); }
+/* A result that takes the focus is brought clear of the search above and of the selection below. */
+.gondolas :is(a, button, input), pc-shelves > p a { scroll-margin: var(--search-h, 0px) 0 var(--selection-h, 0px); }
 
 /* How old a price is. The words next to the dot say the same thing. */
 .fresh { white-space: nowrap; color: var(--muted); }
@@ -468,6 +470,12 @@ html:has(.cart):has(.update) { scroll-padding-bottom: calc(var(--cart-peek, 16re
 body:has(.update) .selection { position: static; }
 @media (max-height: 30rem) {
   .selection, .product-search { position: static; }
+  .gondolas :is(a, button, input), pc-shelves > p a { scroll-margin: 0; }
+}
+/* On a small window the open list takes the place of the search, so that some of the results stay in view. */
+@media (max-width: 40rem), (max-height: 40rem) {
+  pc-shelves:has(.selection-list:not([hidden])) .product-search { position: static; }
+  pc-shelves:has(.selection-list:not([hidden])) .gondolas :is(a, button, input) { scroll-margin-top: 0; }
 }
 
 .cart {

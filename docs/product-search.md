@@ -45,14 +45,15 @@ ni la sélection ni, plus tard, le panier ne contactent une enseigne. Un prix co
 limite d’âge ; une couleur et un texte indiquent son ancienneté : aujourd’hui, 7 jours au
 plus, 30 jours au plus, au-delà.
 
-Cocher une référence garde les prix déjà affichés pour elle, avec leur magasin, leur mode
-et leur date. Quand une recherche suivante la retrouve, son prix et sa date sont
+Cocher une référence garde les prix déjà affichés pour elle, avec leur magasin, leur mode,
+leur destination de livraison, la réserve sur le mode chez Intermarché et leur date. Quand une recherche suivante la retrouve, son prix et sa date sont
 renouvelés sans demande supplémentaire. La sélection vit dans l’onglet
 (`sessionStorage`, `price-checker.selection`) : elle survit à une nouvelle recherche, à un
 rechargement et à un changement de page, pas à la fermeture de l’onglet. Limites :
-50 références, 20 magasins par référence.
+50 références, un prix par magasin.
 
-Une référence porte l’EAN donné par le site, sinon le numéro propre à l’enseigne (Auchan).
+Une référence porte le numéro propre à l’enseigne quand elle en donne un (Auchan), avec ou
+sans EAN, pour ne pas changer de nom d’une recherche à l’autre ; sinon l’EAN du site.
 Les EAN à usage interne (préfixes 02, 04 et 2) ne valent que chez l’enseigne qui les
 donne. Les « EAN possibles », le nom et le prix ne rapprochent jamais deux références :
 la même mayonnaise se coche séparément chez Auchan et ailleurs.
