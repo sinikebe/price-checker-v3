@@ -136,7 +136,7 @@ class Shelves extends HTMLElement {
     try {sessionStorage.setItem(SELECTION_KEY,JSON.stringify(selection));this.#kept=true;} catch {this.#kept=false;}
     const message=this.#kept || !selection.length?'':'Enregistrement impossible. La sélection ne dure que le temps de cette page.';
     const ids=new Set(selection.map(r=>r.id));
-    for(const box of this.#results.querySelectorAll('input')){box.checked=ids.has(box.dataset.reference ?? '');box.setCustomValidity('');}
+    for(const box of this.#results.querySelectorAll('input')){box.checked=ids.has(box.dataset.reference ?? '');if(selection.length<MAX_REFERENCES)box.setCustomValidity('');}
     this.#panel.show(selection,!!before?.length,message);
   }
   /** @param {Store} store @param {import('./products.js').Offer} item */
