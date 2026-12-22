@@ -197,6 +197,8 @@ dialog.settings::backdrop { background: rgb(0 0 0 / 0.4); }
 .settings .stores strong, .settings .stores small { display: block; }
 .settings .stores small { color: var(--muted); }
 .settings .hint:empty { display: none; }
+/* A status line stays in the page while empty, so that what is written in it later is announced. */
+.settings .beyond:empty { display: block; }
 
 /* Home page: the aisle ahead, with the principle on hanging signs. */
 main.aisle { max-width: 52rem; }

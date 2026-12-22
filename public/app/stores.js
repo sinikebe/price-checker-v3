@@ -9,7 +9,8 @@ import { BRANDS } from './retailers.js';
 export const STORAGE_KEY = 'price-checker.stores';
 export const PREFERENCES_KEY = 'price-checker.store-search';
 export const MAX_SELECTED = 200;
-/** The shortest address the extension accepts: it refuses a request with fewer characters. */
+/** The shortest address the extension accepts in a request: it refuses one with fewer characters. What it
+ * sends back is only read: a shorter label is fine to show, but not to offer as a choice to send again. */
 export const MIN_ADDRESS = 5;
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 export function record(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
@@ -65,10 +66,10 @@ export function parseLocations(value, brand, channel, from) {
     if (!BRANDS.some(b => b.id === brand && b.origin === url.origin) || url.username || url.password) return null;
   } catch { return null; }
   if (value.kind === 'addresses') {
-    if (!Array.isArray(value.addresses) || value.addresses.length > 30 || !value.addresses.every(a => text(a, 250, MIN_ADDRESS))) return null;
-    return { kind: 'addresses', addresses: [...new Set(/** @type {string[]} */ (value.addresses))] };
+    if (!Array.isArray(value.addresses) || value.addresses.length > 30 || !value.addresses.every(a => text(a, 250))) return null;
+    return { kind: 'addresses', addresses: [...new Set(/** @type {string[]} */ (value.addresses))].filter(a => text(a, 250, MIN_ADDRESS)) };
   }
-  if (value.kind !== 'stores' || !text(value.address, 250, MIN_ADDRESS) || !Array.isArray(value.stores) || value.stores.length > 300 ||
+  if (value.kind !== 'stores' || !text(value.address, 250) || !Array.isArray(value.stores) || value.stores.length > 300 ||
       typeof value.partial !== 'boolean' || !Number.isSafeInteger(value.skipped) || Number(value.skipped) < 0) return null;
   const parsed = value.stores.map(s => parseStore(s, brand, channel, from)).filter(s => s !== null);
   const stores = unique(parsed).sort((a, b) => (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity) || a.name.localeCompare(b.name));

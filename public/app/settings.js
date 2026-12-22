@@ -125,7 +125,7 @@ class Settings extends HTMLElement {
   #section(brand) {
     const count = el('span', { className: 'count' }), list = el('ul', { className: 'stores' });
     const status = el('p', { className: 'hint' }), choices = el('div', { className: 'address-choices' });
-    const beyond = el('p', { className: 'hint' });
+    const beyond = el('p', { className: 'hint beyond' });
     beyond.setAttribute('role', 'status');
     status.setAttribute('role', 'status');
     const s = { brand: brand.id, count, list, status, beyond, choices, buttons: /** @type {HTMLButtonElement[]} */ ([]) };
@@ -179,7 +179,9 @@ class Settings extends HTMLElement {
       const selected = this.#selection.filter(s => s.brand === section.brand);
       const results = [...this.#results.values()].flat().filter(s => s.brand === section.brand);
       const found = withinRadius(results, this.#preferences.radius);
-      section.beyond.textContent = beyondLabel(beyondRadius(results, this.#preferences.radius, selected), this.#preferences.radius);
+      // Written only when it changes: a status line is read out each time it is written.
+      const beyond = beyondLabel(beyondRadius(results, this.#preferences.radius, selected), this.#preferences.radius);
+      if (section.beyond.textContent !== beyond) section.beyond.textContent = beyond;
       const rows = [...selected.filter(s => !found.some(f => storeId(f) === storeId(s))), ...found];
       section.count.textContent = selected.length ? `${selected.length} choisi(s)` : '';
       section.list.replaceChildren(...rows.map(store => {

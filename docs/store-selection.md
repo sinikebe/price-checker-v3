@@ -45,7 +45,9 @@ La demande `pc-app / locate-stores` contient un identifiant unique, le connecteu
 `kind: addresses` et les suggestions, soit avec `kind: stores`, l’adresse confirmée,
 les magasins, `partial`, `skipped` et `source_url`. Les réponses `aborted` signalent
 un refus ou un arrêt. Une adresse de moins de 5 caractères n’est pas envoyée :
-l’extension la refuse (`invalid_job`), et le volet l’explique sous le champ. Chaque message est corrélé à la fenêtre, à son origine,
+l’extension la refuse (`invalid_job`), et le volet l’explique sous le champ. Dans une
+réponse, une suggestion plus courte n’est pas proposée, puisqu’elle ne pourrait pas
+être renvoyée ; une adresse confirmée plus courte est simplement affichée. Chaque message est corrélé à la fenêtre, à son origine,
 à la demande, au connecteur et à sa révision. Les champs sont bornés et recopiés
 explicitement ; les champs supplémentaires ne sont pas stockés.
 

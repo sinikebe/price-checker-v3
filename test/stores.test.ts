@@ -49,14 +49,16 @@ describe('real store choices', () => {
     if(result.kind==='stores') { expect(result.stores).toEqual([store]); expect(result.partial).toBe(true); expect(result.skipped).toBe(3); }
     expect(parseLocations(reply([]),'intermarche','drive',from)).toMatchObject({kind:'stores',stores:[],partial:false});
   });
-  it('keeps the shortest address the extension accepts, wherever an address is read', () => {
+  it('keeps, for the address a store was searched from, the shortest one the extension accepts', () => {
     expect(MIN_ADDRESS).toBe(5);
     expect(parseStore(card, 'intermarche', 'drive', 'Lyon')).toBeNull();
     expect(parseStore(card, 'intermarche', 'drive', 'Paris')?.searched_from).toBe('Paris');
-    expect(parseLocations({...reply([]), kind:'addresses', addresses:[from, 'Lyon']}, 'intermarche', 'drive', from)).toBeNull();
-    expect(parseLocations({...reply([]), kind:'addresses', addresses:[from, 'Paris']}, 'intermarche', 'drive', from)).toEqual({kind:'addresses', addresses:[from, 'Paris']});
-    expect(parseLocations({...reply([]), address:'Lyon'}, 'intermarche', 'drive', from)).toBeNull();
-    expect(parseLocations({...reply([]), address:'Paris'}, 'intermarche', 'drive', from)).toMatchObject({kind:'stores', address:'Paris'});
+  });
+  it('reads a short label in a reply, without offering it as a choice to send back', () => {
+    expect(parseLocations({...reply([]), kind:'addresses', addresses:[from, 'Lyon', 'Paris']}, 'intermarche', 'drive', from)).toEqual({kind:'addresses', addresses:[from, 'Paris']});
+    expect(parseLocations({...reply([]), kind:'addresses', addresses:[from, '']}, 'intermarche', 'drive', from)).toBeNull();
+    expect(parseLocations({...reply([card]), address:'Lyon'}, 'intermarche', 'drive', from)).toMatchObject({kind:'stores', address:'Lyon', stores:[{key:'00123'}]});
+    expect(parseLocations({...reply([]), address:''}, 'intermarche', 'drive', from)).toBeNull();
   });
   it('counts the drives the chosen distance hides, and says so', () => {
     const at = (key: string, distance_km: number) => parseStore({...card, key, distance_km}, 'intermarche', 'drive', from)!;
