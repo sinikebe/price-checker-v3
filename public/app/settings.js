@@ -110,7 +110,7 @@ class Settings extends HTMLElement {
     for (const s of this.#sections) {
       for (const button of s.buttons) {
         const supported = this.#extension?.targets.some(t => t.adapter === s.brand && t.channel === button.dataset.channel);
-        button.disabled = busy || !supported || !text(this.#address.value, 250, 5) || !navigator.onLine;
+        button.disabled = busy || !supported || !text(this.#address.value, 250, 2) || !navigator.onLine;
         button.title = supported ? '' : 'Ce mode n’est pas annoncé par l’extension connectée.';
       }
       s.choices.querySelectorAll('button').forEach(button => { button.disabled = busy; });
@@ -170,7 +170,9 @@ class Settings extends HTMLElement {
   #render() {
     for (const section of this.#sections) {
       const selected = this.#selection.filter(s => s.brand === section.brand);
-      const found = withinRadius([...this.#results.values()].flat().filter(s => s.brand === section.brand), this.#preferences.radius);
+      const results = [...this.#results.values()].flat().filter(s => s.brand === section.brand);
+      const found = withinRadius(results, this.#preferences.radius);
+      const hidden = results.filter(s => !found.includes(s) && !selected.some(c => storeId(c) === storeId(s))).length;
       const rows = [...selected.filter(s => !found.some(f => storeId(f) === storeId(s))), ...found];
       section.count.textContent = selected.length ? `${selected.length} choisi(s)` : '';
       section.list.replaceChildren(...rows.map(store => {
@@ -192,6 +194,7 @@ class Settings extends HTMLElement {
           el('small', { textContent: current ? distance + (outside ? ' · Choix hors rayon conservé' : '') : 'Choix conservé depuis une recherche précédente ; relancez pour actualiser la distance ou la destination.' }))));
       }));
       if (!rows.length) section.list.append(el('li', { className: 'hint', textContent: 'Aucun magasin sélectionné ni résultat dans ce rayon.' }));
+      if (hidden) section.list.append(el('li', { className: 'hint', textContent: `${hidden} résultat${hidden > 1 ? 's' : ''} au-delà de ${this.#preferences.radius} km : augmentez la distance maximale pour ${hidden > 1 ? 'les' : 'le'} voir.` }));
     }
   }
 }

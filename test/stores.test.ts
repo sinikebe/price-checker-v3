@@ -49,6 +49,12 @@ describe('real store choices', () => {
     if(result.kind==='stores') { expect(result.stores).toEqual([store]); expect(result.partial).toBe(true); expect(result.skipped).toBe(3); }
     expect(parseLocations(reply([]),'intermarche','drive',from)).toMatchObject({kind:'stores',stores:[],partial:false});
   });
+  it('accepts a commune with a short name, as typed, suggested or confirmed by the site', () => {
+    expect(parseStore(card, 'intermarche', 'drive', 'Lyon')?.searched_from).toBe('Lyon');
+    expect(parseLocations({...reply([]), kind:'addresses', addresses:['Lyon', 'Eu']}, 'intermarche', 'drive', 'Lyon')).toEqual({kind:'addresses', addresses:['Lyon', 'Eu']});
+    expect(parseLocations({...reply([card]), address:'Lyon'}, 'intermarche', 'drive', 'Lyon')).toMatchObject({kind:'stores', address:'Lyon', stores:[{key:'00123'}]});
+    expect(parseLocations({...reply([]), address:'L'}, 'intermarche', 'drive', 'Lyon')).toBeNull();
+  });
   it('bounds local choices and restores valid preferences', () => {
     const many: Store[] = Array.from({length:201},(_,i)=>({...store,key:String(i)}));
     expect(parseSelection(JSON.stringify(many))).toHaveLength(200);

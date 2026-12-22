@@ -20,7 +20,7 @@ export function locatorError(reason) {
  * @param {string} address @param {string | undefined} choice @param {AbortSignal} signal
  * @param {number} [timeout] @returns {Promise<import('./stores.js').Locations>} */
 export function locateStores(win, extension, target, address, choice, signal, timeout = 90000) {
-  if (!text(address, 250, 5) || (choice !== undefined && !text(choice, 250, 5)) ||
+  if (!text(address, 250, 2) || (choice !== undefined && !text(choice, 250, 2)) ||
       !extension.targets.some(t => t.adapter === target.adapter && t.channel === target.channel)) return Promise.reject(new Error('invalid_request'));
   if (signal.aborted) return Promise.reject(new Error('cancelled'));
   const id = 'stores-' + crypto.randomUUID();

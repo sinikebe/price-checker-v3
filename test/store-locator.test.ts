@@ -35,6 +35,14 @@ describe('store discovery protocol',()=>{
     await expect(p).resolves.toMatchObject({kind:'addresses'});
     expect(h.sent).toHaveLength(1);
   });
+  it('searches from a commune with a short name',async()=>{
+    const h=host();
+    const p=locateStores(h.win,extension,target,'Lyon','Eu',new AbortController().signal);
+    expect(h.sent[0]).toMatchObject({type:'locate-stores',address:'Lyon',selected_address:'Eu'});
+    h.emit(h.answer({address:'Lyon'}));
+    await expect(p).resolves.toMatchObject({kind:'stores',address:'Lyon'});
+    await expect(locateStores(h.win,extension,target,'L',undefined,new AbortController().signal)).rejects.toThrow('invalid_request');
+  });
   it('cancels without accepting late replies or retrying',async()=>{
     const h=host(),controller=new AbortController();
     const p=locateStores(h.win,extension,target,'75001 Paris',undefined,controller.signal);

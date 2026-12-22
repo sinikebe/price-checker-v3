@@ -21,7 +21,7 @@ export function storeId(store) { return JSON.stringify([store.brand, store.chann
  * @param {unknown} value @param {string} brand @param {Channel} channel @param {string} from @returns {Store | null} */
 export function parseStore(value, brand, channel, from) {
   if (!record(value) || !BRANDS.some(b => b.id === brand) || value.channel !== channel || !['drive', 'delivery'].includes(channel) ||
-      !text(from, 250, 5) || !text(value.key, 1000) || !text(value.name, 250) || !text(value.address, 300) ||
+      !text(from, 250, 2) || !text(value.key, 1000) || !text(value.name, 250) || !text(value.address, 300) ||
       !Array.isArray(value.services) || value.services.length > 20 || !value.services.every(s => text(s, 150)) ||
       !['store_id', 'name_address', 'delivery_area'].includes(String(value.identification))) return null;
   const distance = value.distance_km;
@@ -63,10 +63,10 @@ export function parseLocations(value, brand, channel, from) {
     if (!BRANDS.some(b => b.id === brand && b.origin === url.origin) || url.username || url.password) return null;
   } catch { return null; }
   if (value.kind === 'addresses') {
-    if (!Array.isArray(value.addresses) || value.addresses.length > 30 || !value.addresses.every(a => text(a, 250, 5))) return null;
+    if (!Array.isArray(value.addresses) || value.addresses.length > 30 || !value.addresses.every(a => text(a, 250, 2))) return null;
     return { kind: 'addresses', addresses: [...new Set(/** @type {string[]} */ (value.addresses))] };
   }
-  if (value.kind !== 'stores' || !text(value.address, 250, 5) || !Array.isArray(value.stores) || value.stores.length > 300 ||
+  if (value.kind !== 'stores' || !text(value.address, 250, 2) || !Array.isArray(value.stores) || value.stores.length > 300 ||
       typeof value.partial !== 'boolean' || !Number.isSafeInteger(value.skipped) || Number(value.skipped) < 0) return null;
   const parsed = value.stores.map(s => parseStore(s, brand, channel, from)).filter(s => s !== null);
   const stores = unique(parsed).sort((a, b) => (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity) || a.name.localeCompare(b.name));
