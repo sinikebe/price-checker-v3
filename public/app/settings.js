@@ -1,12 +1,12 @@
 // @ts-check
 import { BRANDS } from './retailers.js';
 import { el } from './dom.js';
-import { STORAGE_KEY, PREFERENCES_KEY, MAX_SELECTED, parseSelection, parsePreferences, storeId, toggleStore, withinRadius, text } from './stores.js';
+import { STORAGE_KEY, PREFERENCES_KEY, MAX_SELECTED, MIN_ADDRESS, parseSelection, parsePreferences, storeId, toggleStore, withinRadius, beyondRadius, beyondLabel, text } from './stores.js';
 import { probe } from './extension-probe.js';
 import { locateStores, locatorError } from './store-locator.js';
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./retailers.js').LocatorTarget} Target */
-/** @typedef {{brand: string, count: HTMLElement, list: HTMLElement, status: HTMLElement, choices: HTMLElement, buttons: HTMLButtonElement[]}} Section */
+/** @typedef {{brand: string, count: HTMLElement, list: HTMLElement, status: HTMLElement, beyond: HTMLElement, choices: HTMLElement, buttons: HTMLButtonElement[]}} Section */
 /** @param {string} key */
 function read(key) { try { return localStorage.getItem(key); } catch { return null; } }
 const modeName = { drive: 'Drive', delivery: 'Livraison' };
@@ -28,12 +28,14 @@ class Settings extends HTMLElement {
   #radius = el('input', { type: 'number', min: '1', max: '100', step: '1', value: String(this.#preferences.radius) });
   #connection = el('p', { className: 'hint' });
   #storage = el('p', { className: 'hint' });
+  #addressHint = el('p', { className: 'hint', id: 'settings-address-hint' });
   #connect = el('button', { type: 'button', textContent: 'Vérifier l’extension' });
   #cancel = el('button', { type: 'button', textContent: 'Annuler la recherche', hidden: true });
 
   connectedCallback() {
     if (this.firstChild) return;
     for (const status of [this.#connection, this.#storage]) status.setAttribute('role', 'status');
+    this.#address.setAttribute('aria-describedby', this.#addressHint.id);
     const dialog = el('dialog', { className: 'settings' });
     dialog.setAttribute('aria-labelledby', 'settings-title');
     const close = el('button', { type: 'button', className: 'settings-close', ariaLabel: 'Fermer', textContent: '×' });
@@ -60,6 +62,7 @@ class Settings extends HTMLElement {
       el('h3', { textContent: 'Mes magasins' }),
       el('p', { textContent: 'Votre adresse et vos choix restent sur cet appareil. Chaque recherche transmet votre adresse uniquement au site de l’enseigne via l’extension.' }),
       el('label', { className: 'search' }, 'Adresse de départ ou commune', this.#address),
+      this.#addressHint,
       el('label', { className: 'search' }, 'Distance maximale en drive (km)', this.#radius),
       el('p', { textContent: 'Les distances viennent du site, parfois depuis le centre de la commune. La livraison n’est pas filtrée par distance ; l’adresse exacte et les créneaux restent à vérifier sur le site.' }),
       el('p', {}, el('a', { href: '/tester-extension', textContent: 'Installer ou vérifier l’extension' })),
@@ -104,13 +107,15 @@ class Settings extends HTMLElement {
     finally { this.#checking = false; this.#controls(); }
   }
   #controls() {
-    const busy = this.#checking || !!this.#request;
+    const busy = this.#checking || !!this.#request, ready = text(this.#address.value, 250, MIN_ADDRESS);
+    // Why the search buttons are off: the extension refuses a shorter address.
+    this.#addressHint.textContent = ready ? '' : `Pour lancer une recherche, saisissez au moins ${MIN_ADDRESS} caractères, par exemple le code postal et la commune : « 69001 Lyon ».`;
     this.#connect.disabled = busy;
     this.#cancel.hidden = !this.#request;
     for (const s of this.#sections) {
       for (const button of s.buttons) {
         const supported = this.#extension?.targets.some(t => t.adapter === s.brand && t.channel === button.dataset.channel);
-        button.disabled = busy || !supported || !text(this.#address.value, 250, 2) || !navigator.onLine;
+        button.disabled = busy || !supported || !ready || !navigator.onLine;
         button.title = supported ? '' : 'Ce mode n’est pas annoncé par l’extension connectée.';
       }
       s.choices.querySelectorAll('button').forEach(button => { button.disabled = busy; });
@@ -120,8 +125,10 @@ class Settings extends HTMLElement {
   #section(brand) {
     const count = el('span', { className: 'count' }), list = el('ul', { className: 'stores' });
     const status = el('p', { className: 'hint' }), choices = el('div', { className: 'address-choices' });
+    const beyond = el('p', { className: 'hint' });
+    beyond.setAttribute('role', 'status');
     status.setAttribute('role', 'status');
-    const s = { brand: brand.id, count, list, status, choices, buttons: /** @type {HTMLButtonElement[]} */ ([]) };
+    const s = { brand: brand.id, count, list, status, beyond, choices, buttons: /** @type {HTMLButtonElement[]} */ ([]) };
     for (const channel of /** @type {const} */ (['drive', 'delivery'])) {
       const button = el('button', { type: 'button', className: 'mode-button mode-' + channel, textContent: 'Rechercher · ' + modeName[channel] });
       button.dataset.channel = channel;
@@ -135,7 +142,7 @@ class Settings extends HTMLElement {
     return el('details', {}, el('summary', {}, el('span', { textContent: brand.name }), count),
       el('div', { className: 'store-actions' }, ...s.buttons),
       ...(brand.id === 'carrefour' ? [el('p', { textContent: 'La recherche de destinations de livraison Carrefour n’est pas encore proposée par l’extension.' })] : []),
-      status, choices, list);
+      status, choices, list, beyond);
   }
   /** @param {Section} section @param {Target} target @param {string} [choice] */
   async #search(section, target, choice) {
@@ -172,7 +179,7 @@ class Settings extends HTMLElement {
       const selected = this.#selection.filter(s => s.brand === section.brand);
       const results = [...this.#results.values()].flat().filter(s => s.brand === section.brand);
       const found = withinRadius(results, this.#preferences.radius);
-      const hidden = results.filter(s => !found.includes(s) && !selected.some(c => storeId(c) === storeId(s))).length;
+      section.beyond.textContent = beyondLabel(beyondRadius(results, this.#preferences.radius, selected), this.#preferences.radius);
       const rows = [...selected.filter(s => !found.some(f => storeId(f) === storeId(s))), ...found];
       section.count.textContent = selected.length ? `${selected.length} choisi(s)` : '';
       section.list.replaceChildren(...rows.map(store => {
@@ -194,7 +201,6 @@ class Settings extends HTMLElement {
           el('small', { textContent: current ? distance + (outside ? ' · Choix hors rayon conservé' : '') : 'Choix conservé depuis une recherche précédente ; relancez pour actualiser la distance ou la destination.' }))));
       }));
       if (!rows.length) section.list.append(el('li', { className: 'hint', textContent: 'Aucun magasin sélectionné ni résultat dans ce rayon.' }));
-      if (hidden) section.list.append(el('li', { className: 'hint', textContent: `${hidden} résultat${hidden > 1 ? 's' : ''} au-delà de ${this.#preferences.radius} km : augmentez la distance maximale pour ${hidden > 1 ? 'les' : 'le'} voir.` }));
     }
   }
 }

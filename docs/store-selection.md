@@ -15,7 +15,8 @@ destination peut désigner une zone de livraison, pas un magasin physique. L’e
 actuelle ne propose pas de localisation Carrefour en livraison ; ce bouton est
 désactivé. La présence d’un magasin ne garantit pas un créneau ni la livraison à
 l’adresse exacte. Les distances sont celles du site, parfois depuis une commune.
-Le rayon ne filtre jamais la livraison. Un choix hors rayon reste affiché.
+Le rayon ne filtre jamais la livraison. Un choix hors rayon reste affiché, et le
+volet indique sous la liste combien de drives reçus sont au-delà du rayon.
 
 ## Données locales
 
@@ -43,7 +44,8 @@ La demande `pc-app / locate-stores` contient un identifiant unique, le connecteu
 `selected_address`. L’extension répond `pc-ext / store-locations`, soit avec
 `kind: addresses` et les suggestions, soit avec `kind: stores`, l’adresse confirmée,
 les magasins, `partial`, `skipped` et `source_url`. Les réponses `aborted` signalent
-un refus ou un arrêt. Chaque message est corrélé à la fenêtre, à son origine,
+un refus ou un arrêt. Une adresse de moins de 5 caractères n’est pas envoyée :
+l’extension la refuse (`invalid_job`), et le volet l’explique sous le champ. Chaque message est corrélé à la fenêtre, à son origine,
 à la demande, au connecteur et à sa révision. Les champs sont bornés et recopiés
 explicitement ; les champs supplémentaires ne sont pas stockés.
 

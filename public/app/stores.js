@@ -9,6 +9,8 @@ import { BRANDS } from './retailers.js';
 export const STORAGE_KEY = 'price-checker.stores';
 export const PREFERENCES_KEY = 'price-checker.store-search';
 export const MAX_SELECTED = 200;
+/** The shortest address the extension accepts: it refuses a request with fewer characters. */
+export const MIN_ADDRESS = 5;
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 export function record(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
 /** @param {unknown} v @param {number} max @param {number} [min] @returns {v is string} */
@@ -21,7 +23,7 @@ export function storeId(store) { return JSON.stringify([store.brand, store.chann
  * @param {unknown} value @param {string} brand @param {Channel} channel @param {string} from @returns {Store | null} */
 export function parseStore(value, brand, channel, from) {
   if (!record(value) || !BRANDS.some(b => b.id === brand) || value.channel !== channel || !['drive', 'delivery'].includes(channel) ||
-      !text(from, 250, 2) || !text(value.key, 1000) || !text(value.name, 250) || !text(value.address, 300) ||
+      !text(from, 250, MIN_ADDRESS) || !text(value.key, 1000) || !text(value.name, 250) || !text(value.address, 300) ||
       !Array.isArray(value.services) || value.services.length > 20 || !value.services.every(s => text(s, 150)) ||
       !['store_id', 'name_address', 'delivery_area'].includes(String(value.identification))) return null;
   const distance = value.distance_km;
@@ -63,10 +65,10 @@ export function parseLocations(value, brand, channel, from) {
     if (!BRANDS.some(b => b.id === brand && b.origin === url.origin) || url.username || url.password) return null;
   } catch { return null; }
   if (value.kind === 'addresses') {
-    if (!Array.isArray(value.addresses) || value.addresses.length > 30 || !value.addresses.every(a => text(a, 250, 2))) return null;
+    if (!Array.isArray(value.addresses) || value.addresses.length > 30 || !value.addresses.every(a => text(a, 250, MIN_ADDRESS))) return null;
     return { kind: 'addresses', addresses: [...new Set(/** @type {string[]} */ (value.addresses))] };
   }
-  if (value.kind !== 'stores' || !text(value.address, 250, 2) || !Array.isArray(value.stores) || value.stores.length > 300 ||
+  if (value.kind !== 'stores' || !text(value.address, 250, MIN_ADDRESS) || !Array.isArray(value.stores) || value.stores.length > 300 ||
       typeof value.partial !== 'boolean' || !Number.isSafeInteger(value.skipped) || Number(value.skipped) < 0) return null;
   const parsed = value.stores.map(s => parseStore(s, brand, channel, from)).filter(s => s !== null);
   const stores = unique(parsed).sort((a, b) => (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity) || a.name.localeCompare(b.name));
@@ -91,6 +93,20 @@ export function toggleStore(selection, store) {
 /** @param {readonly Store[]} stores @param {number} radius */
 export function withinRadius(stores, radius) {
   return stores.filter(s => s.channel === 'delivery' || (s.distance_km !== null && s.distance_km <= radius));
+}
+/** How many results the chosen distance hides: drives beyond the radius that are not among the choices, which stay shown.
+ * @param {readonly Store[]} results @param {number} radius @param {readonly Store[]} selection */
+export function beyondRadius(results, radius, selection) {
+  const within = withinRadius(results, radius);
+  return results.filter(s => !within.includes(s) && !selection.some(c => storeId(c) === storeId(s))).length;
+}
+/** What the pane says about them. Only drives are filtered by distance, so it names them.
+ * @param {number} count @param {number} radius */
+export function beyondLabel(count, radius) {
+  if (count <= 0) return '';
+  const km = radius.toLocaleString('fr-FR');
+  return count === 1 ? `1 résultat drive est au-delà de la distance maximale de ${km} km.`
+    : `${count} résultats drive sont au-delà de la distance maximale de ${km} km.`;
 }
 /** @param {string | null} raw */
 export function parsePreferences(raw) {

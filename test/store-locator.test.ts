@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { locateStores } from '../public/app/store-locator.js';
+import { locateStores, locatorError } from '../public/app/store-locator.js';
 import type { ProbeHost, ProbeMessage, ExtensionInfo } from '../public/app/extension-probe.js';
 const target = {adapter:'auchan',channel:'drive' as const,city:true};
 const extension: ExtensionInfo = {version:'0.13.0',revision:'a'.repeat(40),search:[],stores:[],targets:[target]};
@@ -35,13 +35,15 @@ describe('store discovery protocol',()=>{
     await expect(p).resolves.toMatchObject({kind:'addresses'});
     expect(h.sent).toHaveLength(1);
   });
-  it('searches from a commune with a short name',async()=>{
-    const h=host();
-    const p=locateStores(h.win,extension,target,'Lyon','Eu',new AbortController().signal);
-    expect(h.sent[0]).toMatchObject({type:'locate-stores',address:'Lyon',selected_address:'Eu'});
-    h.emit(h.answer({address:'Lyon'}));
-    await expect(p).resolves.toMatchObject({kind:'stores',address:'Lyon'});
-    await expect(locateStores(h.win,extension,target,'L',undefined,new AbortController().signal)).rejects.toThrow('invalid_request');
+  it('sends no request for an address or a confirmed choice the extension would refuse',async()=>{
+    const h=host(), signal=new AbortController().signal;
+    await expect(locateStores(h.win,extension,target,'Lyon',undefined,signal)).rejects.toThrow('invalid_request');
+    await expect(locateStores(h.win,extension,target,'75001 Paris','Lyon',signal)).rejects.toThrow('invalid_request');
+    expect(h.sent).toHaveLength(0);
+    const p=locateStores(h.win,extension,target,'Paris','Paris',signal);
+    expect(h.sent[0]).toMatchObject({type:'locate-stores',address:'Paris',selected_address:'Paris'});
+    h.emit(h.answer()); await p;
+    expect(locatorError('invalid_job')).not.toBe(locatorError('anything_else'));
   });
   it('cancels without accepting late replies or retrying',async()=>{
     const h=host(),controller=new AbortController();
