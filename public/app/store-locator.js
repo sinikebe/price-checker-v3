@@ -4,6 +4,8 @@ import { record, text, parseLocations, MIN_ADDRESS } from './stores.js';
 
 /** @param {string} reason */
 export function locatorError(reason) {
+  if (reason === 'cookies_required') return 'Choisissez vos préférences de cookies dans l’onglet de l’enseigne, puis revenez ici et relancez la recherche.';
+  if (reason === 'store_cards_not_ready') return 'La liste des magasins n’a pas pu être confirmée sur le site. Revenez à l’onglet marchand pour la vérifier, puis réessayez ici.';
   if (reason === 'cancelled') return 'Recherche annulée.';
   if (reason === 'busy') return 'L’extension est déjà occupée. Attendez la fin de sa tâche avant de réessayer.';
   if (reason === 'timeout') return 'Le site n’a pas répondu à temps. Vérifiez l’onglet de l’enseigne avant de réessayer.';
@@ -42,7 +44,7 @@ export function locateStores(win, extension, target, address, choice, signal, ti
       const m = event.data;
       if (event.source !== win || event.origin !== win.location.origin || !record(m) || m.source !== 'pc-ext' ||
           m.connector_id !== envelope.connector_id || m.revision !== extension.revision || m.id !== id || finished) return;
-      if (m.type === 'aborted') { fail(typeof m.reason === 'string' ? m.reason : 'failed'); return; }
+      if (m.type === 'aborted') { fail(m.reason === 'not_ready' && m.stage === 'store-cards' ? 'store_cards_not_ready' : typeof m.reason === 'string' ? m.reason : 'failed'); return; }
       if (m.type !== 'store-locations') return;
       const result = parseLocations(m, target.adapter, target.channel, address);
       if (!result) { fail('invalid_response'); return; }

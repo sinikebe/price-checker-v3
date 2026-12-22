@@ -13,13 +13,13 @@ Réécriture complète de [Price Checker V2](https://github.com/sinikebe/price-c
 Première ébauche :
 
 - une page d'accueil qui présente le principe, avec un chariot en bas de la fenêtre, vu comme quand on le pousse ; sa poignée fait baisser le regard sur son contenu, pour l'instant un panier d'exemple ;
-- une page de recherche de produits (`/produits`), présentée comme un rayonnage : une gondole par rayon, les produits posés sur les étagères, leur étiquette sur la tranche ; la recherche ne garde que ce qui correspond, pour l'instant dans un catalogue d'exemple ;
+- une page de recherche de produits (`/produits`) sur les sites des magasins choisis, par l’extension : un bloc par magasin et mode, prix du contenant, prix unitaire affiché par le site et disponibilité ;
 - un volet de réglages, accessible depuis toutes les pages, où l'on cherche et choisit ses magasins, enseigne par enseigne ;
 - un site consultable hors ligne et installable comme application, qui propose la mise à jour quand une nouvelle version est disponible.
 
 Les magasins sont recherchés sur les sites des enseignes par l’extension : Carrefour en drive, Auchan, Intermarché et U en drive et livraison, selon les capacités de l’extension installée. Une recherche part toujours d’une action explicite dans les réglages. Adresse, rayon et choix restent sur l’appareil. Voir le [contrat et les limites](docs/store-selection.md).
 
-Le panier d'exemple (`public/app/sample-basket.js`) et le catalogue d'exemple (`public/app/sample-products.js`) restent **fictifs**, sans marque ni prix.
+Le panier d'exemple (`public/app/sample-basket.js`) reste **fictif**, sans marque ni prix. Le catalogue d’exemple a été retiré. La recherche ne démarre qu’après validation ; les résultats restent en mémoire, sans ajout au panier. Voir [le contrat et les limites](docs/product-search.md).
 
 Choix faits jusqu'ici :
 
@@ -42,9 +42,9 @@ Choix faits jusqu'ici :
 | `public/app/cart.js` | Chariot de la page d'accueil (`<pc-cart>`) : fermé, il montre ses produits ; ouvert, il affiche le panier |
 | `public/app/basket.js` | Ce qu'on dit d'un panier, sans interface, donc testable seul |
 | `public/app/sample-basket.js` | Panier d'exemple, fictif |
-| `public/produits.html`, `public/app/shelves.js` | Page de recherche de produits et ses rayons (`<pc-shelves>`) ; la recherche est dans l'adresse (`?q=`) |
-| `public/app/products.js` | Recherche de produits et rangement par rayon, sans interface, donc testable seul |
-| `public/app/sample-products.js` | Catalogue d'exemple, fictif |
+| `public/produits.html`, `public/app/shelves.js` | Recherche explicite dans les magasins choisis ; la requête est dans l'adresse (`?q=`) |
+| `public/app/products.js` | Validation des offres et de leur magasin/mode |
+| `public/app/product-search.js` | Messages de recherche, annulation et attente bornée |
 | `public/app/text.js` | Comparaison de ce qui est tapé avec les noms : casse, accents, ligatures, apostrophes |
 | `public/app/dom.js` | Création d'éléments de page, partagée par les modules d'interface |
 | `public/app/header.js` | Mesure la hauteur réelle de l'en-tête, pour ce qui se place juste dessous |

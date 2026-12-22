@@ -89,6 +89,7 @@ class Settings extends HTMLElement {
     try { localStorage.setItem(key, JSON.stringify(value)); this.#unsaved.delete(key); }
     catch { this.#unsaved.add(key); }
     this.#storage.textContent = this.#unsaved.size ? 'Enregistrement local impossible. Des modifications ne sont conservées que sur cette page.' : '';
+    if (key === STORAGE_KEY) window.dispatchEvent(new CustomEvent('stores-changed', { detail: value }));
   }
   async #check() {
     if (this.#checking || this.#request) return;
