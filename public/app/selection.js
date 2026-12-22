@@ -1,0 +1,122 @@
+// @ts-check
+/* The references ticked in the search results, kept from one search to the next with the prices those
+ * searches showed. Prices are only ever read while searching: nothing here asks a shop for anything.
+ * No DOM and no storage here, so it can be tested on its own. */
+import { MAX_SELECTED, record, storeId, text } from './stores.js';
+
+/** @typedef {import('./stores.js').Store} Store */
+/** @typedef {import('./products.js').Offer} Offer */
+/** @typedef {import('./products.js').Results} Results */
+/** The last price one store showed for a reference, with what it holds for: `area` is the delivery destination,
+ * `catalogue` a price of the store whose mode was not confirmed. `price` is null when the product was unavailable.
+ * @typedef {{store: string, name: string, channel: import('./retailers.js').Channel, area: string, catalogue: boolean,
+ *   price: number | null, unit: string, at: string}} SeenPrice */
+/** @typedef {{id: string, name: string, brand: string, quantity: string, prices: SeenPrice[]}} Reference */
+
+/** Where the selection is kept: for this tab, until it is closed. */
+export const SELECTION_KEY = 'price-checker.selection';
+export const MAX_REFERENCES = 50;
+/** One per store that can be chosen, so that no price of a chosen store is ever left out. */
+const MAX_PRICES = MAX_SELECTED;
+
+/**
+ * GS1 keeps these prefixes for numbers a shop gives itself (counter, fruit, variable weight): two shops may
+ * use the same one for two products.
+ * @param {string} ean
+ */
+function ownNumber(ean) {
+  // An 8-digit number stays one when it is written with zeros in front.
+  const short = ean.replace(/^0+/, '');
+  return short.length <= 8 ? /^[02]/.test(short.padStart(8, '0')) : /^(?:02|04|2)/.test(ean.padStart(14, '0').slice(1));
+}
+
+/**
+ * What names a product from one search and one store to the next: the retailer's own number when it gives one
+ * (Auchan), which stays the same whether or not an EAN comes with it, otherwise the EAN. An EAN that only means
+ * something in one shop stays in that shop. Possible EANs never decide.
+ * @param {string} brand The retailer. @param {Pick<Offer, 'ean' | 'reference'>} offer
+ */
+export function referenceId(brand, offer) {
+  if (offer.reference) return `${brand}:${offer.reference}`;
+  const ean = offer.ean.padStart(14, '0');
+  return ownNumber(offer.ean) ? `${brand}:${ean}` : `ean:${ean}`;
+}
+
+/**
+ * The selection with this offer added, still without a price: `observe` adds those of the results on screen.
+ * @param {readonly Reference[]} selection @param {string} brand @param {Offer} offer
+ * @returns {readonly Reference[]}
+ */
+export function addReference(selection, brand, offer) {
+  const id = referenceId(brand, offer);
+  if (selection.length >= MAX_REFERENCES || selection.some(r => r.id === id)) return selection;
+  return [...selection, { id, name: offer.name, brand: offer.brand, quantity: offer.quantity, prices: [] }];
+}
+
+/** @param {readonly Reference[]} selection @param {string} id */
+export function removeReference(selection, id) {
+  return selection.filter(r => r.id !== id);
+}
+
+/**
+ * The selection with the prices one store just showed: a later search that comes across a ticked reference
+ * renews its price without asking the shop for more. The same selection when it changes nothing.
+ * @param {readonly Reference[]} selection @param {Store} store @param {Results} results @param {number} [now]
+ * @returns {readonly Reference[]}
+ */
+export function observe(selection, store, results, now = Date.now()) {
+  const id = storeId(store);
+  const offers = new Map(results.items.map(offer => [referenceId(store.brand, offer), offer]));
+  let changed = false;
+  const next = selection.map(reference => {
+    const offer = offers.get(reference.id), known = reference.prices.find(p => p.store === id);
+    // Results still on screen may be older than the price kept. A date to come is a clock that was wrong: it does not hold.
+    if (!offer || (known && known.at >= results.observedAt && Date.parse(known.at) <= now)) return reference;
+    changed = true;
+    /** @type {SeenPrice} */
+    const seen = { store: id, name: store.name, channel: store.channel,
+      area: store.delivery_area ? `${store.delivery_area.postcode} ${store.delivery_area.city}` : '',
+      catalogue: results.catalogue, price: offer.available ? offer.price : null, unit: offer.available ? offer.unit_price_label : '', at: results.observedAt };
+    return { ...reference, prices: [...reference.prices.filter(p => p.store !== id), seen].slice(-MAX_PRICES) };
+  });
+  return changed ? next : selection;
+}
+
+/** The prices of one reference, cheapest first, then the stores where it was unavailable.
+ * @param {Reference} reference */
+export function sortedPrices(reference) {
+  return [...reference.prices].sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity) || a.name.localeCompare(b.name, 'fr'));
+}
+
+/** @param {number} count */
+export function selectionLabel(count) {
+  return count <= 0 ? 'Aucune référence sélectionnée' : count === 1 ? '1 référence sélectionnée' : `${count} références sélectionnées`;
+}
+
+/** @param {unknown} value @returns {SeenPrice | null} */
+function parsePrice(value) {
+  if (!record(value) || !text(value.store, 2500) || !text(value.name, 250) || (value.channel !== 'drive' && value.channel !== 'delivery') ||
+      !text(value.area, 120, 0) || typeof value.catalogue !== 'boolean' || !text(value.unit, 100, 0) || !text(value.at, 40) || Number.isNaN(Date.parse(value.at)) ||
+      (value.price !== null && (typeof value.price !== 'number' || !Number.isFinite(value.price) || value.price <= 0 || value.price >= 10000))) return null;
+  return { store: value.store, name: value.name, channel: value.channel, area: value.area, catalogue: value.catalogue, price: value.price, unit: value.unit, at: value.at };
+}
+
+/** The saved selection. Anything unreadable, malformed or repeated is dropped, never thrown.
+ * @param {string | null} raw @returns {Reference[]} */
+export function parseReferences(raw) {
+  let value;
+  try { value = JSON.parse(raw ?? '[]'); } catch { return []; }
+  if (!Array.isArray(value)) return [];
+  /** @type {Map<string, Reference>} */
+  const references = new Map();
+  for (const item of value) {
+    if (references.size >= MAX_REFERENCES) break;
+    if (!record(item) || !text(item.id, 60) || references.has(item.id) || !text(item.name, 250) || !text(item.brand, 150, 0) ||
+        !text(item.quantity, 100, 0) || !Array.isArray(item.prices)) continue;
+    /** @type {Map<string, SeenPrice>} */
+    const prices = new Map();
+    for (const price of item.prices.slice(0, MAX_PRICES).map(parsePrice)) if (price) prices.set(price.store, price);
+    references.set(item.id, { id: item.id, name: item.name, brand: item.brand, quantity: item.quantity, prices: [...prices.values()] });
+  }
+  return [...references.values()];
+}

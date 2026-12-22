@@ -19,7 +19,7 @@ Première ébauche :
 
 Les magasins sont recherchés sur les sites des enseignes par l’extension : Carrefour en drive, Auchan, Intermarché et U en drive et livraison, selon les capacités de l’extension installée. Une recherche part toujours d’une action explicite dans les réglages. Adresse, rayon et choix restent sur l’appareil. Voir le [contrat et les limites](docs/store-selection.md).
 
-Le panier d'exemple (`public/app/sample-basket.js`) reste **fictif**, sans marque ni prix. Le catalogue d’exemple a été retiré. La recherche ne démarre qu’après validation ; les résultats restent en mémoire, sans ajout au panier. Voir [le contrat et les limites](docs/product-search.md).
+Le panier d'exemple (`public/app/sample-basket.js`) reste **fictif**, sans marque ni prix. Le catalogue d’exemple a été retiré. La recherche ne démarre qu’après validation ; les résultats restent en mémoire, sans ajout au panier. Les références cochées sont gardées d'une recherche à l'autre, avec les prix déjà lus ; aucun prix n'est demandé en dehors d'une recherche. Voir [le contrat et les limites](docs/product-search.md).
 
 Choix faits jusqu'ici :
 
@@ -45,6 +45,9 @@ Choix faits jusqu'ici :
 | `public/produits.html`, `public/app/shelves.js` | Recherche explicite dans les magasins choisis ; la requête est dans l'adresse (`?q=`) |
 | `public/app/products.js` | Validation des offres et de leur magasin/mode |
 | `public/app/product-search.js` | Messages de recherche, annulation et attente bornée |
+| `public/app/selection.js` | Références cochées et prix lus pendant les recherches, sans interface |
+| `public/app/selection-panel.js` | Barre de sélection de la page Produits |
+| `public/app/freshness.js` | Ancienneté d'un prix : niveau (couleur) et texte, sans interface |
 | `public/app/text.js` | Comparaison de ce qui est tapé avec les noms : casse, accents, ligatures, apostrophes |
 | `public/app/dom.js` | Création d'éléments de page, partagée par les modules d'interface |
 | `public/app/header.js` | Mesure la hauteur réelle de l'en-tête, pour ce qui se place juste dessous |
