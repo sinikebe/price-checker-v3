@@ -469,12 +469,13 @@ html:has(.cart):has(.update) { scroll-padding-bottom: calc(var(--cart-peek, 16re
    update is proposed. On a window too short for the page and its bars, neither the search nor the selection sticks. */
 body:has(.update) .selection { position: static; }
 @media (max-height: 30rem) {
-  .selection, .product-search { position: static; }
+  .selection { position: static; }
+  .product-search { position: relative; top: auto; }
   .gondolas :is(a, button, input), pc-shelves > p a { scroll-margin: 0; }
 }
 /* On a small window the open list takes the place of the search, so that some of the results stay in view. */
 @media (max-width: 40rem), (max-height: 40rem) {
-  pc-shelves:has(.selection-list:not([hidden])) .product-search { position: static; }
+  pc-shelves:has(.selection-list:not([hidden])) .product-search { position: relative; top: auto; }
   pc-shelves:has(.selection-list:not([hidden])) .gondolas :is(a, button, input) { scroll-margin-top: 0; }
 }
 

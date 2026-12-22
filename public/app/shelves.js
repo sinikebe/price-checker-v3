@@ -33,6 +33,8 @@ class Shelves extends HTMLElement {
   #selection = ticked();
   /** The selection before the last removal, until something else is ticked. @type {readonly Reference[] | null} */
   #before = null;
+  /** Whether what is ticked could be saved: otherwise this page is the only one that knows it. */
+  #kept = true;
   #panel = selectionPanel({
     remove:id=>this.#select(removeReference(this.#selection,id),this.#selection),
     clear:()=>this.#select([],this.#selection),
@@ -63,7 +65,7 @@ class Shelves extends HTMLElement {
     window.addEventListener('storage',e=>{if(e.key===STORAGE_KEY||e.key===null)changed(saved());},{signal:this.#lifecycle.signal});
     window.addEventListener('pagehide',()=>this.#running?.abort(),{signal:this.#lifecycle.signal});
     // Back to a page the browser kept as it was: another page of this tab may have changed what is saved since.
-    window.addEventListener('pageshow',e=>{if(e.persisted){changed(saved());this.#select(ticked());}},{signal:this.#lifecycle.signal});
+    window.addEventListener('pageshow',e=>{if(e.persisted){changed(saved());if(this.#kept)this.#select(ticked());}},{signal:this.#lifecycle.signal});
     new ResizeObserver(()=>document.documentElement.style.setProperty('--search-h',`${form.offsetHeight}px`)).observe(form);
     this.append(form,el('p',{},'La recherche change parfois le magasin actif du site marchand. Sur mobile, revenez ici pour les résultats ou les instructions. ',
       el('a',{href:'/tester-extension',textContent:'Installer ou vérifier l’extension'})),this.#status,this.#results,this.#panel.element);
@@ -131,11 +133,10 @@ class Shelves extends HTMLElement {
    * @param {readonly Reference[]} selection @param {readonly Reference[] | null} [before] what « Rétablir » brings back */
   #select(selection,before=null) {
     this.#selection=selection;this.#before=before;
-    let message='';
-    try {sessionStorage.setItem(SELECTION_KEY,JSON.stringify(selection));}
-    catch {message='Enregistrement impossible. La sélection ne dure que le temps de cette page.';}
+    try {sessionStorage.setItem(SELECTION_KEY,JSON.stringify(selection));this.#kept=true;} catch {this.#kept=false;}
+    const message=this.#kept || !selection.length?'':'Enregistrement impossible. La sélection ne dure que le temps de cette page.';
     const ids=new Set(selection.map(r=>r.id));
-    for(const box of this.#results.querySelectorAll('input'))box.checked=ids.has(box.dataset.reference ?? '');
+    for(const box of this.#results.querySelectorAll('input')){box.checked=ids.has(box.dataset.reference ?? '');box.setCustomValidity('');}
     this.#panel.show(selection,!!before?.length,message);
   }
   /** @param {Store} store @param {import('./products.js').Offer} item */
@@ -144,7 +145,6 @@ class Shelves extends HTMLElement {
     const box=el('input',{type:'checkbox',checked:this.#selection.some(r=>r.id===id),ariaLabel:`Sélectionner ${item.name}`});
     box.dataset.reference=id;
     box.addEventListener('change',()=>{
-      box.setCustomValidity('');
       if(!box.checked)this.#select(removeReference(this.#selection,id),this.#selection);
       else if(this.#selection.length<MAX_REFERENCES)this.#select(this.#observed(addReference(this.#selection,store.brand,item)));
       else {
