@@ -29,7 +29,9 @@ class Shelves extends HTMLElement {
     const form=el('form',{className:'product-search'},el('label',{htmlFor:'product-search',textContent:'Produit recherché'}),this.#input,
       el('div',{className:'actions'},this.#submit,this.#cancel));
     form.addEventListener('submit',e=>{e.preventDefault();void this.#search(this.#stores);});
-    this.#cancel.addEventListener('click',()=>this.#running?.abort());
+    this.#cancel.addEventListener('click',()=>{
+      this.#running?.abort();this.#status.textContent=searchError('cancelled');
+    });
     this.#input.addEventListener('input',()=>{
       this.#running?.abort();this.#rows.clear();this.#status.textContent='Validez pour lancer une nouvelle recherche.';this.#render();
       const url=new URL(location.href);if(this.#input.value.trim())url.searchParams.set('q',this.#input.value.trim());else url.searchParams.delete('q');
@@ -87,7 +89,10 @@ class Shelves extends HTMLElement {
         this.#render();
       }
       if(!controller.signal.aborted)this.#status.textContent='Recherche terminée. Les prix affichés excluent les frais de livraison et les remises conditionnelles.';
-    } catch { if(!controller.signal.aborted)this.#status.textContent='Connexion à l’extension interrompue. Réessayez.'; }
+    } catch { if(!controller.signal.aborted){
+      this.#status.textContent='Connexion à l’extension interrompue. Réessayez.';
+      snapshot.forEach(s=>this.#rows.set(storeId(s),{status:'Non recherché'}));
+    } }
     finally {
       // Input/store changes clear the rows. Never recreate their stale results.
       if(controller.signal.aborted){for(const [key,row] of this.#rows)if(!row.result && /En attente|Recherche en cours/.test(row.status))this.#rows.set(key,{status:'Recherche annulée.'});}
