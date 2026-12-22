@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { locatorTargets } from '../public/app/retailers.js';
-import { parseStore, parseLocations, parseSelection, parsePreferences, storeId, toggleStore, withinRadius, type Store } from '../public/app/stores.js';
+import { MIN_ADDRESS, beyondLabel, beyondRadius, parseStore, parseLocations, parseSelection, parsePreferences, storeId, toggleStore, withinRadius, type Store } from '../public/app/stores.js';
 const from = '75001 Paris';
 const card = { key: '00123', name: 'Magasin exemple', address: '1 rue Exemple 75001 Paris', distance_km: 2,
   channel: 'drive' as const, services: ['Drive'], identification: 'store_id' as const };
@@ -48,6 +48,29 @@ describe('real store choices', () => {
     expect(result.kind).toBe('stores');
     if(result.kind==='stores') { expect(result.stores).toEqual([store]); expect(result.partial).toBe(true); expect(result.skipped).toBe(3); }
     expect(parseLocations(reply([]),'intermarche','drive',from)).toMatchObject({kind:'stores',stores:[],partial:false});
+  });
+  it('keeps, for the address a store was searched from, the shortest one the extension accepts', () => {
+    expect(MIN_ADDRESS).toBe(5);
+    expect(parseStore(card, 'intermarche', 'drive', 'Lyon')).toBeNull();
+    expect(parseStore(card, 'intermarche', 'drive', 'Paris')?.searched_from).toBe('Paris');
+  });
+  it('reads a short label in a reply, without offering it as a choice to send back', () => {
+    expect(parseLocations({...reply([]), kind:'addresses', addresses:[from, 'Lyon', 'Paris']}, 'intermarche', 'drive', from)).toEqual({kind:'addresses', addresses:[from, 'Paris']});
+    expect(parseLocations({...reply([]), kind:'addresses', addresses:[from, '']}, 'intermarche', 'drive', from)).toBeNull();
+    expect(parseLocations({...reply([card]), address:'Lyon'}, 'intermarche', 'drive', from)).toMatchObject({kind:'stores', address:'Lyon', stores:[{key:'00123'}]});
+    expect(parseLocations({...reply([]), address:''}, 'intermarche', 'drive', from)).toBeNull();
+  });
+  it('counts the drives the chosen distance hides, and says so', () => {
+    const at = (key: string, distance_km: number) => parseStore({...card, key, distance_km}, 'intermarche', 'drive', from)!;
+    const delivery = parseStore({...card, key:'home', channel:'delivery', distance_km:30}, 'intermarche', 'delivery', from)!;
+    const results = [at('a', 2), at('b', 5), at('c', 5.01), at('d', 20), delivery];
+    expect(beyondRadius(results, 5, [])).toBe(2);
+    expect(beyondRadius(results, 5, [at('d', 20)])).toBe(1);
+    expect(beyondRadius(results, 20, [])).toBe(0);
+    expect(beyondRadius([delivery], 1, [])).toBe(0);
+    expect(beyondLabel(0, 5)).toBe('');
+    expect(beyondLabel(1, 5)).toBe('1 résultat drive est au-delà de la distance maximale de 5 km.');
+    expect(beyondLabel(6, 7.5)).toBe('6 résultats drive sont au-delà de la distance maximale de 7,5 km.');
   });
   it('bounds local choices and restores valid preferences', () => {
     const many: Store[] = Array.from({length:201},(_,i)=>({...store,key:String(i)}));

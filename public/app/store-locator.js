@@ -1,6 +1,6 @@
 // @ts-check
 // Public window-message contract. The extension owns all retailer navigation.
-import { record, text, parseLocations } from './stores.js';
+import { record, text, parseLocations, MIN_ADDRESS } from './stores.js';
 
 /** @param {string} reason */
 export function locatorError(reason) {
@@ -8,6 +8,7 @@ export function locatorError(reason) {
   if (reason === 'busy') return 'L’extension est déjà occupée. Attendez la fin de sa tâche avant de réessayer.';
   if (reason === 'timeout') return 'Le site n’a pas répondu à temps. Vérifiez l’onglet de l’enseigne avant de réessayer.';
   if (reason === 'invalid_response') return 'La réponse reçue est inexploitable. Aucun magasin n’a été ajouté.';
+  if (reason === 'invalid_job') return 'L’extension a refusé cette demande. Vérifiez l’adresse saisie et que l’extension est à jour, puis réessayez.';
   if (reason === 'address_changed') return 'L’adresse proposée a changé. Relancez la recherche et confirmez la commune.';
   if (reason === 'extension_stopped') return 'L’extension s’est arrêtée. Rechargez-la puis vérifiez sa connexion.';
   return 'Recherche interrompue par le site ou l’extension. Vérifiez l’onglet de l’enseigne (connexion, cookies ou contrôle du site), puis réessayez.';
@@ -20,7 +21,7 @@ export function locatorError(reason) {
  * @param {string} address @param {string | undefined} choice @param {AbortSignal} signal
  * @param {number} [timeout] @returns {Promise<import('./stores.js').Locations>} */
 export function locateStores(win, extension, target, address, choice, signal, timeout = 90000) {
-  if (!text(address, 250, 5) || (choice !== undefined && !text(choice, 250, 5)) ||
+  if (!text(address, 250, MIN_ADDRESS) || (choice !== undefined && !text(choice, 250, MIN_ADDRESS)) ||
       !extension.targets.some(t => t.adapter === target.adapter && t.channel === target.channel)) return Promise.reject(new Error('invalid_request'));
   if (signal.aborted) return Promise.reject(new Error('cancelled'));
   const id = 'stores-' + crypto.randomUUID();
