@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import { freshness } from '../public/app/freshness.js';
+import type { Offer, Results } from '../public/app/products.js';
+import { MAX_REFERENCES, addReference, observe, parseReferences, referenceId, removeReference, selectionLabel, sortedPrices, type Reference } from '../public/app/selection.js';
+import { storeId, type Store } from '../public/app/stores.js';
+
+const store = (brand: string, key: string, channel: 'drive' | 'delivery' = 'drive'): Store => ({ brand, key, channel, name: `Magasin ${key}`, address: '1 rue Exemple 75001 Paris',
+  distance_km: 1, identification: 'store_id', services: [], searched_from: '75001 Paris' });
+const offer = (changes: Partial<Offer> = {}): Offer => ({ ean: '3560070937059', ean_options: [], reference: '', name: 'Mayonnaise', brand: 'Exemple', quantity: '470 g',
+  url: 'https://www.intermarche.com/p', price: 1.25, available: true, unit_price_label: '2,66 €/kg', ...changes });
+const results = (items: Offer[], observedAt = '2026-12-22T10:00:00.000Z'): Results => ({ items, partial: false, skipped: 0, catalogue: false, observedAt });
+const inter = store('intermarche', 'i1'), u = store('coursesu', 'u1'), auchan = store('auchan', 'a1');
+
+describe('naming a reference', () => {
+  it('gives the same product the same name in every shop that states its EAN, whatever its length', () => {
+    expect(referenceId('intermarche', offer())).toBe(referenceId('coursesu', offer({ ean: '03560070937059' })));
+  });
+  it('keeps the retailer\'s own number inside that retailer', () => {
+    expect(referenceId('auchan', offer({ ean: '', reference: 'C123' }))).toBe('auchan:C123');
+    // Counter and variable-weight numbers: another shop may give the same one to another product.
+    for (const ean of ['2000000000008', '0200000000004', '0400000000002', '20000004']) {
+      expect(referenceId('intermarche', offer({ ean })), ean).not.toBe(referenceId('coursesu', offer({ ean })));
+    }
+  });
+  it('never matches on possible EANs', () => {
+    expect(referenceId('auchan', offer({ ean: '', reference: 'C123', ean_options: ['3560070937059'] }))).toBe('auchan:C123');
+  });
+});
+
+describe('ticking references', () => {
+  it('adds a reference once and removes it', () => {
+    const one = addReference([], 'intermarche', offer());
+    expect(one).toHaveLength(1);
+    expect(addReference(one, 'coursesu', offer({ name: 'Autre libellé' }))).toBe(one);
+    expect(removeReference(one, one[0]!.id)).toEqual([]);
+  });
+  it('stops at its limit without losing what is ticked', () => {
+    let selection: readonly Reference[] = [];
+    for (let i = 0; i <= MAX_REFERENCES; i++) selection = addReference(selection, 'auchan', offer({ ean: '', reference: `C${i}` }));
+    expect(selection).toHaveLength(MAX_REFERENCES);
+    expect(selection[0]?.id).toBe('auchan:C0');
+  });
+  it('counts in French', () => {
+    expect([0, 1, 2].map(selectionLabel)).toEqual(['Aucune référence sélectionnée', '1 référence sélectionnée', '2 références sélectionnées']);
+  });
+});
+
+describe('the prices seen while searching', () => {
+  const picked = addReference([], 'intermarche', offer());
+  it('keeps one price per store, with its store, mode and date', () => {
+    let seen = observe(picked, inter, results([offer()]));
+    seen = observe(seen, u, results([offer({ price: 1.1, unit_price_label: '2,34 €/kg' })]));
+    expect(seen[0]?.prices).toEqual([
+      { store: storeId(inter), name: 'Magasin i1', channel: 'drive', price: 1.25, unit: '2,66 €/kg', at: '2026-12-22T10:00:00.000Z' },
+      { store: storeId(u), name: 'Magasin u1', channel: 'drive', price: 1.1, unit: '2,34 €/kg', at: '2026-12-22T10:00:00.000Z' },
+    ]);
+    expect(sortedPrices(seen[0]!).map(p => p.price)).toEqual([1.1, 1.25]);
+  });
+  it('renews a price when a later search shows the reference again, never with an older one', () => {
+    const first = observe(picked, inter, results([offer()]));
+    const later = observe(first, inter, results([offer({ price: 1.4 })], '2026-12-24T10:00:00.000Z'));
+    expect(later[0]?.prices).toMatchObject([{ price: 1.4, at: '2026-12-24T10:00:00.000Z' }]);
+    expect(observe(later, inter, results([offer()]))).toBe(later);
+  });
+  it('leaves everything as it was when the results hold nothing ticked', () => {
+    expect(observe(picked, inter, results([offer({ ean: '3665468403601' })]))).toBe(picked);
+    expect(observe(picked, auchan, results([offer({ ean: '', reference: 'C123', ean_options: ['3560070937059'] })]))).toBe(picked);
+  });
+  it('says a product was unavailable, never free', () => {
+    const seen = observe(observe(picked, inter, results([offer({ available: false, price: null })])), u, results([offer()]));
+    expect(sortedPrices(seen[0]!).map(p => p.price)).toEqual([1.25, null]);
+    expect(seen[0]?.prices[0]?.unit).toBe('');
+  });
+});
+
+describe('reading the selection back', () => {
+  const selection = observe(addReference([], 'intermarche', offer()), inter, results([offer()]));
+  it('restores what was saved', () => {
+    expect(parseReferences(JSON.stringify(selection))).toEqual(selection);
+  });
+  it('drops what it cannot read, field by field, and copies nothing else', () => {
+    for (const raw of [null, 'oops', '{}', '[null, 1, {"id":"x"}]']) expect(parseReferences(raw)).toEqual([]);
+    const [reference] = selection, [price] = reference!.prices;
+    for (const bad of [{ price: 0 }, { price: '1' }, { price: -1 }, { at: 'hier' }, { channel: 'store' }, { store: '' }]) {
+      expect(parseReferences(JSON.stringify([{ ...reference, prices: [{ ...price, ...bad }] }]))[0]?.prices, JSON.stringify(bad)).toEqual([]);
+    }
+    expect(JSON.stringify(parseReferences(JSON.stringify([{ ...reference, cookie: 'private' }, reference])))).toBe(JSON.stringify(selection));
+  });
+});
+
+describe('how recent a price is', () => {
+  const now = new Date(2026, 11, 22, 9, 0).getTime();
+  const ago = (days: number, hour = 9) => freshness(new Date(2026, 11, 22 - days, hour, 0).toISOString(), now);
+  it('says it in words and in four levels', () => {
+    expect(ago(0, 1)).toEqual({ level: 'today', label: 'aujourd’hui' });
+    expect(ago(1, 23)).toEqual({ level: 'week', label: 'hier' });
+    expect(ago(7)).toEqual({ level: 'week', label: 'il y a 7 jours' });
+    expect(ago(8)).toEqual({ level: 'month', label: 'il y a 8 jours' });
+    expect(ago(30).level).toBe('month');
+    expect(ago(31).level).toBe('older');
+    expect(ago(100).label).toBe('il y a 3 mois');
+    expect(ago(400).label).toBe('il y a plus d’un an');
+  });
+  it('takes a date slightly ahead of the clock for today', () => {
+    expect(freshness(new Date(now + 3_600_000).toISOString(), now).level).toBe('today');
+    expect(ago(-1).level).toBe('today');
+  });
+});

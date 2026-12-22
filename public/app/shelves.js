@@ -4,10 +4,16 @@ import './header.js';
 import { STORAGE_KEY, parseSelection, storeId, text } from './stores.js';
 import { probe } from './extension-probe.js';
 import { findProducts, searchError } from './product-search.js';
+import { SELECTION_KEY, MAX_REFERENCES, addReference, observe, parseReferences, referenceId, removeReference } from './selection.js';
+import { selectionPanel } from './selection-panel.js';
 /** @typedef {import('./stores.js').Store} Store */
+/** @typedef {import('./selection.js').Reference} Reference */
 /** @typedef {{status: string, result?: import('./products.js').Results}} Row */
+/** @typedef {{store: Store, row: Row | undefined, node: HTMLElement, retry: HTMLButtonElement}} Section */
 /** @returns {Store[]} */
 function saved() { try {return parseSelection(localStorage.getItem(STORAGE_KEY));} catch {return [];} }
+/** @returns {readonly Reference[]} */
+function ticked() { try {return parseReferences(sessionStorage.getItem(SELECTION_KEY));} catch {return [];} }
 const mode = {drive:'Drive',delivery:'Livraison'};
 const euros = new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'});
 class Shelves extends HTMLElement {
@@ -22,6 +28,16 @@ class Shelves extends HTMLElement {
   #cancel = el('button',{type:'button',textContent:'Arrêter la recherche',hidden:true});
   #status = el('p',{className:'shelves-status'});
   #results = el('div',{className:'gondolas'});
+  /** What is on screen for each store, to redraw only the store that changes. @type {Map<string, Section>} */
+  #sections = new Map();
+  #selection = ticked();
+  /** The selection before it was emptied or a reference removed from the bar. @type {readonly Reference[] | null} */
+  #before = null;
+  #panel = selectionPanel({
+    remove:id=>this.#select(removeReference(this.#selection,id),this.#selection),
+    clear:()=>this.#select([],this.#selection),
+    restore:()=>this.#select(this.#observed(this.#before ?? [])),
+  });
   connectedCallback() {
     if (this.firstChild) return;
     this.#input.value=(new URLSearchParams(location.search).get('q') ?? '').slice(0,100);
@@ -47,8 +63,8 @@ class Shelves extends HTMLElement {
     window.addEventListener('storage',e=>{if(e.key===STORAGE_KEY||e.key===null)changed(saved());},{signal:this.#lifecycle.signal});
     window.addEventListener('pagehide',()=>this.#running?.abort(),{signal:this.#lifecycle.signal});
     this.append(form,el('p',{},'La recherche change parfois le magasin actif du site marchand. Sur mobile, revenez ici pour les résultats ou les instructions. ',
-      el('a',{href:'/tester-extension',textContent:'Installer ou vérifier l’extension'})),this.#status,this.#results);
-    this.#render();
+      el('a',{href:'/tester-extension',textContent:'Installer ou vérifier l’extension'})),this.#status,this.#results,this.#panel.element);
+    this.#render();this.#select(this.#selection);
   }
   disconnectedCallback(){this.#running?.abort();this.#lifecycle.abort();}
   /** @param {Store[]} stores */
@@ -77,6 +93,9 @@ class Shelves extends HTMLElement {
           const result=await findProducts(window,replies[0],store,query,controller.signal);
           if(controller.signal.aborted)break;
           this.#rows.set(key,{status:`${result.items.length} référence(s) pour « ${query} »`,result});
+          // A ticked reference found again gets its new price, without another request.
+          const renewed=observe(this.#selection,store,result);
+          if(renewed!==this.#selection)this.#select(renewed,this.#before);
         } catch(e) {
           if(controller.signal.aborted)break;
           const reason=e instanceof Error?e.message:'failed';this.#rows.set(key,{status:searchError(reason)});
@@ -99,33 +118,76 @@ class Shelves extends HTMLElement {
       this.#running=null;this.#render();
     }
   }
+  /** The selection with the prices of the results on screen. @param {readonly Reference[]} selection */
+  #observed(selection) {
+    for(const store of this.#stores){const result=this.#rows.get(storeId(store))?.result;if(result)selection=observe(selection,store,result);}
+    return selection;
+  }
+  /** Keeps this selection, and ticks the same references in every store.
+   * @param {readonly Reference[]} selection @param {readonly Reference[] | null} [before] what « Rétablir » brings back
+   * @param {string} [message] */
+  #select(selection,before=null,message='') {
+    this.#selection=selection;this.#before=before;
+    try {sessionStorage.setItem(SELECTION_KEY,JSON.stringify(selection));}
+    catch {message ||= 'Enregistrement impossible. La sélection ne dure que le temps de cette page.';}
+    const ids=new Set(selection.map(r=>r.id));
+    for(const box of this.#results.querySelectorAll('input'))box.checked=ids.has(box.dataset.reference ?? '');
+    this.#panel.show(selection,!!before?.length,message);
+  }
+  /** @param {Store} store @param {import('./products.js').Offer} item */
+  #tick(store,item) {
+    const id=referenceId(store.brand,item);
+    const box=el('input',{type:'checkbox',checked:this.#selection.some(r=>r.id===id),ariaLabel:`Sélectionner ${item.name}`});
+    box.dataset.reference=id;
+    box.addEventListener('change',()=>{
+      if(!box.checked)this.#select(removeReference(this.#selection,id));
+      else if(this.#selection.length>=MAX_REFERENCES)this.#select(this.#selection,this.#before,`La sélection est limitée à ${MAX_REFERENCES} références.`);
+      else this.#select(this.#observed(addReference(this.#selection,store.brand,item)));
+    });
+    return el('label',{className:'offer-tick'},box,'Sélectionner');
+  }
   #render() {
     this.#submit.disabled=!!this.#running;this.#cancel.hidden=!this.#running;
-    this.#results.replaceChildren();
-    if(!this.#stores.length){const button=el('button',{type:'button',className:'primary',textContent:'Choisir mes magasins'});button.dataset.openSettings='';this.#results.append(el('p',{},'Aucun magasin sélectionné.'),button);return;}
-    for (const store of this.#stores) {
-      const row=this.#rows.get(storeId(store)),result=row?.result;
-      const retry=el('button',{type:'button',textContent:'Rechercher ici',disabled:!!this.#running});retry.addEventListener('click',()=>void this.#search([store]));
-      const status=el('p',{className:'hint',textContent:row?.status || 'Prêt à rechercher.'});status.setAttribute('role','status');
-      const section=el('section',{className:'gondola'},el('h2',{className:'gondola-sign',textContent:store.name}),
-        el('p',{},el('span',{className:'mode-tag mode-'+store.channel,textContent:mode[store.channel]}),' · '+store.address),status,retry);
-      if(store.brand==='carrefour')section.append(el('p',{className:'hint',textContent:'Carrefour : choisissez ce drive sur le site avant la recherche. Son nom et son adresse seront vérifiés.'}));
-      if(result){
-        if(result.catalogue)section.append(el('p',{className:'notice',textContent:'Catalogue du magasin Intermarché : le mode final de commande et le créneau ne sont pas confirmés.'}));
-        section.append(el('p',{className:'hint',textContent:`${result.partial?'Liste partielle. ':''}${result.skipped} référence(s) écartée(s). Lu le ${new Date(result.observedAt).toLocaleString('fr-FR')}.`}));
-        const list=el('ul',{className:'offer-list'});list.setAttribute('role','list');
-        for(const item of result.items){
-          const card=el('li',{},el('a',{href:item.url,target:'_blank',rel:'noopener noreferrer',textContent:item.name}),
-            el('p',{textContent:[item.brand,item.quantity].filter(Boolean).join(' · ')}),
-            el('strong',{textContent:item.available && item.price!==null?euros.format(item.price):'Indisponible'}),
-            el('p',{textContent:item.available?item.unit_price_label:''}));
-          card.append(el('small',{textContent:item.ean?'EAN '+item.ean:item.ean_options.length?'EAN possibles : '+item.ean_options.join(', '):'Référence '+item.reference+' · EAN non fourni'}));
-          list.append(card);
-        }
-        section.append(list);
-      }
-      this.#results.append(section);
+    if(!this.#stores.length){const button=el('button',{type:'button',className:'primary',textContent:'Choisir mes magasins'});button.dataset.openSettings='';this.#sections.clear();this.#results.replaceChildren(el('p',{},'Aucun magasin sélectionné.'),button);return;}
+    /** @type {Map<string, Section>} */
+    const sections=new Map();
+    for(const store of this.#stores){
+      const id=storeId(store),row=this.#rows.get(id),shown=this.#sections.get(id);
+      sections.set(id,shown && shown.store===store && shown.row===row?shown:this.#section(store,row));
     }
+    this.#sections=sections;
+    // Only what changed is replaced, so a ticked box keeps the focus while the other stores answer.
+    [...sections.values()].forEach(({node,retry},i)=>{
+      retry.disabled=!!this.#running;
+      const there=this.#results.children[i];
+      if(!there)this.#results.append(node);else if(there!==node)there.replaceWith(node);
+    });
+    while(this.#results.children.length>sections.size)this.#results.lastElementChild?.remove();
+  }
+  /** @param {Store} store @param {Row | undefined} row @returns {Section} */
+  #section(store,row) {
+    const result=row?.result;
+    const retry=el('button',{type:'button',textContent:'Rechercher ici'});retry.addEventListener('click',()=>void this.#search([store]));
+    const status=el('p',{className:'hint',textContent:row?.status || 'Prêt à rechercher.'});status.setAttribute('role','status');
+    const section=el('section',{className:'gondola'},el('h2',{className:'gondola-sign',textContent:store.name}),
+      el('p',{},el('span',{className:'mode-tag mode-'+store.channel,textContent:mode[store.channel]}),' · '+store.address),status,retry);
+    if(store.brand==='carrefour')section.append(el('p',{className:'hint',textContent:'Carrefour : choisissez ce drive sur le site avant la recherche. Son nom et son adresse seront vérifiés.'}));
+    if(result){
+      if(result.catalogue)section.append(el('p',{className:'notice',textContent:'Catalogue du magasin Intermarché : le mode final de commande et le créneau ne sont pas confirmés.'}));
+      section.append(el('p',{className:'hint',textContent:`${result.partial?'Liste partielle. ':''}${result.skipped} référence(s) écartée(s). Lu le ${new Date(result.observedAt).toLocaleString('fr-FR')}.`}));
+      const list=el('ul',{className:'offer-list'});list.setAttribute('role','list');
+      for(const item of result.items){
+        const card=el('li',{},el('a',{href:item.url,target:'_blank',rel:'noopener noreferrer',textContent:item.name}),
+          el('p',{textContent:[item.brand,item.quantity].filter(Boolean).join(' · ')}),
+          el('strong',{textContent:item.available && item.price!==null?euros.format(item.price):'Indisponible'}),
+          el('p',{textContent:item.available?item.unit_price_label:''}));
+        card.prepend(this.#tick(store,item));
+        card.append(el('small',{textContent:item.ean?'EAN '+item.ean:item.ean_options.length?'EAN possibles : '+item.ean_options.join(', '):'Référence '+item.reference+' · EAN non fourni'}));
+        list.append(card);
+      }
+      section.append(list);
+    }
+    return {store,row,node:section,retry};
   }
 }
 customElements.define('pc-shelves',Shelves);
