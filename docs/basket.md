@@ -9,7 +9,8 @@ naît de la sélection faite dans la recherche ; aucun rapprochement n’est aut
   celui qui porte ce nom, est présélectionné. La sélection est ensuite vidée ;
   « Annuler l’ajout » la rend et retire du panier ce qui vient d’y entrer.
 - **Modifier.** Dans le chariot de l’accueil (`/#panier`), chaque case ouvre son article :
-  nom, références avec leurs prix, retrait d’une référence, suppression de l’article.
+  nom, quantité voulue, références avec leurs prix, retrait d’une référence, suppression
+  de l’article.
   Retirer la dernière référence supprime l’article. La dernière suppression se rétablit,
   tant que la page reste ouverte.
 - **Prix.** Le panier ne contacte jamais une enseigne. Il garde les prix lus pendant les
@@ -20,11 +21,63 @@ naît de la sélection faite dans la recherche ; aucun rapprochement n’est aut
 
 Une référence peut être dans deux articles : chacun garde la sienne.
 
+## Quantité voulue
+
+Un article peut avoir une quantité voulue : un nombre entier, de 1 à 1 000 000 g ou ml, ou
+de 1 à 999 pièces. Sans quantité, rien n’est calculé ni demandé. Avec une quantité, chaque
+prix indique le nombre de contenants à acheter et ce qui sera payé. Les règles sont dans
+`public/app/quantity.js`.
+
+- **Contenants entiers.** Pour 1 000 g, un pot de 470 g à 1,25 € donne 3 contenants
+  (1 410 g) et 3,75 €. Le coût au prorata n’est pas affiché. Lots et avantages de carte ne
+  sont pas comptés : ils ne font pas partie des informations reçues d’une recherche.
+- **Contenu lu.** Le texte de l’emballage est comparé au prix divisé par le prix unitaire,
+  arrondis compris. S’ils concordent, ou si le prix unitaire manque, le texte compte. Un
+  nombre tiré d’un texte plus long ou du nom (« 75 lavages 1,5l ») ne compte que si un prix
+  unitaire le confirme.
+- **Pièces.** C’est le nombre écrit sur l’emballage, quand tout le texte ne dit que cela :
+  « boîte de 6 », « 4 pots de 125 g », « x12 ». Un texte qui en dit plus est demandé :
+  plusieurs nombres (« 12 + 4 rouleaux », « 1 sachet de 10 madeleines », « 2 à 3 pièces »)
+  ou « environ ». Il l’est aussi quand le nom donne un autre nombre de pièces (« le lot de 2 »,
+  « Boîte de 6 œufs ») ou, pour « la pièce », n’importe quel nombre hors poids et volume, sauf si
+  le texte nomme les pièces (« 12 rouleaux ») et qu’un prix à la pièce le confirme, sans pièces offertes annoncées dans le nom (« + 4 offerts »). Un nombre seul dans un texte plus long ou dans le nom ne compte que si un prix à la pièce le
+  confirme. Lavages, doses et portions ne sont pas des pièces.
+- **Limite : ce que le nom ne montre pas.** Pour un texte comme « le lot de 2 », le nombre du nom
+  n’est reconnu que devant un contenant, une pièce ou un pluriel, à un mot près, devant « + » ou
+  « ) », ou après « x », « par » ou un contenant. Un dernier nombre isolé (« Œufs bio 12 ») ou un
+  mot inconnu au singulier (« 12 biscuit ») passe inaperçu. Un nombre en lettres (« douzaine »,
+  « pack de six ») n’est jamais lu. Le contenu affiché se corrige avec « Modifier ».
+- **Sacs et sachets.** Avec un volume, le nombre dit leur taille : « 20 sacs de 30 l » n’est pas
+  multiplié. « 30 L x 20 » ne l’est que si un prix au litre le confirme.
+- **Contenu demandé.** Le visiteur est interrogé si le contenu est absent ou ambigu, si le
+  prix unitaire d’un magasin le contredit, ou si le nombre de pièces n’est pas certain. Un
+  nombre de pièces peut être proposé, il ne compte qu’une fois confirmé. En cas de
+  désaccord, seul le prix du magasin concerné n’est pas calculé.
+- **Réponse du visiteur.** Elle passe avant toute lecture, vaut pour tous les magasins et
+  pour une seule unité, et se change ou s’efface avec « Modifier ».
+- **Jamais de conversion** entre g, ml et pièces, ni de total à zéro : un produit
+  indisponible, vendu dans une autre unité ou au contenu inconnu n’est pas calculé, et
+  l’interface dit pourquoi.
+
+Un nombre est enregistré par « Valider », par Entrée ou en quittant l’article ou la page, pas
+quand son champ perd le focus : la liste serait redessinée sous le bouton que le visiteur
+touche. Changer l’unité d’une quantité l’enregistre aussitôt. Si une réponse en cours de saisie
+est refusée, le nombre et l’unité reviennent à ceux enregistrés et « Chercher cet article »
+n’ouvre pas la recherche.
+
+Une saisie non validée (nom, quantité ou réponse) n’écrase pas une valeur changée entre-temps dans
+un autre onglet ou une autre page. Quitter la page l’abandonne, fermer l’article le dit dans le panier et « Chercher
+cet article » attend. « Valider » ou Entrée remplace la valeur.
+
 ## Données locales
 
 `price-checker.basket` (`localStorage`) contient `{ v: 1, articles }`. Un article a un
 identifiant aléatoire, un nom de 80 caractères au plus et une à 50 références, au format
 de la sélection. Limite : 100 articles. Rien n’est envoyé au Worker.
+
+Deux champs facultatifs s’y ajoutent : `need: { amount, unit }` sur l’article et
+`holds: { g?, ml?, piece? }`, les réponses du visiteur, sur une référence. Un champ invalide
+est ignoré seul. Un panier enregistré sans eux reste valable.
 
 - **Plusieurs onglets.** Chaque action relit le panier enregistré, s’y applique, puis
   l’écrit : un onglet n’écrase pas le travail d’un autre. Les onglets ouverts se mettent
@@ -34,4 +87,9 @@ de la sélection. Limite : 100 articles. Rien n’est envoyé au Worker.
   `price-checker.basket.illisible` avant d’être remplacé. Un article illisible est écarté
   seul.
 
-Les quantités et les totaux par magasin ne sont pas encore calculés.
+- **Limite : ancienne version encore ouverte.** Un onglet resté sur une version du site
+  d’avant les quantités lit le panier, mais efface quantités et réponses de tous les articles
+  dès qu’il y écrit, y compris quand une recherche renouvelle un prix. Accepter la mise à jour
+  recharge tous les onglets.
+
+Les totaux par magasin ne sont pas encore calculés.
