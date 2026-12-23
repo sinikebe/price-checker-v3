@@ -1,11 +1,162 @@
 // @ts-check
-/* What is said about a basket. No DOM here, so it can be tested on its own. */
+/* The basket: articles, each made of references the visitor considers equivalent, with the prices already
+ * read while searching. Nothing here asks a shop for anything. No DOM and no storage here, so it can be
+ * tested on its own. */
+import { MAX_REFERENCES, observe, readReferences } from './selection.js';
+import { record, storeId, text } from './stores.js';
+import { normalize } from './text.js';
 
-/**
- * How many articles a basket holds, as written on the cart.
- * @param {number} count
- */
+/** @typedef {import('./selection.js').Reference} Reference */
+/** @typedef {import('./stores.js').Store} Store */
+/** @typedef {{id: string, name: string, references: readonly Reference[]}} Article */
+/** @typedef {readonly Article[]} Basket */
+
+/** Where the basket is kept on the device. */
+export const BASKET_KEY = 'price-checker.basket';
+export const MAX_ARTICLES = 100;
+export const MAX_NAME = 80;
+/** Changes when what is saved changes shape. */
+const VERSION = 1;
+
+/** How many articles a basket holds, as written on the cart. @param {number} count */
 export function articleLabel(count) {
-  if (count <= 0) return "vide";
-  return count === 1 ? "1 article" : `${count} articles`;
+  if (count <= 0) return 'vide';
+  return count === 1 ? '1 article' : `${count} articles`;
+}
+
+/** @param {number} count */
+export function referenceLabel(count) {
+  return count === 1 ? '1 référence' : `${count} références`;
+}
+
+/** A name as it is kept: one line, no longer than MAX_NAME, never cut in the middle of a character.
+ * Empty when nothing is left. @param {string} raw */
+export function articleName(raw) {
+  let name = '';
+  for (const character of raw.replace(/[\s\u0000-\u001f\u007f]+/g, ' ').trim()) {
+    if (name.length + character.length > MAX_NAME) break;
+    name += character;
+  }
+  return name.trim();
+}
+
+/** The name proposed for a new article: what was searched, otherwise its first reference.
+ * @param {string} query @param {readonly Reference[]} references */
+export function suggestedName(query, references) {
+  const name = articleName(query) || articleName(references[0]?.name ?? '');
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** The article these references most likely complete: the one with that name, otherwise one that already
+ * holds one of them. @param {Basket} basket @param {string} name @param {readonly Reference[]} references */
+export function likelyArticle(basket, name, references) {
+  const ids = new Set(references.map(r => r.id));
+  return basket.find(article => normalize(article.name) === normalize(name)) ?? basket.find(article => article.references.some(r => ids.has(r.id)));
+}
+
+/** These references, then the others, each once, with the latest price of each store.
+ * @param {readonly Reference[]} first @param {readonly Reference[]} others @returns {Reference[]} */
+function merged(first, others) {
+  /** @type {Map<string, Reference>} */
+  const references = new Map();
+  for (const reference of [...first, ...others]) {
+    const known = references.get(reference.id);
+    if (!known) { references.set(reference.id, reference); continue; }
+    const prices = new Map(known.prices.map(price => [price.store, price]));
+    for (const price of reference.prices) if (!((prices.get(price.store)?.at ?? '') >= price.at)) prices.set(price.store, price);
+    references.set(reference.id, { ...known, prices: [...prices.values()] });
+  }
+  return [...references.values()];
+}
+
+/** Whether an article can also hold these references. @param {Article} article @param {readonly Reference[]} references */
+export function hasRoom(article, references) {
+  return merged(article.references, references).length <= MAX_REFERENCES;
+}
+
+/** The basket with a new article at its end. @param {Basket} basket @param {Article} article @returns {Basket} */
+export function addArticle(basket, article) {
+  const name = articleName(article.name);
+  if (!name || !article.references.length || basket.length >= MAX_ARTICLES || basket.some(a => a.id === article.id)) return basket;
+  return [...basket, { ...article, name }];
+}
+
+/** The basket with one article changed, or as it was if that article is not there any more.
+ * @param {Basket} basket @param {string} id @param {(article: Article) => Article} change @returns {Basket} */
+function changed(basket, id, change) {
+  return basket.some(a => a.id === id) ? basket.map(a => (a.id === id ? change(a) : a)) : basket;
+}
+
+/** @param {Basket} basket @param {string} id @param {readonly Reference[]} references */
+export function addReferences(basket, id, references) {
+  return changed(basket, id, article => (hasRoom(article, references) ? { ...article, references: merged(article.references, references) } : article));
+}
+
+/** @param {Basket} basket @param {string} id @param {string} raw */
+export function renameArticle(basket, id, raw) {
+  const name = articleName(raw);
+  return name ? changed(basket, id, article => ({ ...article, name })) : basket;
+}
+
+/** @param {Basket} basket @param {string} id @returns {Basket} */
+export function removeArticle(basket, id) {
+  return basket.some(article => article.id === id) ? basket.filter(article => article.id !== id) : basket;
+}
+
+/** The basket without one reference of an article, and without the article when it was its last one.
+ * @param {Basket} basket @param {string} id @param {string} reference @returns {Basket} */
+export function removeReferenceOf(basket, id, reference) {
+  if (!basket.some(article => article.id === id && article.references.some(r => r.id === reference))) return basket;
+  return changed(basket, id, article => ({ ...article, references: article.references.filter(r => r.id !== reference) }))
+    .filter(article => article.references.length);
+}
+
+/** Undoes a removal: puts back what the article held, at its place, without losing what changed since.
+ * @param {Basket} basket @param {Article} article As it was. @param {number} at Its place. @returns {Basket} */
+export function putBack(basket, article, at) {
+  if (basket.some(a => a.id === article.id)) return changed(basket, article.id, now => ({ ...now, references: merged(article.references, now.references).slice(0, MAX_REFERENCES) }));
+  return basket.length >= MAX_ARTICLES ? basket : [...basket.slice(0, at), article, ...basket.slice(at)];
+}
+
+/** The basket with the prices one store just showed. The same basket when they change nothing.
+ * @param {Basket} basket @param {Store} store @param {import('./products.js').Results} results @returns {Basket} */
+export function observeBasket(basket, store, results) {
+  let renewed = false;
+  const next = basket.map(article => {
+    const references = observe(article.references, store, results);
+    if (references === article.references) return article;
+    renewed = true;
+    return { ...article, references };
+  });
+  return renewed ? next : basket;
+}
+
+/** The chosen stores where no reference of the article was ever seen, available or not.
+ * @param {Article} article @param {readonly Store[]} stores */
+export function storesWithoutPrice(article, stores) {
+  const seen = new Set(article.references.flatMap(r => r.prices.map(p => p.store)));
+  return stores.filter(store => !seen.has(storeId(store)));
+}
+
+/** @param {Basket} basket */
+export function writeBasket(basket) {
+  return JSON.stringify({ v: VERSION, articles: basket });
+}
+
+/** The saved basket; null when there is one that this version cannot read. An unreadable article is left out
+ * alone. @param {string | null} raw @returns {Basket | null} */
+export function readBasket(raw) {
+  if (raw === null) return [];
+  let value;
+  try { value = JSON.parse(raw); } catch { return null; }
+  if (!record(value) || value.v !== VERSION || !Array.isArray(value.articles)) return null;
+  /** @type {Map<string, Article>} */
+  const articles = new Map();
+  for (const item of value.articles) {
+    if (articles.size >= MAX_ARTICLES) break;
+    if (!record(item) || !text(item.id, 60) || articles.has(item.id) || !text(item.name, MAX_NAME)) continue;
+    const references = readReferences(item.references);
+    if (references.length) articles.set(item.id, { id: item.id, name: item.name, references });
+  }
+  return [...articles.values()];
 }

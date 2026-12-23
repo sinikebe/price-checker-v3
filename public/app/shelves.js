@@ -6,6 +6,9 @@ import { probe } from './extension-probe.js';
 import { findProducts, searchError } from './product-search.js';
 import { SELECTION_KEY, MAX_REFERENCES, addReference, observe, parseReferences, referenceId, removeReference } from './selection.js';
 import { selectionPanel } from './selection-panel.js';
+import { BASKET_KEY, observeBasket } from './basket.js';
+import { changeBasket, savedBasket } from './basket-store.js';
+import { addToBasket } from './basket-add.js';
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./selection.js').Reference} Reference */
 /** @typedef {{status: string, result?: import('./products.js').Results}} Row */
@@ -35,7 +38,13 @@ class Shelves extends HTMLElement {
   #before = null;
   /** Whether what is ticked could be saved: otherwise this page is the only one that knows it. */
   #kept = true;
+  /** How many articles the basket holds. */
+  #articles = savedBasket().length;
+  #adding = addToBasket((name,articles)=>{
+    this.#articles=articles;this.#select([],null,`« ${name} » est dans le panier.`);this.#panel.focusBasket();
+  });
   #panel = selectionPanel({
+    add:()=>this.#adding.open(this.#selection,this.#input.value),
     remove:id=>this.#select(removeReference(this.#selection,id),this.#selection),
     clear:()=>this.#select([],this.#selection),
     restore:()=>this.#select(this.#before ?? []),
@@ -62,13 +71,20 @@ class Shelves extends HTMLElement {
       this.#status.textContent='Choix de magasins modifiés. Relancez la recherche.';this.#render();
     };
     window.addEventListener('stores-changed',e=>{if(e instanceof CustomEvent)changed(parseSelection(JSON.stringify(e.detail)));},{signal:this.#lifecycle.signal});
-    window.addEventListener('storage',e=>{if(e.key===STORAGE_KEY||e.key===null)changed(saved());},{signal:this.#lifecycle.signal});
+    window.addEventListener('storage',e=>{
+      if(e.key===STORAGE_KEY||e.key===null)changed(saved());
+      if(e.key===BASKET_KEY||e.key===null){this.#articles=savedBasket().length;this.#select(this.#selection,this.#before);}
+    },{signal:this.#lifecycle.signal});
     window.addEventListener('pagehide',()=>this.#running?.abort(),{signal:this.#lifecycle.signal});
     // Back to a page the browser kept as it was: another page of this tab may have changed what is saved since.
-    window.addEventListener('pageshow',e=>{if(e.persisted){changed(saved());if(this.#kept)this.#select(ticked());}},{signal:this.#lifecycle.signal});
+    window.addEventListener('pageshow',e=>{
+      if(!e.persisted)return;
+      changed(saved());this.#articles=savedBasket().length;
+      if(this.#kept)this.#select(ticked());else this.#select(this.#selection,this.#before);
+    },{signal:this.#lifecycle.signal});
     new ResizeObserver(()=>document.documentElement.style.setProperty('--search-h',`${form.offsetHeight}px`)).observe(form);
     this.append(form,el('p',{},'La recherche change parfois le magasin actif du site marchand. Sur mobile, revenez ici pour les résultats ou les instructions. ',
-      el('a',{href:'/tester-extension',textContent:'Installer ou vérifier l’extension'})),this.#status,this.#results,this.#panel.element);
+      el('a',{href:'/tester-extension',textContent:'Installer ou vérifier l’extension'})),this.#status,this.#results,this.#panel.element,this.#adding.element);
     this.#render();this.#select(this.#selection);
   }
   disconnectedCallback(){this.#running?.abort();this.#lifecycle.abort();}
@@ -81,6 +97,7 @@ class Shelves extends HTMLElement {
     if(stores.length>20){this.#status.textContent='Recherchez magasin par magasin avec les boutons ci-dessous, ou gardez au plus 20 choix pour une recherche groupée.';return;}
     if(!navigator.onLine){this.#status.textContent='Une connexion Internet est nécessaire pour consulter les magasins.';return;}
     const controller=new AbortController();this.#running=controller;
+    let refused=false;
     const snapshot=[...stores];snapshot.forEach(s=>this.#rows.set(storeId(s),{status:'En attente'}));
     this.#status.textContent='Connexion à l’extension…';this.#render();
     try {
@@ -102,6 +119,8 @@ class Shelves extends HTMLElement {
           // So does one that « Rétablir » could bring back.
           const renewed=observe(this.#selection,store,result),before=this.#before && observe(this.#before,store,result);
           if(renewed!==this.#selection || before!==this.#before)this.#select(renewed,before);
+          // And so does the basket: this is the only way its prices are renewed.
+          if(!changeBasket(basket=>observeBasket(basket,store,result)).saved)refused=true;
         } catch(e) {
           if(controller.signal.aborted)break;
           const reason=e instanceof Error?e.message:'failed';this.#rows.set(key,{status:searchError(reason)});
@@ -113,7 +132,7 @@ class Shelves extends HTMLElement {
         }
         this.#render();
       }
-      if(!controller.signal.aborted)this.#status.textContent='Recherche terminée. Les prix affichés excluent les frais de livraison et les remises conditionnelles.';
+      if(!controller.signal.aborted)this.#status.textContent='Recherche terminée. Les prix affichés excluent les frais de livraison et les remises conditionnelles.'+(refused?' Ceux du panier n’ont pas pu être mis à jour : enregistrement refusé par le navigateur.':'');
     } catch { if(!controller.signal.aborted){
       this.#status.textContent='Connexion à l’extension interrompue. Réessayez.';
       snapshot.forEach(s=>this.#rows.set(storeId(s),{status:'Non recherché'}));
@@ -130,14 +149,15 @@ class Shelves extends HTMLElement {
     return selection;
   }
   /** Keeps this selection, and ticks the same references in every store.
-   * @param {readonly Reference[]} selection @param {readonly Reference[] | null} [before] what « Rétablir » brings back */
-  #select(selection,before=null) {
+   * @param {readonly Reference[]} selection @param {readonly Reference[] | null} [before] what « Rétablir » brings back
+   * @param {string} [said] what was just done */
+  #select(selection,before=null,said='') {
     this.#selection=selection;this.#before=before;
     try {sessionStorage.setItem(SELECTION_KEY,JSON.stringify(selection));this.#kept=true;} catch {this.#kept=false;}
-    const message=this.#kept || !selection.length?'':'Enregistrement impossible. La sélection ne dure que le temps de cette page.';
+    const message=this.#kept || !selection.length?said:'Enregistrement impossible. La sélection ne dure que le temps de cette page.';
     const ids=new Set(selection.map(r=>r.id));
     for(const box of this.#results.querySelectorAll('input')){box.checked=ids.has(box.dataset.reference ?? '');if(selection.length<MAX_REFERENCES)box.setCustomValidity('');}
-    this.#panel.show(selection,!!before?.length,message);
+    this.#panel.show(selection,!!before?.length,message,this.#articles);
   }
   /** @param {Store} store @param {import('./products.js').Offer} item */
   #tick(store,item) {
