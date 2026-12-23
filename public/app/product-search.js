@@ -11,6 +11,7 @@ export function searchError(reason) {
   if (reason === 'unsupported') return 'Ce magasin ou ce mode n’est pas pris en charge par l’extension connectée.';
   if (reason === 'timeout') return 'Délai dépassé. Vérifiez l’onglet marchand, puis relancez explicitement la recherche.';
   if (reason === 'cookies_required') return 'Répondez au bandeau de cookies dans l’onglet marchand, puis réessayez ici.';
+  if (reason === 'challenge') return 'Le site demande une vérification humaine. Vérifiez son onglet, puis relancez la recherche.';
   return 'Recherche interrompue. Vérifiez l’onglet marchand (cookies, connexion ou contrôle du site), puis réessayez ici.';
 }
 /** @param {import('./extension-probe.js').ProbeHost} win @param {import('./extension-probe.js').ExtensionInfo} extension

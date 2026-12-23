@@ -5,6 +5,7 @@ import { record, text, parseLocations, MIN_ADDRESS } from './stores.js';
 /** @param {string} reason */
 export function locatorError(reason) {
   if (reason === 'cookies_required') return 'Choisissez vos préférences de cookies dans l’onglet de l’enseigne, puis revenez ici et relancez la recherche.';
+  if (reason === 'challenge') return 'Le site demande une vérification humaine. Ouvrez l’onglet de l’enseigne et terminez-la vous-même avant de relancer la recherche.';
   if (reason === 'store_cards_not_ready') return 'La liste des magasins n’a pas pu être confirmée sur le site. Revenez à l’onglet marchand pour la vérifier, puis réessayez ici.';
   if (reason === 'cancelled') return 'Recherche annulée.';
   if (reason === 'busy') return 'L’extension est déjà occupée. Attendez la fin de sa tâche avant de réessayer.';
