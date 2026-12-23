@@ -1,29 +1,14 @@
 // @ts-check
 /* The bar at the bottom of the products page: how many references are ticked, which ones, at what prices,
- * and the way to start over. */
+ * the way to the basket and the way to start over. With nothing ticked, it says what the basket holds. */
+import { articleLabel } from './basket.js';
 import { el } from './dom.js';
-import { freshness } from './freshness.js';
-import { selectionLabel, sortedPrices } from './selection.js';
+import { referenceItem } from './reference-item.js';
+import { selectionLabel } from './selection.js';
 
 /** @typedef {import('./selection.js').Reference} Reference */
 
-const mode = { drive: 'Drive', delivery: 'Livraison' };
-const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
-
-/** How old a price is: a colour, and the same thing in words.
- * @param {string} at */
-function age(at) {
-  const { level, label } = freshness(at);
-  const mark = el('span', { className: 'fresh', textContent: label, title: `Prix lu le ${new Date(at).toLocaleString('fr-FR')}` });
-  mark.dataset.level = level;
-  return mark;
-}
-
-/** What a price holds for: its store, its mode and, for a delivery, its destination.
- * @param {import('./selection.js').SeenPrice} p */
-const place = p => `${p.name} · ${mode[p.channel]}${p.area ? ' ' + p.area : ''}${p.catalogue ? ' (mode à confirmer)' : ''} : `;
-
-/** @param {{remove: (id: string) => void, clear: () => void, restore: () => void}} actions */
+/** @param {{add: () => void, remove: (id: string) => void, clear: () => void, restore: () => void}} actions */
 export function selectionPanel(actions) {
   /** @type {readonly Reference[]} */
   let shown = [];
@@ -34,11 +19,13 @@ export function selectionPanel(actions) {
   list.setAttribute('role', 'list');
   const toggle = el('button', { type: 'button', className: 'secondary' });
   toggle.setAttribute('aria-controls', list.id);
+  const add = el('button', { type: 'button', className: 'primary', textContent: 'Ajouter au panier' });
   const clear = el('button', { type: 'button', className: 'secondary', textContent: 'Repartir de zéro' });
   const restore = el('button', { type: 'button', className: 'secondary', textContent: 'Rétablir' });
+  const basket = el('a', { className: 'secondary', href: '/#panier', textContent: 'Voir le panier' });
   // Never hidden, only empty: a status has to be in the page already for its first words to be read out.
   const element = el('section', { className: 'selection', ariaLabel: 'Sélection' },
-    el('div', { className: 'selection-bar' }, count, toggle, clear, restore), notice, list);
+    el('div', { className: 'selection-bar' }, count, add, toggle, clear, restore, basket), notice, list);
 
   // The bar is always in view: giving it the focus must not move the page behind it.
   /** @param {HTMLElement | null | undefined} target */
@@ -63,25 +50,16 @@ export function selectionPanel(actions) {
   // The page may have stayed open for days: ages are worked out again when the visitor comes back to it.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) draw(); });
   // The button that was used goes away: the focus moves to what comes next, never back to the top of the page.
+  add.addEventListener('click', () => actions.add());
   clear.addEventListener('click', () => { actions.clear(); focus(restore); });
   restore.addEventListener('click', () => { actions.restore(); focus(toggle); });
 
   /** @param {Reference} reference */
-  const row = reference => {
-    const remove = el('button', { type: 'button', className: 'secondary', textContent: 'Retirer', ariaLabel: `Retirer ${reference.name}` });
-    remove.dataset.reference = reference.id;
-    remove.addEventListener('click', () => {
-      const at = shown.findIndex(r => r.id === reference.id);
-      actions.remove(reference.id);
-      focus(list.children[Math.min(at, list.children.length - 1)]?.querySelector('button') ?? restore);
-    });
-    return el('li', {},
-      el('div', {}, el('strong', { textContent: reference.name }), ' ',
-        el('span', { className: 'hint', textContent: [reference.brand, reference.quantity].filter(Boolean).join(' · ') }),
-        ...sortedPrices(reference).map(p => el('p', {}, place(p),
-          el('strong', { textContent: p.price === null ? 'indisponible' : euros.format(p.price) }), p.unit ? ` · ${p.unit} ` : ' ', age(p.at)))),
-      remove);
-  };
+  const row = reference => referenceItem(reference, () => {
+    const at = shown.findIndex(r => r.id === reference.id);
+    actions.remove(reference.id);
+    focus(list.children[Math.min(at, list.children.length - 1)]?.querySelector('button') ?? restore);
+  });
 
   // What sits at the bottom of the window hides what is behind it: the results keep the focus clear of it.
   new ResizeObserver(() => {
@@ -90,17 +68,22 @@ export function selectionPanel(actions) {
 
   return {
     element,
-    /** @param {readonly Reference[]} selection @param {boolean} restorable @param {string} message */
-    show(selection, restorable, message) {
+    /** For after what was ticked went into the basket. */
+    focusBasket() { focus(basket); },
+    /** @param {readonly Reference[]} selection @param {boolean} restorable @param {string} message @param {number} articles What the basket holds.
+     * @param {boolean} added Whether what can be restored was just put into the basket. */
+    show(selection, restorable, message, articles, added) {
       shown = selection;
-      const empty = !selection.length && !restorable;
+      const idle = !selection.length && (!restorable || added), empty = idle && !articles && !message;
       element.toggleAttribute('data-empty', empty);
       // A status is read out each time it is written: only when it says something new.
-      const label = empty ? '' : selectionLabel(selection.length);
+      const label = !idle ? selectionLabel(selection.length) : articles ? `Panier : ${articleLabel(articles)}` : '';
       if (count.textContent !== label) count.textContent = label;
       if (notice.textContent !== message) notice.textContent = message;
-      clear.hidden = toggle.hidden = !selection.length;
+      add.hidden = clear.hidden = toggle.hidden = !selection.length;
       restore.hidden = !restorable;
+      restore.textContent = added ? 'Annuler l’ajout' : 'Rétablir';
+      basket.hidden = !!selection.length || !articles;
       if (selection.length) draw(); else unfold(false);
     },
   };

@@ -104,8 +104,11 @@ function parsePrice(value) {
 /** The saved selection. Anything unreadable, malformed or repeated is dropped, never thrown.
  * @param {string | null} raw @returns {Reference[]} */
 export function parseReferences(raw) {
-  let value;
-  try { value = JSON.parse(raw ?? '[]'); } catch { return []; }
+  try { return readReferences(JSON.parse(raw ?? '[]')); } catch { return []; }
+}
+
+/** References read back from storage, field by field. @param {unknown} value @returns {Reference[]} */
+export function readReferences(value) {
   if (!Array.isArray(value)) return [];
   /** @type {Map<string, Reference>} */
   const references = new Map();

@@ -3,7 +3,7 @@
 La page Produits utilise les magasins choisis dans les réglages, sans catalogue
 d’exemple ni données OFF. Une saisie ou un lien `?q=mayonnaise` ne contacte aucun
 marchand : il faut valider la recherche. Les résultats restent en mémoire et ne sont
-ni ajoutés au panier ni publiés comme relevés ; seules les références cochées sont gardées.
+ni ajoutés d’eux-mêmes au panier ni publiés comme relevés ; seules les références cochées sont gardées.
 
 « Rechercher dans mes magasins » consulte les choix séquentiellement (20 au plus
 par lancement). Chaque magasin possède aussi son bouton. Une interruption arrête
@@ -41,7 +41,7 @@ fonctionnement natif de Vivaldi Android ni l’accès réel à chaque enseigne.
 
 Décision du 22 décembre 2026 : les prix sont lus **uniquement pendant la recherche**. La
 page de résultats d’une enseigne donne à la fois les produits disponibles et leurs prix ;
-ni la sélection ni, plus tard, le panier ne contactent une enseigne. Un prix compte sans
+ni la sélection ni le [panier](basket.md) ne contactent une enseigne. Un prix compte sans
 limite d’âge ; une couleur et un texte indiquent son ancienneté : aujourd’hui, 7 jours au
 plus, 30 jours au plus, au-delà.
 
