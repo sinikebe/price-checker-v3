@@ -34,13 +34,23 @@ describe('a count that is not certain', () => {
   it('is asked when the name says otherwise', () => {
     const named = (text: string, name: string, prices: SeenPrice[] = [seen(2, '')]) => contentOf(reference(text, prices, { name }), 'piece');
     for (const [text, name, proposal] of [['la pièce', 'Pack de 6 yaourts', 6], ['l’unité', 'Pains burger x4', 4], ['1 pièce', 'Boîte de 12 œufs', 12], ['la pièce', 'Pizza 4 fromages', null], ['la pièce', 'Pizza 26 cm', null], ['la pièce', 'Lot de 2 packs de 6 yaourts', null],
-      ['le lot de 2', 'Boîte de 6 œufs', null], ['2 boîtes', 'Œufs x6', null], ['2 paquets', 'Papier toilette 12 rouleaux', null], ['2 packs', '6 yaourts nature', null], ['x2', '4 tranches de jambon lot de 2', null]] as const) {
+      ['le lot de 2', 'Boîte de 6 œufs', null], ['2 boîtes', 'Œufs x6', null], ['2 paquets', 'Papier toilette 12 rouleaux', null], ['2 packs', '6 yaourts nature', null], ['x2', '4 tranches de jambon lot de 2', null],
+      ['le lot de 2', 'Papier toilette 12 maxi rouleaux', null], ['le lot de 2', 'Papier toilette 12 grand rouleau', null], ['2 paquets', '12 mini saucisses', null], ['le lot de 2', 'Rasoirs jetables 5+1', null], ['le lot de 2', 'Compotes 12 + 4 pomme', null], ['2 packs', 'Coca 1,5L (6)', null]] as const) {
       const content = named(text, name);
       expect([content.milli, toAsk(content), content.proposal], `${text}, ${name}`).toEqual([null, true, proposal]);
     }
     // The same number, or one that counts something else.
-    for (const [text, name, count] of [['la pièce', 'Camembert 250 g', 1], ['12 rouleaux', 'Papier toilette 12 rouleaux 3 épaisseurs', 12], ['boîte de 6', 'Œufs calibre 53', 6], ['4 pots de 125 g', 'Yaourts 0% 4 x 125 g', 4], ['x20', 'Serviettes 33 x 33 cm', 20], ['x8', 'Pain aux 5 céréales', 8]] as const)
+    for (const [text, name, count] of [['la pièce', 'Camembert 250 g', 1], ['12 rouleaux', 'Papier toilette 12 rouleaux 3 épaisseurs', 12], ['boîte de 6', 'Œufs calibre 53', 6], ['4 pots de 125 g', 'Yaourts 0% 4 x 125 g', 4], ['x20', 'Serviettes 33 x 33 cm', 20], ['x8', 'Pain aux 5 céréales', 8],
+      ['x10', 'Café intensité 8 x10', 10], ['x44', 'Couches taille 4 x44', 44], ['6 œufs', 'Œufs calibre 53/63 moyens', 6], ['x12', 'Papier toilette 3 plis 12 rouleaux', 12], ['6 x 25 cl', '1664 bière blonde', 6]] as const)
       expect(named(text, name).milli, `${text}, ${name}`).toBe(count * 1000);
+  });
+  it('is taken all the same when the text says what the pieces are and their price agrees', () => {
+    const named = (text: string, name: string, price: number, by: string) => contentOf(reference(text, [seen(price, by)], { name }), 'piece').milli;
+    expect(named('12 rouleaux', 'Papier toilette 12 rouleaux = 24 standards', 6, '0,50 €/unité')).toBe(12_000);
+    expect(named('12 rouleaux', 'Papier toilette 12 rouleaux = 24 standards', 6, '0,25 €/unité')).toBe(null);
+    // Here the shop may price a box, a pack or a whole lot by the piece.
+    for (const [text, name, price, by] of [['la pièce', 'Pack de 6 yaourts', 2, '2,00 €/pièce'], ['l’unité', 'Pains burger x4', 2, '2,00 €/unité'], ['le lot de 2', 'Boîte de 6 œufs', 3.6, '1,80 €/unité'], ['2 paquets', 'Papier toilette 12 rouleaux', 8, '4,00 €/unité'],
+      ['2 pièces', '2 packs de 6 yaourts', 3.6, '1,80 €/pièce'], ['x2', 'Yaourts 6 x2', 3.6, '1,80 €/unité']] as const) expect(named(text, name, price, by), `${text}, ${name}`).toBe(null);
   });
   it('is proposed from the price when the text holds several numbers, not from the name', () => {
     const named = (text: string, name: string, prices: SeenPrice[] = []) => contentOf(reference(text, prices, { name }), 'piece').proposal;

@@ -16,6 +16,10 @@ const perPackage = { g: 'Grammes par contenant', ml: 'Millilitres par contenant'
 /** What the unit price is given for. */
 const per = { g: 'prix au kilo', ml: 'prix au litre', piece: 'prix à la pièce' };
 
+/** What was typed, as the basket writes it: "1 000" is "1000". What is refused stays as it is.
+ * @param {string} raw @param {string} unit */
+const plain = (raw, unit) => String((isUnit(unit) ? typedAmount(raw, unit).amount : null) ?? raw.trim());
+
 /** @param {string} id */
 const field = id => el('input', { id, type: 'text', inputMode: 'numeric', autocomplete: 'off', enterKeyHint: 'done', maxLength: 12 });
 
@@ -47,17 +51,18 @@ export function needForm(save) {
   /** Whether the quantity saved changed while another one was being typed. */
   let moved = false;
   /** Something typed that is not saved yet. A unit alone says nothing. */
-  const pending = () => amount.value.trim() !== held.amount || (held.amount !== '' && unit.value !== held.unit);
-  const fill = () => { amount.value = held.amount; unit.value = held.unit; say(held.said); };
+  const pending = () => plain(amount.value, unit.value) !== held.amount || (held.amount !== '' && unit.value !== held.unit);
+  const fill = () => { amount.value = held.amount; unit.value = held.unit; moved = false; say(held.said); };
   const keep = (leaving = false) => {
     const chosen = unit.value;
     if (!pending() || !isUnit(chosen)) { say(held.said); return ''; }
     // Once saved, the article is shown again: `held` is then what was just typed.
     const outdated = leaving && moved, refusal = save(amount.value, chosen, outdated);
-    // The number is right but the change was refused: leaving must not make it after all.
+    // The number is right but the change was refused: leaving must not make it after all. A number typed for another
+    // unit goes with it: "6 pièces" must not become 6 g.
     if (refusal && !outdated && held.amount && !typedAmount(amount.value, chosen).refusal) {
+      if (chosen !== held.unit || !amount.value.trim()) amount.value = held.amount;
       unit.value = held.unit;
-      amount.value = amount.value.trim() || held.amount;
     }
     if (refusal) say(refusal, true); else fill();
     return refusal;
@@ -121,12 +126,13 @@ export function contentLine(unit, save) {
     change.hidden = asked;
     change.setAttribute('aria-expanded', String(editing));
   };
-  const pending = () => !form.hidden && input.value.trim() !== filled;
+  const pending = () => !form.hidden && plain(input.value, unit) !== filled;
   const fill = () => {
     if (!content) return;
     const { milli, said: theirs, proposal } = content;
     filled = String((asked && !theirs ? proposal : milli !== null && milli % 1000 === 0 ? milli / 1000 : null) ?? '');
     input.value = filled;
+    moved = false;
     say(theirs ? 'Laissez vide pour revenir à ce qu’écrivent les magasins.' : asked && filled ? 'Proposé\u00a0: confirmez ou corrigez.' : 'À lire sur l’emballage.');
   };
   /** @returns {string} */
@@ -136,7 +142,7 @@ export function contentLine(unit, save) {
     return refusal;
   };
   input.addEventListener('input', () => { if (!pending()) moved = false; });
-  change.addEventListener('click', () => { editing = !editing; moved = false; arrange(); fill(); if (editing) input.select(); });
+  change.addEventListener('click', () => { editing = !editing; arrange(); fill(); if (editing) input.select(); });
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (asked && !input.value.trim()) say('Indiquez un nombre.', true);

@@ -55,10 +55,16 @@ const ONE = new RegExp(`(?<!\\d)1 ?${PIECE}`);
 const VAGUE = /(?<![a-z])(?:environ|env|minimum|maximum|(?:mini|maxi)(?=\.? ?\d)|moins|offerte?s?|gratuite?s?)(?![a-z])|[~≈+]/;
 /** Where a longer text, such as a name, may state a number to propose. */
 const NEAR_COUNT = new RegExp(`${COUNT} ?(?:${PACK}|${PIECE}|${TIMES} ?#)|(?:(?<![a-z\\d])x ?|${PACK} de |# ?${TIMES} ?)(\\d+)(?=$|,| ?[;(+])`);
-/** Sizes and shares, which count nothing. */
-const MEASURE = /\d+(?:[.,]\d+)?(?: ?[x×*] ?\d+(?:[.,]\d+)?)* ?(?:%|°|[cm]?m(?![a-z]))/g;
-/** Every number a name may give to pieces: one of its usual places, or before a plural that is not one of these. */
-const NAMED = new RegExp(`${COUNT} ?(?:${PACK}|${PIECE}|${TIMES}|(?!(?:epaisseurs|plis|feuilles|lavages|doses|portions|personnes|ans|mois|jours|cereales|fruits|legumes|fromages|saisons)(?![a-z]))[a-z]{2,}[sx](?![a-z]))|(?<![a-z])(?:${TIMES} ?|${PACK} (?:de )?|par )(\\d+)`, 'g');
+/** Sizes, shares and grades, which count nothing. */
+const MEASURE = /\d+(?:[.,]\d+)?(?: ?[x×*] ?\d+(?:[.,]\d+)?)* ?(?:%|°|[cm]?m(?![a-z]))|(?<![a-z])(?:intensite|taille|calibre) ?\d+(?: ?[/-] ?\d+)?/g;
+/** Plurals that are not pieces. */
+const OTHERS = '(?:epaisseurs|plis|feuilles|lavages|doses|portions|personnes|ans|mois|jours|cereales|fruits|legumes|fromages|saisons)(?![a-z])';
+/** Every number a name may give to pieces: before a package, a piece or any other plural, with at most one word between
+ * them, before a sign, or after "x", a package or "par". Not a last number alone, nor one in letters. */
+const NAMED = new RegExp(`${COUNT} ?(?:[+)]|${TIMES}|(?!${OTHERS})(?:[a-z'-]+ )?(?:${PACK}|${PIECE}|(?!${OTHERS})[a-z]{2,}[sx](?![a-z])))|(?<![a-z])(?:${TIMES} ?|${PACK} (?:de )?|par )(\\d+)`, 'g');
+/** A text that says what its pieces are. A price for each of them then settles their number, where "le lot de 2" may be
+ * priced by the box. */
+const PIECES_SAID = /^\d+ ?(?:oeufs|rouleaux|tranches|steaks)(?![a-z])/;
 
 /** @param {string} raw */
 const fold = raw => normalize(raw).replace(/\s+/g, ' ')
@@ -153,7 +159,8 @@ export function contentOf(reference, unit) {
     if (written) {
       // The name may say otherwise. "La pièce" is how a product is sold as much as what it holds: any number is a doubt.
       const { any, pieces } = namedNumbers(reference.name), [only] = pieces;
-      if ((written === 1 ? any : pieces).every(count => count === written)) milli = written * 1000;
+      const confirmed = PIECES_SAID.test(fold(reference.quantity)) && same.some(by => agrees(by, written * 1000));
+      if (confirmed || (written === 1 ? any : pieces).every(count => count === written)) milli = written * 1000;
       else if (written === 1 && any.length === 1 && only && only <= MOST.piece) proposal = only;
     }
     else if (named && same.some(by => agrees(by, named * 1000))) milli = named * 1000;

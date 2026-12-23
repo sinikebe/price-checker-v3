@@ -25,7 +25,7 @@ export function undoLine(id, undo) {
 }
 
 /** Why something typed is not saved when the visitor leaves it for a newer value. */
-const MOVED = 'La valeur enregistrée a changé dans un autre onglet.';
+const MOVED = 'La valeur enregistrée a changé entre-temps, dans un autre onglet ou une autre page.';
 
 /** Something typed that was not saved: for what, and why. @typedef {{typed: string, name: string, why: string}} Refused */
 
@@ -87,13 +87,14 @@ export function articleSheet(actions) {
   const element = el('dialog', { className: 'sheet' }, el('div', {}, el('header', {}, title, close), form, need.element, list, undo.element, missing, el('div', { className: 'actions' }, remove)));
   element.setAttribute('aria-labelledby', title.id);
 
-  /** Whether the article was renamed in another tab while a name was being typed. */
+  /** Whether the article was renamed elsewhere while a name was being typed. */
   let renamed = false;
   const rename = () => {
     if (!shown) return;
     const typed = articleName(name.value);
     if (typed && typed !== shown.name) actions.rename(shown.id, typed);
-    else name.value = shown.name;
+    // As it was saved, without the spaces around it, or as it was when it is emptied.
+    if (shown && (!typed || typed === shown.name)) name.value = shown.name;
   };
   /** What is typed and not saved yet counts when the visitor leaves the article, unless the value saved is newer: only
    * validating it replaces that one. @param {boolean} forGood */
@@ -109,7 +110,7 @@ export function articleSheet(actions) {
     return refused;
   };
   name.addEventListener('change', () => { if (!renamed) rename(); });
-  name.addEventListener('input', () => { if (name.value === shown?.name) renamed = false; });
+  name.addEventListener('input', () => { const typed = articleName(name.value); if (!typed || typed === shown?.name) renamed = false; });
   form.addEventListener('submit', event => { event.preventDefault(); rename(); name.blur(); });
   close.addEventListener('click', () => element.close());
   closeFromOutside(element);
@@ -189,8 +190,9 @@ export function articleSheet(actions) {
     show(article) {
       if (!article) { shown = null; if (element.open) element.close(); return; }
       // What is being typed stays.
-      if (shown && name.value === shown.name) name.value = article.name;
-      renamed = name.value !== article.name && (renamed || (!!shown && shown.name !== article.name));
+      const typed = articleName(name.value), changed = !!shown && shown.name !== article.name;
+      if (changed && typed === shown?.name) name.value = article.name;
+      renamed = !!typed && typed !== article.name && typed !== shown?.name && (renamed || changed);
       shown = article;
       need.show(article, false);
       draw();
