@@ -210,7 +210,7 @@ dialog.sheet::backdrop { background: rgb(0 0 0 / 0.4); }
 .basket .undo-line button { background: var(--page); }
 .settings button:disabled { opacity: 0.55; cursor: default; }
 .store-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
-.mode-button, .address-choices button, .settings-body > button {
+.mode-button, .address-choices button, .settings-body > button, .settings .step + button {
   border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.45rem 0.65rem;
   background: var(--surface); color: var(--text);
 }
@@ -233,7 +233,7 @@ dialog.sheet::backdrop { background: rgb(0 0 0 / 0.4); }
 }
 .settings summary::-webkit-details-marker { display: none; }
 .settings summary::before { content: "▸"; color: var(--muted); }
-.settings details[open] summary::before { content: "▾"; }
+.settings details[open] > summary::before { content: "▾"; }
 .settings summary span:first-child { flex: 1; }
 .settings .count { font-weight: 400; color: var(--accent); }
 
@@ -257,6 +257,30 @@ dialog.sheet::backdrop { background: rgb(0 0 0 / 0.4); }
 .settings .hint:empty { display: none; }
 /* A status line stays in the page while empty, so that what is written in it later is announced. */
 .settings .beyond:empty { display: block; }
+
+/* Who acts on the shops' sites during a search. */
+.guidance { margin: 0.75rem 0; padding: 0.4rem 0.75rem 0.6rem; border: 1px solid var(--line); border-radius: 0.5rem; }
+.guidance label { display: inline-flex; align-items: center; gap: 0.4rem; margin-right: 1.25rem; padding: 0.35rem 0; cursor: pointer; }
+.guidance input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--accent); }
+
+/* The step the extension is at, under the shop concerned: a quiet line, until the visitor has to act. */
+.step p { margin: 0; color: var(--muted); }
+.step .hint:not(:empty) { margin-bottom: 0.5rem; }
+.step [hidden] { display: none; }
+/* Brought to the top of the window, clear of the search when it sticks there. */
+.step { scroll-margin-top: 0.75rem; overflow-wrap: anywhere; }
+.gondolas .step { scroll-margin-top: calc(var(--search-h, 0px) + 0.75rem); }
+.step[data-waiting] { margin: 0.75rem 0; padding: 0.9rem 1rem; background: var(--surface); border: 2px solid var(--accent); border-radius: 0.5rem; }
+.step[data-waiting] p { color: var(--text); }
+.step strong { display: block; font-size: 1.2rem; }
+.step .actions { margin-top: 0.75rem; }
+/* Until the search is over, only the button that stops it is of use in the bar. */
+pc-shelves:has(.step) .product-search .primary { display: none; }
+.steps-log { margin: 0.5rem 0; font-size: 0.9rem; color: var(--muted); }
+.steps-log summary { cursor: pointer; }
+.settings details.steps-log { border: 0; }
+.settings .steps-log summary { justify-content: flex-start; font-weight: 400; }
+.steps-log ol { list-style: none; margin: 0.5rem 0; padding: 0; overflow-wrap: anywhere; }
 
 /* Home page: the aisle ahead, with the principle on hanging signs. */
 main.aisle { max-width: 52rem; }
@@ -526,11 +550,14 @@ body:has(.update) .selection { position: static; }
   .selection { position: static; }
   .product-search { position: relative; top: auto; }
   .gondolas :is(a, button, input), pc-shelves > p a { scroll-margin: 0; }
+  .gondolas .step { scroll-margin-top: 0.75rem; }
 }
 /* On a small window the open list takes the place of the search, so that some of the results stay in view. */
 @media (max-width: 40rem), (max-height: 40rem) {
   pc-shelves:has(.selection-list:not([hidden])) .product-search { position: relative; top: auto; }
   pc-shelves:has(.selection-list:not([hidden])) .gondolas :is(a, button, input) { scroll-margin-top: 0; }
+  /* What the visitor has to do comes before what they ticked. */
+  pc-shelves:has(.step[data-waiting]) .selection { position: static; }
   .selection-bar { gap: 0.4rem 0.5rem; }
   .selection-bar :is(a, button) { padding: 0.35rem 0.55rem; font-size: 0.9rem; }
 }

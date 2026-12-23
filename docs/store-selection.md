@@ -57,7 +57,9 @@ partielle reste affichée comme telle. Aucun rapprochement marchand n’est inve
 
 Une seule recherche à la fois, sans relance automatique. L’annulation, la fermeture
 du volet ou le changement d’adresse transmettent `cancel`. Le délai de 90 secondes
-annule aussi la tâche ; les réponses tardives sont ignorées. L’extension conserve
+annule aussi la tâche ; les réponses tardives sont ignorées. Les étapes de l’extension, le mode
+manuel et la suspension de ce délai sont décrits avec la
+[recherche de produits](product-search.md#étapes-et-mode-manuel). L’extension conserve
 sa propre cadence et ses contrôles. En cas de blocage du site, l’utilisateur doit
 examiner l’onglet marchand avant une nouvelle demande explicite.
 

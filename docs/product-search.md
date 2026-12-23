@@ -15,8 +15,8 @@ les réglages de la même page ou d’un autre onglet sont pris en compte.
 Le `ping` annonce les capacités `search`. Le client envoie `pc-app/search`, un ID,
 `basket_browser`, la révision, le texte et le magasin/mode demandé. La réponse
 `pc-ext/search-results` n’est acceptée que pour la même fenêtre, origine, révision,
-demande et connecteur. Délai de 120 secondes, annulation explicite et aucune réponse
-tardive admise. Les champs sont bornés et recopiés explicitement.
+demande et connecteur. Délai de 120 secondes, suspendu pendant une [étape en attente](#étapes-et-mode-manuel),
+annulation explicite et aucune réponse tardive admise. Les champs sont bornés et recopiés explicitement.
 
 Le contexte doit correspondre à la clé et au mode choisis ; une destination de
 livraison conserve aussi sa commune et son code postal. Intermarché fournit un
@@ -36,6 +36,31 @@ Sur mobile, revenir à Price Checker pour les suggestions, résultats ou message
 Les bandeaux de cookies restent un choix de l’utilisateur. Les contrôles du site
 ne sont pas contournés. Les tests de fenêtre étroite/tactile ne prouvent pas le
 fonctionnement natif de Vivaldi Android ni l’accès réel à chaque enseigne.
+
+## Étapes et mode manuel
+
+Ce qui suit vaut aussi pour la [recherche de magasins](store-selection.md) et demande une
+extension dont la réponse au `ping` contient `guidance: { version: 1, modes: ['auto', 'manual'] }`.
+Avec une autre, le site n’envoie rien de plus et n’affiche ni étape ni choix.
+
+- **Choix.** Les réglages proposent « Automatique » ou « Manuel », gardé sur l’appareil
+  (`price-checker.guidance`). La demande porte `guidance: 'auto' | 'manual'`, relu à chaque magasin.
+  En automatique, une étape bloquée devient manuelle d’elle-même : c’est l’extension qui en décide.
+- **Étape.** `pc-ext/step` porte `seq` (croissant), `state`, `text` (200 caractères au plus) et,
+  en attente, `why`. Une étape mal formée ou déjà reçue est ignorée. Un `why` inconnu est retiré,
+  pour ne pas cacher ce qui est demandé.
+- **`running`.** Une ligne discrète sous le magasin concerné, qui n’est pas lue à voix haute.
+- **`waiting`.** Un encadré sous ce magasin, amené en haut de la fenêtre et annoncé une fois.
+  « Ouvrir l’onglet du magasin » envoie `pc-app/show-tab` avec l’identifiant de la demande.
+  Dans une recherche groupée, « Passer ce magasin » envoie `cancel`, attend que l’extension
+  confirme (3 secondes au plus), puis passe au suivant.
+- **Délai.** Il est suspendu pendant une attente, bornée à 11 minutes par étape côté site,
+  10 côté extension. Il repart en entier quand l’extension reprend.
+- **Fins possibles.** `manual_timeout`, `tab_closed` et `cancelled` (« Arrêter » dans l’onglet du
+  magasin) arrêtent aussi la recherche groupée, comme les autres refus.
+- **Détail.** Les étapes de la dernière recherche restent en mémoire, repliées, avec leur heure ;
+  « Copier » donne le même texte. Il contient la version de l’extension, l’enseigne et le mode, jamais le
+  nom ni l’adresse du magasin. Le texte des étapes vient de l’extension, qui n’y met pas d’adresse.
 
 ## Références cochées
 

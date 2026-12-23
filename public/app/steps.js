@@ -1,0 +1,70 @@
+// @ts-check
+/* The steps of a request: what the extension is doing, and what it waits for the visitor to do in the shop's tab.
+ * Shared by the product search and the settings pane. The extension writes them; nothing here is about a shop.
+ * No DOM here, so it can be tested on its own. */
+import { text } from './stores.js';
+
+/** @typedef {'auto' | 'manual'} Mode */
+/** @typedef {{seq: number, state: 'running' | 'waiting', text: string, why: string}} Step */
+/** What the visitor can ask for during a step.
+ * @typedef {{showTab: () => void, leave: () => void}} Actions */
+/** For an extension that announces its steps: who acts on the shop's site, and what the page does with each step.
+ * @typedef {{mode: Mode, onStep: (step: Step, actions: Actions) => void}} Guide */
+
+/** The extension waits 10 minutes for the visitor. This is a little more, in case it stops answering. */
+export const WAITING_LIMIT = 11 * 60_000;
+/** How long the extension has to leave a shop before the next one is searched. */
+export const LEAVING_LIMIT = 3000;
+
+export const WHY = { chosen: 'mode manuel', challenge: 'vérification demandée', cookies: 'cookies', dialog: 'fenêtre ouverte',
+  not_found: 'élément introuvable', timeout: 'délai dépassé', unexpected_page: 'page inattendue' };
+const STOPS = { ...WHY, cancelled: 'recherche annulée', skipped: 'magasin passé', manual_timeout: '10 minutes sans action', tab_closed: 'onglet fermé' };
+
+/** Why a request ended without an answer, in the detail of the search. An unknown reason is only kept if it is a plain code.
+ * @param {string} reason */
+export function stopLabel(reason) {
+  return 'Arrêt : ' + (Object.hasOwn(STOPS, reason) ? STOPS[/** @type {keyof STOPS} */ (reason)] : /^[a-z_]{1,40}$/.test(reason) ? reason : 'erreur');
+}
+
+/** Copies only the known fields of a step. One that is not newer than the last is left out.
+ * @param {Record<string, unknown>} m @param {number} last @returns {Step | null} */
+export function parseStep(m, last) {
+  if (typeof m.seq !== 'number' || !Number.isSafeInteger(m.seq) || m.seq <= last ||
+      (m.state !== 'running' && m.state !== 'waiting') || !text(m.text, 200)) return null;
+  return { seq: m.seq, state: m.state, text: m.text,
+    why: m.state === 'waiting' && typeof m.why === 'string' && Object.hasOwn(WHY, m.why) ? m.why : '' };
+}
+
+/** Follows one request: its steps and its time limit. The limit is set aside while the extension waits for the visitor,
+ * and starts again in full when the extension goes on.
+ * @param {import('./extension-probe.js').ProbeHost} win @param {Record<string, unknown>} envelope @param {number} timeout
+ * @param {(reason: string, notify?: boolean) => void} fail Ends the request. @param {Guide} [guide] */
+export function follow(win, envelope, timeout, fail, guide) {
+  let seq = 0, waiting = false, leaving = false;
+  const expire = () => { if (leaving) fail('skipped'); else fail('timeout', true); };
+  let timer = win.setTimeout(expire, timeout);
+  /** @param {number} delay */
+  const limit = delay => { win.clearTimeout(timer); timer = win.setTimeout(expire, delay); };
+  /** @param {string} type */
+  const send = type => { try { win.postMessage({ ...envelope, type }, win.location.origin); } catch { /* Already stopped. */ } };
+  const actions = {
+    showTab: () => send('show-tab'),
+    leave: () => { leaving = true; send('cancel'); limit(LEAVING_LIMIT); },
+  };
+  return {
+    stop: () => win.clearTimeout(timer),
+    /** @param {Record<string, unknown>} m @returns {boolean} Whether there is nothing else to do with this message. */
+    receive(m) {
+      // The visitor left this shop: its last word only says that the extension is free again.
+      if (leaving) { if (m.type !== 'step') fail('skipped'); return true; }
+      if (m.type !== 'step') return false;
+      const step = guide ? parseStep(m, seq) : null;
+      if (!guide || !step) return true;
+      seq = step.seq;
+      if (step.state === 'waiting') limit(WAITING_LIMIT); else if (waiting) limit(timeout);
+      waiting = step.state === 'waiting';
+      guide.onStep(step, actions);
+      return true;
+    },
+  };
+}

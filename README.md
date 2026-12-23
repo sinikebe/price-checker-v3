@@ -15,6 +15,7 @@ Première ébauche :
 - une page d'accueil qui présente le principe, avec un chariot en bas de la fenêtre, vu comme quand on le pousse ; sa poignée fait baisser le regard sur le panier du visiteur, enregistré sur son appareil ;
 - une page de recherche de produits (`/produits`) sur les sites des magasins choisis, par l’extension : un bloc par magasin et mode, prix du contenant, prix unitaire affiché par le site et disponibilité ;
 - un volet de réglages, accessible depuis toutes les pages, où l'on cherche et choisit ses magasins, enseigne par enseigne ;
+- pendant une recherche, l'étape où en est l'extension et ce que le visiteur doit faire dans l'onglet du magasin ; un [mode manuel](docs/product-search.md#étapes-et-mode-manuel) lui laisse toutes les actions ;
 - une page pour installer l'extension et vérifier sa connexion (`/tester-extension`) ;
 - un site consultable hors ligne et installable comme application, qui propose la mise à jour quand une nouvelle version est disponible.
 
@@ -51,6 +52,8 @@ Choix faits jusqu'ici :
 | `public/produits.html`, `public/app/shelves.js` | Recherche explicite dans les magasins choisis ; la requête est dans l'adresse (`?q=`) |
 | `public/app/products.js` | Validation des offres et de leur magasin/mode |
 | `public/app/product-search.js` | Messages de recherche, annulation et attente bornée |
+| `public/app/steps.js` | Étapes annoncées par l'extension : validation, délai suspendu pendant une attente ; sans interface, donc testable seul |
+| `public/app/steps-view.js` | Étape en cours, détail de la recherche et choix automatique ou manuel, communs à la page Produits et aux réglages |
 | `public/app/selection.js` | Références cochées et prix lus pendant les recherches, sans interface |
 | `public/app/selection-panel.js` | Barre de sélection de la page Produits |
 | `public/app/freshness.js` | Ancienneté d'un prix : niveau (couleur) et texte, sans interface |

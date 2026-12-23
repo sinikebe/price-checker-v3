@@ -1,6 +1,7 @@
 // @ts-check
 import { record, text } from './stores.js';
 import { parseResults, searchTarget } from './products.js';
+import { follow } from './steps.js';
 /** @param {string} reason */
 export function searchError(reason) {
   if (reason === 'cancelled') return 'Recherche annulée. Les résultats déjà reçus restent visibles.';
@@ -10,13 +11,16 @@ export function searchError(reason) {
   if (reason === 'invalid_response') return 'La réponse reçue est inexploitable. Aucun prix ajouté.';
   if (reason === 'unsupported') return 'Ce magasin ou ce mode n’est pas pris en charge par l’extension connectée.';
   if (reason === 'timeout') return 'Délai dépassé. Vérifiez l’onglet marchand, puis relancez explicitement la recherche.';
+  if (reason === 'manual_timeout') return 'Rien n’a été fait dans l’onglet du magasin pendant 10 minutes. Relancez la recherche quand vous voulez.';
+  if (reason === 'tab_closed') return 'L’onglet du magasin a été fermé. Relancez la recherche pour le rouvrir.';
+  if (reason === 'skipped') return 'Magasin passé.';
   if (reason === 'cookies_required') return 'Répondez au bandeau de cookies dans l’onglet marchand, puis réessayez ici.';
   if (reason === 'challenge') return 'Le site demande une vérification humaine ou refuse l’accès. Regardez son onglet : terminez la vérification s’il en propose une, puis relancez la recherche. Sinon, réessayez plus tard.';
   return 'Recherche interrompue. Vérifiez l’onglet marchand (cookies, connexion ou contrôle du site), puis réessayez ici.';
 }
 /** @param {import('./extension-probe.js').ProbeHost} win @param {import('./extension-probe.js').ExtensionInfo} extension
- * @param {import('./stores.js').Store} store @param {string} query @param {AbortSignal} signal @param {number} [timeout] @returns {Promise<import('./products.js').Results>} */
-export function findProducts(win, extension, store, query, signal, timeout = 120000) {
+ * @param {import('./stores.js').Store} store @param {string} query @param {AbortSignal} signal @param {number} [timeout] @param {import('./steps.js').Guide} [guide] @returns {Promise<import('./products.js').Results>} */
+export function findProducts(win, extension, store, query, signal, timeout = 120000, guide) {
   const target = searchTarget(extension,store);
   if (!target) return Promise.reject(new Error('unsupported'));
   if (!text(query,100,2)) return Promise.reject(new Error('invalid_request'));
@@ -24,7 +28,7 @@ export function findProducts(win, extension, store, query, signal, timeout = 120
   const envelope = {source:'pc-app',id:'search-'+crypto.randomUUID(),connector_id:'basket_browser',revision:extension.revision};
   return new Promise((resolve,reject) => {
     let finished = false;
-    const cleanup = () => { win.clearTimeout(timer);win.removeEventListener('message',receive);signal.removeEventListener('abort',cancel); };
+    const cleanup = () => { steps.stop();win.removeEventListener('message',receive);signal.removeEventListener('abort',cancel); };
     /** @param {string} reason @param {boolean} [notify] */
     const fail = (reason,notify=false) => {
       if (finished) return; finished=true;cleanup();
@@ -36,14 +40,15 @@ export function findProducts(win, extension, store, query, signal, timeout = 120
     const receive = event => {
       const m = event.data;
       if (event.source !== win || event.origin !== win.location.origin || !record(m) || m.source !== 'pc-ext' || m.id !== envelope.id || m.connector_id !== envelope.connector_id || m.revision !== extension.revision || finished) return;
+      if (steps.receive(m)) return;
       if (m.type === 'aborted') {fail(typeof m.reason === 'string' ? m.reason : 'failed');return;}
       if (m.type !== 'search-results') return;
       try {const result=parseResults(m,store);finished=true;cleanup();resolve(result);} catch(e) {fail(e instanceof Error ? e.message : 'invalid_response');}
     };
-    const timer=win.setTimeout(()=>fail('timeout',true),timeout);
+    const steps=follow(win,envelope,timeout,fail,guide);
     win.addEventListener('message',receive);signal.addEventListener('abort',cancel,{once:true});
     const selection = target.selection === 'session' ? {storeHint:'session'} : {storeHint:store.key,channel:store.channel,
       store:{name:store.name,address:store.address,...(store.delivery_area ? {delivery_area:store.delivery_area} : {})}};
-    try {win.postMessage({...envelope,type:'search',adapter:store.brand,query:query.trim(),...selection},win.location.origin);} catch {fail('extension_stopped');}
+    try {win.postMessage({...envelope,type:'search',adapter:store.brand,query:query.trim(),...selection,...(guide ? {guidance:guide.mode} : {})},win.location.origin);} catch {fail('extension_stopped');}
   });
 }

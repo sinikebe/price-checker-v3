@@ -1,7 +1,8 @@
 // @ts-check
 // Public handshake contract only; no retailer implementation or automatic requests.
 import { locatorTargets, searchTargets } from './retailers.js';
-/** @typedef {{version: string, revision: string, search: string[], stores: string[], targets: import('./retailers.js').LocatorTarget[], searchTargets?: import('./retailers.js').SearchTarget[]}} ExtensionInfo */
+/** @typedef {{version: string, revision: string, search: string[], stores: string[], targets: import('./retailers.js').LocatorTarget[], searchTargets?: import('./retailers.js').SearchTarget[],
+ * guidance?: true}} ExtensionInfo Guidance: it says its steps, and lets the visitor act instead of it. */
 const BRANDS = /** @type {Record<string, string>} */ ({
   carrefour: 'Carrefour', auchan: 'Auchan', intermarche: 'Intermarché', coursesu: 'U', chronodrive: 'Chronodrive',
 });
@@ -19,6 +20,11 @@ function brands(value) {
   return [...found];
 }
 
+/** @param {unknown} value */
+function guides(value) {
+  return record(value) && value.version === 1 && Array.isArray(value.modes) && ['auto', 'manual'].every(mode => /** @type {unknown[]} */ (value.modes).includes(mode));
+}
+
 /** Parse only the fields needed for diagnostics; never retain raw extension messages.
  * @param {unknown} value @param {string} id @returns {ExtensionInfo | null} */
 export function parsePong(value, id) {
@@ -28,7 +34,8 @@ export function parsePong(value, id) {
       !/^[a-f0-9]{40}$/.test(value.revision)) return null;
   const search = brands(value.search), stores = brands(value.store_locator);
   if (!search || !stores) return null;
-  return { version: value.version, revision: value.revision, search, stores, targets: locatorTargets(value.store_locator), searchTargets: searchTargets(value.search) };
+  return { version: value.version, revision: value.revision, search, stores, targets: locatorTargets(value.store_locator), searchTargets: searchTargets(value.search),
+    ...(guides(value.guidance) ? { guidance: true } : {}) };
 }
 
 /** @typedef {'connected' | 'different-package' | 'multiple' | 'incompatible' | 'absent' | 'wrong-site' | 'error'} ProbeState */

@@ -4,6 +4,8 @@ import { el } from './dom.js';
 import { STORAGE_KEY, PREFERENCES_KEY, MAX_SELECTED, MIN_ADDRESS, parseSelection, parsePreferences, storeId, toggleStore, withinRadius, beyondRadius, beyondLabel, text } from './stores.js';
 import { probe } from './extension-probe.js';
 import { locateStores, locatorError } from './store-locator.js';
+import { stopLabel } from './steps.js';
+import { GUIDANCE_KEY, guidanceMode, saveGuidanceMode, stepsView } from './steps-view.js';
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./retailers.js').LocatorTarget} Target */
 /** @typedef {{brand: string, count: HTMLElement, list: HTMLElement, status: HTMLElement, beyond: HTMLElement, choices: HTMLElement, buttons: HTMLButtonElement[]}} Section */
@@ -31,11 +33,22 @@ class Settings extends HTMLElement {
   #addressHint = el('p', { className: 'hint', id: 'settings-address-hint' });
   #connect = el('button', { type: 'button', textContent: 'Vérifier l’extension' });
   #cancel = el('button', { type: 'button', textContent: 'Annuler la recherche', hidden: true });
+  #steps = stepsView(this.#cancel);
+  #modes = /** @type {const} */ (['auto', 'manual']).map(mode => {
+    const radio = el('input', { type: 'radio', name: 'guidance', value: mode });
+    radio.addEventListener('change', () => this.#kept(GUIDANCE_KEY, saveGuidanceMode(mode)));
+    return radio;
+  });
+  /** Who acts on the shops' sites. Only there for an extension that lets the visitor choose. */
+  #guidance = el('fieldset', { className: 'guidance', hidden: true }, el('legend', { textContent: 'Pendant une recherche' }),
+    el('label', {}, this.#modes[0], 'Automatique'), el('label', {}, this.#modes[1], 'Manuel'),
+    el('p', { id: 'settings-guidance-hint', textContent: 'En manuel, l’extension vous dit quoi faire sur le site du magasin et vous le faites vous-même.' }));
 
   connectedCallback() {
     if (this.firstChild) return;
     for (const status of [this.#connection, this.#storage]) status.setAttribute('role', 'status');
     this.#address.setAttribute('aria-describedby', this.#addressHint.id);
+    this.#modes[1].setAttribute('aria-describedby', 'settings-guidance-hint');
     const dialog = el('dialog', { className: 'settings' });
     dialog.setAttribute('aria-labelledby', 'settings-title');
     const close = el('button', { type: 'button', className: 'settings-close', ariaLabel: 'Fermer', textContent: '×' });
@@ -66,7 +79,7 @@ class Settings extends HTMLElement {
       el('label', { className: 'search' }, 'Distance maximale en drive (km)', this.#radius),
       el('p', { textContent: 'Les distances viennent du site, parfois depuis le centre de la commune. La livraison n’est pas filtrée par distance ; l’adresse exacte et les créneaux restent à vérifier sur le site.' }),
       el('p', {}, el('a', { href: '/tester-extension', textContent: 'Installer ou vérifier l’extension' })),
-      this.#connect, this.#connection, this.#cancel, this.#storage,
+      this.#connect, this.#connection, this.#guidance, this.#cancel, this.#storage,
       ...BRANDS.map(brand => this.#section(brand)),
     ));
     const open = () => { if (!dialog.open) { dialog.showModal(); void this.#check(); } };
@@ -77,6 +90,7 @@ class Settings extends HTMLElement {
     }, { signal: this.#lifecycle.signal });
     window.addEventListener('storage', e => {
       if (e.key === STORAGE_KEY || e.key === null) { this.#selection = parseSelection(read(STORAGE_KEY)); this.#render(); }
+      if (e.key === GUIDANCE_KEY || e.key === null) this.#controls();
     }, { signal: this.#lifecycle.signal });
     for (const event of ['online', 'offline']) window.addEventListener(event, () => this.#controls(), { signal: this.#lifecycle.signal });
     this.append(button, dialog);
@@ -86,10 +100,15 @@ class Settings extends HTMLElement {
 
   /** @param {string} key @param {unknown} value */
   #persist(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); this.#unsaved.delete(key); }
-    catch { this.#unsaved.add(key); }
-    this.#storage.textContent = this.#unsaved.size ? 'Enregistrement local impossible. Des modifications ne sont conservées que sur cette page.' : '';
+    let saved = true;
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch { saved = false; }
+    this.#kept(key, saved);
     if (key === STORAGE_KEY) window.dispatchEvent(new CustomEvent('stores-changed', { detail: value }));
+  }
+  /** Says when something could not be saved. @param {string} key @param {boolean} saved */
+  #kept(key, saved) {
+    if (saved) this.#unsaved.delete(key); else this.#unsaved.add(key);
+    this.#storage.textContent = this.#unsaved.size ? 'Enregistrement local impossible. Des modifications ne sont conservées que sur cette page.' : '';
   }
   async #check() {
     if (this.#checking || this.#request) return;
@@ -112,6 +131,9 @@ class Settings extends HTMLElement {
     // Why the search buttons are off: the extension refuses a shorter address.
     this.#addressHint.textContent = ready ? '' : `Pour lancer une recherche, saisissez au moins ${MIN_ADDRESS} caractères, par exemple le code postal et la commune : « 69001 Lyon ».`;
     this.#connect.disabled = busy;
+    // Kept as it is during a check, so that nothing moves for a moment.
+    if (!this.#checking) this.#guidance.hidden = !this.#extension?.guidance;
+    for (const radio of this.#modes) radio.checked = radio.value === guidanceMode();
     this.#cancel.hidden = !this.#request;
     for (const s of this.#sections) {
       for (const button of s.buttons) {
@@ -154,8 +176,19 @@ class Settings extends HTMLElement {
     this.#results.delete(target.adapter + ':' + target.channel); this.#render();
     section.status.textContent = `${modeName[target.channel]} : recherche en cours dans un onglet de l’enseigne…${target.city ? ' Le site recherche par commune.' : ''}`;
     this.#controls();
+    /** @type {import('./steps.js').Guide | undefined} */
+    let guide;
+    if (this.#extension.guidance) {
+      guide = { mode: guidanceMode(), onStep: (step, actions) => this.#steps.show(step, actions) };
+      // Confirming an address goes on with the same search.
+      if (choice === undefined) this.#steps.start(this.#extension);
+      this.#steps.shop(target.adapter, target.channel, guide.mode);
+      // The button that stops the search comes with the step, which may be far below its usual place.
+      section.status.after(this.#steps.step, this.#cancel); section.beyond.after(this.#steps.log);
+    }
     try {
-      const answer = await locateStores(window, this.#extension, target, address, choice, controller.signal);
+      const answer = await locateStores(window, this.#extension, target, address, choice, controller.signal, undefined, guide);
+      this.#steps.end(answer.kind === 'addresses' ? `${answer.addresses.length} adresse(s) proposée(s)` : `${answer.stores.length} résultat(s)`);
       if (controller.signal.aborted || this.#address.value.trim() !== address) return;
       if (answer.kind === 'addresses') {
         section.status.textContent = answer.addresses.length ? 'Confirmez l’adresse ou la commune proposée par le site :' : 'Aucune adresse trouvée. Précisez la commune ou le code postal.';
@@ -172,8 +205,16 @@ class Settings extends HTMLElement {
         this.#render();
       }
     } catch (error) {
-      if (this.#address.value.trim() === address) section.status.textContent = locatorError(error instanceof Error ? error.message : 'failed');
-    } finally { if (this.#request === controller) this.#request = null; this.#controls(); }
+      const reason = error instanceof Error ? error.message : 'failed';
+      this.#steps.end(stopLabel(reason));
+      if (this.#address.value.trim() === address) section.status.textContent = locatorError(reason);
+    } finally {
+      const stopping = document.activeElement === this.#cancel;
+      if (this.#request === controller) this.#request = null;
+      this.#controls();
+      // The focus does not go away with the button that stops the search.
+      if (stopping) section.buttons.find(button => button.dataset.channel === target.channel)?.focus({ preventScroll: true });
+    }
   }
   #render() {
     for (const section of this.#sections) {
