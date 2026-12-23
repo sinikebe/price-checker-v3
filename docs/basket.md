@@ -62,8 +62,8 @@ prix indique le nombre de contenants à acheter et ce qui sera payé. Les règle
 Un nombre est enregistré par « Valider », par Entrée ou en quittant l’article ou la page, pas
 quand son champ perd le focus : la liste serait redessinée sous le bouton que le visiteur
 touche. Changer l’unité d’une quantité l’enregistre aussitôt. Si une réponse en cours de saisie
-est refusée, l’unité revient à celle enregistrée et « Chercher cet article » n’ouvre pas la
-recherche.
+est refusée, le nombre et l’unité reviennent à ceux enregistrés et « Chercher cet article »
+n’ouvre pas la recherche.
 
 Une saisie non validée (nom, quantité ou réponse) n’écrase pas une valeur changée entre-temps dans
 un autre onglet ou une autre page. Quitter la page l’abandonne, fermer l’article le dit dans le panier et « Chercher
