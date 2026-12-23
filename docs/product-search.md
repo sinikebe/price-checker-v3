@@ -49,10 +49,12 @@ Avec une autre, le site n’envoie rien de plus et n’affiche ni étape ni choi
 - **Étape.** `pc-ext/step` porte `seq` (croissant), `state`, `text` (200 caractères au plus) et,
   en attente, `why`. Une étape mal formée, déjà reçue ou sans lettre ni chiffre visible est ignorée.
   Un `why` inconnu est retiré, pour ne pas cacher ce qui est demandé.
-- **`running`.** Une ligne qui n’est pas lue à voix haute : dans la barre de recherche, sous
-  « Magasin 1 sur 3 · … », ou sous l’enseigne dans les réglages. La barre reste visible, sauf sur
-  une fenêtre très basse.
+- **`running`.** Un texte qui n’est pas lu à voix haute : dans la barre de recherche, sous
+  « Magasin 1 sur 3 · … », ou sous l’enseigne dans les réglages. La barre lui garde deux lignes pendant
+  toute la recherche, pour que rien ne bouge ; un texte plus long est en entier dans le détail. La
+  barre reste visible, sauf sur une fenêtre très basse.
 - **`waiting`.** Un encadré sous le magasin concerné, amené en haut de la fenêtre et annoncé une fois.
+  Sur une fenêtre basse (640 px au plus), il prend la place de la barre de recherche.
   Si une fenêtre, comme les réglages, est ouverte par-dessus, elle le dit en haut.
   « Ouvrir l’onglet du magasin » envoie `pc-app/show-tab` avec l’identifiant de la demande.
   Dans une recherche groupée, « Passer ce magasin » envoie `cancel`, attend que l’extension
@@ -60,12 +62,14 @@ Avec une autre, le site n’envoie rien de plus et n’affiche ni étape ni choi
   arrête la recherche.
 - **Boutons qui disparaissent.** Le focus va à la barre de recherche, ou au groupe de boutons de
   l’enseigne dans les réglages : un second appui sur Entrée ne déclenche rien. Un second toucher au
-  même endroit est ignoré pendant une demi-seconde.
+  même endroit est ignoré pendant une demi-seconde ; ailleurs dans la page, tout répond.
 - **Page quittée.** Quitter ou recharger la page annule la demande, sur les deux écrans.
 - **Délai.** Il est suspendu pendant une attente, bornée à 11 minutes par étape côté site,
   10 côté extension. Il repart en entier quand l’extension reprend.
 - **Fins possibles.** `manual_timeout`, `tab_closed` et `cancelled` (« Arrêter » dans l’onglet du
-  magasin) arrêtent aussi la recherche groupée, comme les autres refus.
+  magasin) arrêtent aussi la recherche groupée, comme les autres refus. Chaque raison connue a sa
+  phrase (`searchError`, `locatorError`) et son libellé dans le détail (`stopLabel`) ; une raison
+  inconnue donne une phrase générale.
 - **Détail.** Les étapes de la dernière recherche restent en mémoire, repliées, avec leur heure ;
   « Copier » donne le même texte. Il contient la version de l’extension, l’enseigne et le mode, jamais le
   nom ni l’adresse du magasin. Le texte des étapes vient de l’extension, qui n’y met pas d’adresse.

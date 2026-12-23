@@ -25,11 +25,19 @@ export function saveGuidanceMode(mode) {
   return !unsaved;
 }
 
-/** For a button that goes away when it is used: a second tap at the same place is not meant for what comes under it. */
-export function pauseTaps() {
-  const { style } = document.documentElement;
-  style.pointerEvents = 'none';
-  setTimeout(() => { style.pointerEvents = ''; }, 500);
+/** For a button that goes away when it is used: a second tap at the same place is not meant for what comes under it.
+ * A key has no place on the page (`detail` is 0). @param {MouseEvent} used */
+export function ignoreSecondTap(used) {
+  if (!used.detail) return;
+  /** @param {MouseEvent} e */
+  const ignore = e => {
+    if (e.detail && Math.hypot(e.clientX - used.clientX, e.clientY - used.clientY) < 30) { e.preventDefault(); e.stopPropagation(); }
+  };
+  // A field takes the focus, and opens the keyboard of a phone, before the click.
+  for (const type of /** @type {const} */ (['mousedown', 'click'])) {
+    window.addEventListener(type, ignore, true);
+    setTimeout(() => window.removeEventListener(type, ignore, true), 500);
+  }
 }
 
 /** What a page shows of it: what the extension is doing, what the visitor has to do, to place under the shop concerned,
@@ -40,7 +48,7 @@ export function stepsView(rest) {
   let actions = null;
   /** The shop being searched, as the page names it. */
   let where = '';
-  const doing = el('p', { className: 'hint' });
+  const doing = el('p', { className: 'hint', hidden: true });
   // Only what is asked of the visitor is read out, once. It is in the page while empty, so that its first words are too.
   const asked = el('p', {});
   asked.setAttribute('role', 'alert');
@@ -82,15 +90,16 @@ export function stepsView(rest) {
     const dialog = document.querySelector('dialog[open]');
     if (!order) over.remove();
     else if (dialog && !dialog.contains(step)) {
-      over.textContent = `${where} : à vous d’agir. Fermez cette fenêtre pour voir quoi faire.`;
-      dialog.prepend(over);
+      const words = `${where} : à vous d’agir. Fermez cette fenêtre pour voir quoi faire.`;
+      // It is read out each time it is put there.
+      if (over.parentNode !== dialog || over.textContent !== words) { over.textContent = words; dialog.prepend(over); }
     }
     if (order && !before) bring();
   };
   // Back from the shop's tab, or from another one: what is asked comes first.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !buttons.hidden) bring(); });
   open.addEventListener('click', () => actions?.showTab());
-  leave.addEventListener('click', () => { pauseTaps(); actions?.leave(); draw('Arrêt de la recherche dans ce magasin…'); });
+  leave.addEventListener('click', e => { ignoreSecondTap(e); actions?.leave(); draw('Arrêt de la recherche dans ce magasin…'); });
   copy.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText([...list.children].map(line => line.textContent).join('\n'));
@@ -103,10 +112,11 @@ export function stepsView(rest) {
 
   return {
     doing, step, log,
-    /** A new search. Its detail stays out of the page until the extension gives a step.
+    /** A new search. Its detail stays out of the page until the extension gives a step, and the room for the steps too
+     * when it gives none.
      * @param {import('./extension-probe.js').ExtensionInfo} extension */
     start(extension) {
-      list.replaceChildren(); copied.textContent = ''; log.hidden = true;
+      list.replaceChildren(); copied.textContent = ''; log.hidden = true; doing.hidden = !extension.guidance;
       write(`${new Date().toLocaleDateString('fr-FR')} · Extension ${extension.version} (${extension.revision.slice(0, 12)})`);
     },
     /** The next shop. Its own name stays out of the detail, like its address: they may say where the visitor lives.

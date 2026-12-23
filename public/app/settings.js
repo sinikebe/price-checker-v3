@@ -5,7 +5,7 @@ import { STORAGE_KEY, PREFERENCES_KEY, MAX_SELECTED, MIN_ADDRESS, parseSelection
 import { probe } from './extension-probe.js';
 import { locateStores, locatorError } from './store-locator.js';
 import { stopLabel } from './steps.js';
-import { GUIDANCE_KEY, guidanceMode, pauseTaps, saveGuidanceMode, stepsView } from './steps-view.js';
+import { GUIDANCE_KEY, guidanceMode, ignoreSecondTap, saveGuidanceMode, stepsView } from './steps-view.js';
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./retailers.js').LocatorTarget} Target */
 /** @typedef {{brand: string, count: HTMLElement, actions: HTMLElement, list: HTMLElement, status: HTMLElement, beyond: HTMLElement, choices: HTMLElement, buttons: HTMLButtonElement[]}} Section */
@@ -58,7 +58,7 @@ class Settings extends HTMLElement {
     dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
     dialog.addEventListener('close', () => this.#request?.abort());
     this.#connect.addEventListener('click', () => void this.#check());
-    this.#cancel.addEventListener('click', () => { pauseTaps(); this.#request?.abort(); });
+    this.#cancel.addEventListener('click', e => { ignoreSecondTap(e); this.#request?.abort(); });
     this.#address.addEventListener('input', () => {
       this.#request?.abort();
       this.#preferences.address = this.#address.value;

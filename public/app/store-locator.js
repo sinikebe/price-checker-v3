@@ -16,6 +16,7 @@ export function locatorError(reason) {
   if (reason === 'invalid_response') return 'La réponse reçue est inexploitable. Aucun magasin n’a été ajouté.';
   if (reason === 'invalid_job') return 'L’extension a refusé cette demande. Vérifiez l’adresse saisie et que l’extension est à jour, puis réessayez.';
   if (reason === 'address_changed') return 'L’adresse proposée a changé. Relancez la recherche et confirmez la commune.';
+  if (reason === 'no_location') return 'Le site ne propose pas cette ville. Vérifiez la commune ou le code postal.';
   if (reason === 'extension_stopped') return 'L’extension s’est arrêtée. Rechargez-la puis vérifiez sa connexion.';
   return 'Recherche interrompue par le site ou l’extension. Vérifiez l’onglet de l’enseigne (connexion, cookies ou contrôle du site), puis réessayez.';
 }

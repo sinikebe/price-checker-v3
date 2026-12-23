@@ -10,7 +10,7 @@ import { BASKET_KEY, observeBasket } from './basket.js';
 import { changeBasket, savedBasket } from './basket-store.js';
 import { addToBasket } from './basket-add.js';
 import { stopLabel } from './steps.js';
-import { guidanceMode, pauseTaps, stepsView } from './steps-view.js';
+import { guidanceMode, ignoreSecondTap, stepsView } from './steps-view.js';
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./selection.js').Reference} Reference */
 /** @typedef {{status: string, result?: import('./products.js').Results}} Row */
@@ -32,7 +32,7 @@ class Shelves extends HTMLElement {
   #submit = el('button',{type:'submit',className:'primary',textContent:'Rechercher dans mes magasins'});
   #cancel = el('button',{type:'button',textContent:'Arrêter la recherche',hidden:true});
   #status = el('p',{className:'shelves-status'});
-  /** Where a running search is. */
+  /** Where a running search is. It stays in the page while empty, so that its first words are read out too. */
   #where = el('p',{});
   #form = el('form',{className:'product-search',tabIndex:-1,ariaLabel:'Recherche de produits'});
   #steps = stepsView(()=>this.#form.focus());
@@ -75,9 +75,9 @@ class Shelves extends HTMLElement {
     const form=this.#form;
     form.append(el('label',{htmlFor:'product-search',textContent:'Produit recherché'}),this.#input,this.#progress,
       el('div',{className:'actions'},this.#submit,this.#cancel));
-    form.addEventListener('submit',e=>{e.preventDefault();void this.#search(this.#stores);this.#progress.scrollIntoView({block:'nearest'});});
-    this.#cancel.addEventListener('click',()=>{
-      pauseTaps();this.#running?.abort();this.#status.textContent=searchError('cancelled');
+    form.addEventListener('submit',e=>{e.preventDefault();void this.#search(this.#stores);if(this.#running)this.#progress.scrollIntoView({block:'nearest'});});
+    this.#cancel.addEventListener('click',e=>{
+      ignoreSecondTap(e);this.#running?.abort();this.#status.textContent=searchError('cancelled');
     });
     this.#input.addEventListener('input',()=>{
       this.#running?.abort();this.#rows.clear();this.#status.textContent='Validez pour lancer une nouvelle recherche.';this.#render();
@@ -102,12 +102,14 @@ class Shelves extends HTMLElement {
       changed(saved());this.#articles=savedBasket().length;
       if(this.#kept)this.#select(ticked());else this.#again();
     },{signal:this.#lifecycle.signal});
-    new ResizeObserver(()=>document.documentElement.style.setProperty('--search-h',`${form.offsetHeight}px`)).observe(form);
+    new ResizeObserver(()=>this.#measure()).observe(form);
     this.append(form,el('p',{},'La recherche change parfois le magasin actif du site marchand. Sur mobile, revenez ici pour les résultats ou les instructions. ',
       el('a',{href:'/tester-extension',textContent:'Installer ou vérifier l’extension'})),this.#status,this.#steps.log,this.#results,this.#panel.element,this.#adding.element);
     this.#render();this.#select(this.#selection);
   }
   disconnectedCallback(){this.#running?.abort();this.#lifecycle.abort();}
+  /** What the search covers at the top of the window. */
+  #measure(){document.documentElement.style.setProperty('--search-h',`${this.#form.offsetHeight}px`);}
   /** @param {Store[]} stores */
   async #search(stores) {
     if(this.#running)return;
@@ -128,6 +130,8 @@ class Shelves extends HTMLElement {
         snapshot.forEach(s=>this.#rows.set(storeId(s),{status:'Non recherché'}));return;
       }
       const extension=replies[0];this.#steps.start(extension);
+      // Now, and not at the next frame: the first step may already bring its box under the search.
+      this.#measure();
       for (let i=0;i<snapshot.length;i++) {
         if(controller.signal.aborted)break;
         const store=snapshot[i],key=storeId(store);
@@ -173,7 +177,7 @@ class Shelves extends HTMLElement {
       // Input/store changes clear the rows. Never recreate their stale results.
       if(controller.signal.aborted){for(const [key,row] of this.#rows)if(!row.result && /En attente|Recherche en cours/.test(row.status))this.#rows.set(key,{status:'Recherche annulée.'});}
       const stopping=document.activeElement===this.#cancel;
-      this.#running=null;this.#render();
+      this.#running=null;this.#where.textContent='';this.#render();
       // The focus does not go away with the button that stops the search, nor to one that starts another.
       if(stopping)this.#form.focus();
     }
@@ -218,7 +222,7 @@ class Shelves extends HTMLElement {
     return el('label',{className:'offer-tick'},box,'Sélectionner');
   }
   #render() {
-    this.#submit.disabled=this.#submit.hidden=!!this.#running;this.#cancel.hidden=this.#progress.hidden=!this.#running;
+    this.#submit.disabled=this.#submit.hidden=!!this.#running;this.#cancel.hidden=!this.#running;
     if(!this.#stores.length){const button=el('button',{type:'button',className:'primary',textContent:'Choisir mes magasins'});button.dataset.openSettings='';this.#sections.clear();this.#results.replaceChildren(el('p',{},'Aucun magasin sélectionné.'),button);return;}
     /** @type {Map<string, Section>} */
     const sections=new Map();

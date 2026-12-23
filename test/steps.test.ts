@@ -115,8 +115,10 @@ describe('what a step says', () => {
   });
   it('says why a search stopped, without copying free text', () => {
     expect(stopLabel('tab_closed')).toBe('Arrêt : onglet fermé');
-    expect(stopLabel('not_ready')).toBe('Arrêt : not_ready');
+    expect(stopLabel('other_code')).toBe('Arrêt : other_code');
+    for (const reason of ['store_unavailable', 'context_changed', 'context_unconfirmed', 'address_changed', 'no_location', 'store_cards_not_ready', 'extension_stopped', 'site_error', 'interaction_required', 'not_ready']) expect(stopLabel(reason)).not.toContain('_');
     for (const reason of ['1 rue Exemple 75001 Paris', 'x'.repeat(41), '']) expect(stopLabel(reason)).toBe('Arrêt : erreur');
-    for (const say of [searchError, locatorError]) for (const reason of ['manual_timeout', 'tab_closed']) expect(say(reason)).not.toBe(say('anything_else'));
+    for (const say of [searchError, locatorError]) for (const reason of ['manual_timeout', 'tab_closed', 'address_changed', 'no_location', 'extension_stopped']) expect(say(reason)).not.toBe(say('anything_else'));
+    for (const reason of ['store_unavailable', 'context_changed', 'context_unconfirmed']) expect(searchError(reason)).not.toBe(searchError('anything_else'));
   });
 });
