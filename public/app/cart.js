@@ -121,7 +121,7 @@ class Cart extends HTMLElement {
       rename: (id, name) => { change(id, all => renameArticle(all, id, name)); },
       need: (id, raw, unit) => typed(raw, unit, (all, amount) => setNeed(all, id, amount === null ? null : { amount, unit })),
       holds: (id, reference, raw, unit) => typed(raw, unit, (all, amount) => setHolds(all, id, reference, unit, amount)),
-      lost: refused => undo.say(`${refused.map(({ typed, name }) => `« ${typed} » n’a pas été gardé pour « ${name} ».`).join(" ")} ${[...new Set(refused.map(({ why }) => why))].join(" ")}`, !!last.how),
+      lost: refused => tell(`${refused.map(({ typed, name }) => `« ${typed} » n’a pas été gardé pour « ${name} ».`).join(" ")} ${[...new Set(refused.map(({ why }) => why))].join(" ")}`),
       removeReference: (id, reference) => {
         const at = articles.findIndex(a => a.id === id), article = articles[at], gone = article?.references.find(r => r.id === reference);
         if (article && gone) change(id, all => removeReferenceOf(all, id, reference), `« ${gone.name} » retirée de « ${article.name} ».`, all => putBack(all, article, at));

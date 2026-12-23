@@ -24,6 +24,9 @@ export function undoLine(id, undo) {
   };
 }
 
+/** Why something typed is not saved when the visitor leaves it for a newer value. */
+const MOVED = 'La valeur enregistrée a changé dans un autre onglet.';
+
 /** Something typed that was not saved: for what, and why. @typedef {{typed: string, name: string, why: string}} Refused */
 
 /** What one price comes to for the quantity wanted: whole packages, and what is really paid.
@@ -35,8 +38,8 @@ function packages(need, content, seen) {
     el('strong', { textContent: euros.format(bought.cents / 100) }));
 }
 
-/** `need` and `holds` save what was typed and return why when they could not. `lost` says what could not be kept once
- * the article is closed.
+/** `need` and `holds` save what was typed and return why when they could not. `lost` says what could not be kept
+ * where there is no field to say it.
  * @param {{rename: (id: string, name: string) => void, need: (id: string, raw: string, unit: Unit) => string,
  *   holds: (id: string, reference: string, raw: string, unit: Unit) => string, lost: (refused: readonly Refused[]) => void, removeReference: (id: string, reference: string) => void, removeArticle: (id: string) => void, undo: () => void}} actions */
 export function articleSheet(actions) {
@@ -67,9 +70,10 @@ export function articleSheet(actions) {
   let leaving = false;
   /** @param {string} typed @param {string} name @param {string} why */
   const noted = (typed, name, why) => { if (why) refused.push({ typed: typed.trim(), name, why }); return why; };
-  const keepAnswers = () => { for (const line of [...lines.values()]) line.keep(); };
-  const need = needForm((raw, unit) => {
+  const keepAnswers = () => { for (const line of [...lines.values()]) line.leave(); };
+  const need = needForm((raw, unit, outdated) => {
     if (!shown) return '';
+    if (outdated) return noted(raw, shown.name, MOVED);
     // Another unit asks other questions, and none are asked without a quantity: what is being answered goes first.
     if (!leaving && shown.need && (unit !== shown.need.unit || !raw.trim())) {
       refused = [];
@@ -83,21 +87,29 @@ export function articleSheet(actions) {
   const element = el('dialog', { className: 'sheet' }, el('div', {}, el('header', {}, title, close), form, need.element, list, undo.element, missing, el('div', { className: 'actions' }, remove)));
   element.setAttribute('aria-labelledby', title.id);
 
+  /** Whether the article was renamed in another tab while a name was being typed. */
+  let renamed = false;
   const rename = () => {
     if (!shown) return;
     const typed = articleName(name.value);
     if (typed && typed !== shown.name) actions.rename(shown.id, typed);
     else name.value = shown.name;
   };
-  /** What is typed and not saved yet counts when the visitor leaves the article. @param {boolean} forGood */
+  /** What is typed and not saved yet counts when the visitor leaves the article, unless the value saved is newer: only
+   * validating it replaces that one. @param {boolean} forGood */
   const keep = forGood => {
     refused = [];
     leaving = forGood;
-    if (shown) { rename(); keepAnswers(); need.keep(); }
+    if (shown) {
+      if (renamed) noted(name.value, shown.name, MOVED); else rename();
+      keepAnswers();
+      need.leave();
+    }
     leaving = false;
     return refused;
   };
-  name.addEventListener('change', rename);
+  name.addEventListener('change', () => { if (!renamed) rename(); });
+  name.addEventListener('input', () => { if (name.value === shown?.name) renamed = false; });
   form.addEventListener('submit', event => { event.preventDefault(); rename(); name.blur(); });
   close.addEventListener('click', () => element.close());
   closeFromOutside(element);
@@ -108,6 +120,7 @@ export function articleSheet(actions) {
     if (!keep(false).length) return;
     // Said next to the field: the page stays, to read it.
     event.preventDefault();
+    if (renamed) { actions.lost(refused); name.focus(); return; }
     /** @type {HTMLElement | null} */ (element.querySelector('[aria-invalid="true"]'))?.focus();
   });
   remove.addEventListener('click', () => { const id = shown?.id; shown = null; if (id) actions.removeArticle(id); });
@@ -131,7 +144,7 @@ export function articleSheet(actions) {
         let more;
         if (wanted) {
           const key = JSON.stringify([wanted.unit, reference.id]), content = contentOf(reference, wanted.unit);
-          const line = before.get(key) ?? contentLine(wanted.unit, (raw, unit) => (shown ? noted(raw, reference.name, actions.holds(shown.id, reference.id, raw, unit)) : ''));
+          const line = before.get(key) ?? contentLine(wanted.unit, (raw, unit, outdated) => (shown ? noted(raw, reference.name, outdated ? MOVED : actions.holds(shown.id, reference.id, raw, unit)) : ''));
           line.show(reference, content);
           lines.set(key, line);
           more = { content: line.element, packages: seen => packages(wanted, content, seen) };
@@ -164,7 +177,7 @@ export function articleSheet(actions) {
     element, undo,
     /** @param {Article} article @param {readonly Store[]} chosen */
     open(article, chosen) {
-      stores = chosen; drawn = ''; lines.clear();
+      stores = chosen; drawn = ''; renamed = false; lines.clear();
       name.value = article.name;
       need.show(article, true);
       this.show(article);
@@ -177,6 +190,7 @@ export function articleSheet(actions) {
       if (!article) { shown = null; if (element.open) element.close(); return; }
       // What is being typed stays.
       if (shown && name.value === shown.name) name.value = article.name;
+      renamed = name.value !== article.name && (renamed || (!!shown && shown.name !== article.name));
       shown = article;
       need.show(article, false);
       draw();

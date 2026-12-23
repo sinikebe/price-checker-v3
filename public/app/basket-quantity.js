@@ -8,7 +8,8 @@ import { UNITS, amountLabel, isUnit, likelyUnit, needLabel, toAsk, typedAmount }
 /** @typedef {import('./basket.js').Article} Article */
 /** @typedef {import('./quantity.js').Unit} Unit */
 /** @typedef {import('./selection.js').Reference} Reference */
-/** Saves what was typed, and says why when it could not. @typedef {(raw: string, unit: Unit) => string} Save */
+/** Saves what was typed, and says why when it could not. `outdated` says that the visitor leaves it without validating
+ * it, and that the value saved is newer. @typedef {(raw: string, unit: Unit, outdated: boolean) => string} Save */
 
 const unitName = { g: 'g', ml: 'ml', piece: 'pièces' };
 const perPackage = { g: 'Grammes par contenant', ml: 'Millilitres par contenant', piece: 'Pièces par contenant' };
@@ -43,14 +44,21 @@ export function needForm(save) {
     el('div', { className: 'amount' }, amount, unit, button), status);
   /** What the basket holds, in the words of the fields, and what is said of it. */
   let held = { amount: '', unit: '', said: '' };
+  /** Whether the quantity saved changed while another one was being typed. */
+  let moved = false;
   /** Something typed that is not saved yet. A unit alone says nothing. */
   const pending = () => amount.value.trim() !== held.amount || (held.amount !== '' && unit.value !== held.unit);
   const fill = () => { amount.value = held.amount; unit.value = held.unit; say(held.said); };
-  const keep = () => {
+  const keep = (leaving = false) => {
     const chosen = unit.value;
     if (!pending() || !isUnit(chosen)) { say(held.said); return ''; }
     // Once saved, the article is shown again: `held` is then what was just typed.
-    const refusal = save(amount.value, chosen);
+    const outdated = leaving && moved, refusal = save(amount.value, chosen, outdated);
+    // The number is right but the change was refused: leaving must not make it after all.
+    if (refusal && !outdated && held.amount && !typedAmount(amount.value, chosen).refusal) {
+      unit.value = held.unit;
+      amount.value = amount.value.trim() || held.amount;
+    }
     if (refusal) say(refusal, true); else fill();
     return refusal;
   };
@@ -60,9 +68,13 @@ export function needForm(save) {
     if (keep()) amount.focus(); else button.focus({ preventScroll: true });
   });
   unit.addEventListener('change', () => { if (amount.value.trim()) keep(); });
+  // Back to what is saved: what is typed next is newer than it.
+  amount.addEventListener('input', () => { if (!pending()) moved = false; });
 
   return {
-    element, keep,
+    element,
+    /** Saves what is being typed, when something is, as the visitor leaves it. */
+    leave() { keep(true); },
     /** @param {Article} article @param {boolean} opening Whether what is being typed goes. */
     show(article, opening) {
       const typing = !opening && pending(), { need } = article, before = held;
@@ -73,7 +85,9 @@ export function needForm(save) {
       // Nothing new: a unit chosen before its number stays.
       if (opening || (!typing && renewed)) fill();
       // The prices below are those of the quantity held, whatever is being typed. A refusal stays as long as it is true.
-      else if (typing && isUnit(unit.value) && (renewed || !typedAmount(amount.value, unit.value).refusal)) say(held.said);
+      else if (isUnit(unit.value) && (renewed || !typedAmount(amount.value, unit.value).refusal)) say(held.said);
+      // Without a quantity, the unit held is only the likely one.
+      moved = pending() && (moved || (renewed && !!(held.amount || before.amount)));
     },
   };
 }
@@ -99,6 +113,8 @@ export function contentLine(unit, save) {
   let content = null;
   /** What the field held when it was filled in: anything else was typed. */
   let filled = '';
+  /** The visitor's answer that is saved, and whether it changed while another one was being typed. */
+  let answer = /** @type {number | null} */ (null), moved = false;
   let asked = false, editing = false;
   const arrange = () => {
     form.hidden = !asked && !editing;
@@ -114,12 +130,13 @@ export function contentLine(unit, save) {
     say(theirs ? 'Laissez vide pour revenir à ce qu’écrivent les magasins.' : asked && filled ? 'Proposé\u00a0: confirmez ou corrigez.' : 'À lire sur l’emballage.');
   };
   /** @returns {string} */
-  const keep = () => {
-    const refusal = save(input.value, unit);
+  const keep = (leaving = false) => {
+    const refusal = save(input.value, unit, leaving && moved);
     if (refusal) say(refusal, true); else { editing = false; arrange(); fill(); }
     return refusal;
   };
-  change.addEventListener('click', () => { editing = !editing; arrange(); fill(); if (editing) input.select(); });
+  input.addEventListener('input', () => { if (!pending()) moved = false; });
+  change.addEventListener('click', () => { editing = !editing; moved = false; arrange(); fill(); if (editing) input.select(); });
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (asked && !input.value.trim()) say('Indiquez un nombre.', true);
@@ -133,11 +150,12 @@ export function contentLine(unit, save) {
     element,
     /** Where to go on from when the field that had the focus is hidden. */
     focus() { (change.hidden ? input : change).focus({ preventScroll: true }); },
-    /** Saves what is being typed, when something is. */
-    keep: () => (pending() ? keep() : ''),
+    /** Saves what is being typed, when something is, as the visitor leaves it. */
+    leave() { if (pending()) keep(true); },
     /** @param {Reference} reference @param {import('./quantity.js').Content} now What one package of it holds. */
     show(reference, now) {
-      const typing = pending(), { milli, other, estimate, disputed } = now;
+      const typing = pending(), { milli, other, estimate, disputed } = now, before = answer;
+      answer = now.said ? milli : null;
       content = now;
       asked = toAsk(now);
       /** @param {number} thousandths */
@@ -152,6 +170,7 @@ export function contentLine(unit, save) {
       change.ariaLabel = `Modifier le contenu de ${reference.name}`;
       button.ariaLabel = `Valider le contenu de ${reference.name}`;
       arrange();
+      moved = pending() && (moved || answer !== before);
       if (!typing) fill();
     },
   };

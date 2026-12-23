@@ -9,12 +9,12 @@ const amount = (text: string) => { const read = readAmount(text); return read &&
 
 describe('reading a packaging text', () => {
   it('reads a weight or a volume, once or several times', () => {
-    expect(Object.fromEntries(['470 g', '1kg', 'le pot de 470 g', 'la bouteille de 1,5 l', '4 pots de 125 g', 'lot de 4 x 125g', '125 g x 4', '75 cl', '2 dl', '500 mg', '2 sacs de 5 kg', '6 × 1 L', 'pack de 6 bouteilles de 1,5 litre', 'environ 500 g'].map(text => [text, amount(text)]))).toEqual({
+    expect(Object.fromEntries(['470 g', '1kg', 'le pot de 470 g', 'la bouteille de 1,5 l', '4 pots de 125 g', 'lot de 4 x 125g', '125 g x 4', '75 cl', '2 dl', '500 mg', '2 sacs de 5 kg', 'lot de 2 sacs de 2,5 kg', 'sac de 5 kg', '6 × 1 L', 'pack de 6 bouteilles de 1,5 litre', 'environ 500 g'].map(text => [text, amount(text)]))).toEqual({
       '470 g': [470, 'g'], '1kg': [1000, 'g'], 'le pot de 470 g': [470, 'g'], 'la bouteille de 1,5 l': [1500, 'ml'], '4 pots de 125 g': [500, 'g'], 'lot de 4 x 125g': [500, 'g'],
-      '125 g x 4': [500, 'g'], '75 cl': [750, 'ml'], '2 dl': [200, 'ml'], '500 mg': [0.5, 'g'], '2 sacs de 5 kg': null, '6 × 1 L': [6000, 'ml'], 'pack de 6 bouteilles de 1,5 litre': [9000, 'ml'], 'environ 500 g': [500, 'g', 'about'] });
+      '125 g x 4': [500, 'g'], '75 cl': [750, 'ml'], '2 dl': [200, 'ml'], '500 mg': [0.5, 'g'], '2 sacs de 5 kg': [10_000, 'g'], 'lot de 2 sacs de 2,5 kg': [5000, 'g'], 'sac de 5 kg': [5000, 'g'], '6 × 1 L': [6000, 'ml'], 'pack de 6 bouteilles de 1,5 litre': [9000, 'ml'], 'environ 500 g': [500, 'g', 'about'] });
   });
   it('refuses a text that can be understood in two ways, or says more than an amount', () => {
-    for (const text of ['', 'le kg', '75 lavages 1,5l', '4 fruits 500 g', '2x3x100g', '1 500 g', '1.500 g', '500 g + 20% offert', '800 g (440 g égoutté)', '0 g', '6 tranches 180 g', 'barquette de 400 - 500 g', '20 sacs de 30 l', '50 sachets de 1 l', 'sacs 30 l x20']) expect(readAmount(text), text).toBeNull();
+    for (const text of ['', 'le kg', '75 lavages 1,5l', '4 fruits 500 g', '2x3x100g', '1 500 g', '1.500 g', '500 g + 20% offert', '800 g (440 g égoutté)', '0 g', '6 tranches 180 g', 'barquette de 400 - 500 g', '20 sacs de 30 l', '50 sachets de 1 l', 'lot de 2 sacs de 30 l', 'sacs 30 l x20', '30 L x 20', '1 l x 6']) expect(readAmount(text), text).toBeNull();
   });
   it('reads the number of pieces when one is written, and only one', () => {
     for (const [text, count] of [['12 œufs', 12], ['x12', 12], ['boîte de 12', 12], ['boîte de 6 œufs', 6], ['4 pots de 125 g', 4], ['pack de 6 bouteilles de 1,5 l', 6], ['6 tranches 180 g', 6], ['180 g (6 tranches)', 6], ['125 g x 4', 4], ['10 sachets', 10], ['20 sacs de 30 l', 20], ['la pièce', 1], ['1 pièce', 1]] as const) expect(readPieces(text), text).toBe(count);
@@ -30,6 +30,32 @@ describe('a count that is not certain', () => {
       const content = contentOf(reference(text), 'piece');
       expect([readPieces(text), content.milli, toAsk(content)], text).toEqual([null, null, true]);
     }
+  });
+  it('is asked when the name says otherwise', () => {
+    const named = (text: string, name: string, prices: SeenPrice[] = [seen(2, '')]) => contentOf(reference(text, prices, { name }), 'piece');
+    for (const [text, name, proposal] of [['la pièce', 'Pack de 6 yaourts', 6], ['l’unité', 'Pains burger x4', 4], ['1 pièce', 'Boîte de 12 œufs', 12], ['la pièce', 'Pizza 4 fromages', null], ['la pièce', 'Pizza 26 cm', null], ['la pièce', 'Lot de 2 packs de 6 yaourts', null],
+      ['le lot de 2', 'Boîte de 6 œufs', null], ['2 boîtes', 'Œufs x6', null], ['2 paquets', 'Papier toilette 12 rouleaux', null], ['2 packs', '6 yaourts nature', null], ['x2', '4 tranches de jambon lot de 2', null]] as const) {
+      const content = named(text, name);
+      expect([content.milli, toAsk(content), content.proposal], `${text}, ${name}`).toEqual([null, true, proposal]);
+    }
+    // The same number, or one that counts something else.
+    for (const [text, name, count] of [['la pièce', 'Camembert 250 g', 1], ['12 rouleaux', 'Papier toilette 12 rouleaux 3 épaisseurs', 12], ['boîte de 6', 'Œufs calibre 53', 6], ['4 pots de 125 g', 'Yaourts 0% 4 x 125 g', 4], ['x20', 'Serviettes 33 x 33 cm', 20], ['x8', 'Pain aux 5 céréales', 8]] as const)
+      expect(named(text, name).milli, `${text}, ${name}`).toBe(count * 1000);
+  });
+  it('is proposed from the price when the text holds several numbers, not from the name', () => {
+    const named = (text: string, name: string, prices: SeenPrice[] = []) => contentOf(reference(text, prices, { name }), 'piece').proposal;
+    expect(named('12 + 4 rouleaux', 'Papier toilette 12 rouleaux', [seen(4.8, '0,30 €/pièce')])).toBe(16);
+    expect(named('12 + 4 rouleaux', 'Papier toilette 12 rouleaux')).toBe(null);
+    expect(named('2 x 44 couches', 'Couches lot de 2')).toBe(null);
+    // One number on the packaging: it comes before that of the name.
+    expect(named('6 œufs frais', 'Œufs x12')).toBe(6);
+    expect(named('', 'Œufs x12')).toBe(12);
+  });
+  it('is not made vague by a word that only begins like one that is', () => {
+    const named = (name: string, prices: SeenPrice[]) => contentOf(reference('', prices, { name }), 'piece').milli;
+    expect(named('Mini babybel x12', [seen(3.6, '0,30 €/pièce')])).toBe(12_000);
+    expect(named('Enveloppes lot de 50', [seen(5, '0,10 €/pièce')])).toBe(50_000);
+    for (const name of ['Rouleaux mini 12 rouleaux', 'Rouleaux minimum x12', 'Rouleaux environ x12', 'Rouleaux gratuits x12', 'Rouleaux offerts x12']) expect(named(name, [seen(3.6, '0,30 €/pièce')]), name).toBe(null);
   });
   it('is proposed when it is the only number there is', () => {
     const proposed = (text: string, prices: SeenPrice[] = []) => contentOf(reference(text, prices), 'piece').proposal;
@@ -76,6 +102,12 @@ describe('what a package holds', () => {
   });
   it('is compared with the unit price of every store', () => {
     expect([...holds('470 g', 'g', [seen(1.25, '2,66 €/kg'), seen(1.76, '4,00 €/kg', 's2')]).disputed.keys()]).toEqual(['s2']);
+  });
+  it('multiplies a volume written before its count only when a unit price confirms it', () => {
+    expect(holds('30 L x 20', 'ml', [seen(2, '')])).toMatchObject({ milli: null });
+    expect(toAsk(holds('30 L x 20', 'ml', [seen(2, '')]))).toBe(true);
+    expect(holds('1 L x 6', 'ml', [seen(6, '1,00 €/L')])).toMatchObject({ milli: 6_000_000 });
+    expect(holds('30 L x 20', 'piece', [seen(2, '')]).milli).toBe(20_000);
   });
   it('takes a number out of a longer text or of the name only when a unit price confirms it', () => {
     expect(holds('75 lavages 1,5l', 'ml', [seen(9.9, '6,60 €/L')]).milli).toBe(1_500_000);
@@ -143,6 +175,7 @@ describe('the wanted quantity', () => {
   it('proposes the unit the references are sold in', () => {
     expect(likelyUnit([reference(''), reference('6 x 1 L')])).toBe('ml');
     expect(likelyUnit([reference('12 œufs')])).toBe('piece');
+    expect(['vendu à la pièce', '12 + 4 rouleaux', '30 L x 20'].map(text => likelyUnit([reference(text)]))).toEqual(['piece', 'piece', 'piece']);
     expect(likelyUnit([reference('')])).toBe('g');
   });
   it('is written in French', () => {

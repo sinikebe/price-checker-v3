@@ -38,8 +38,12 @@ prix indique le nombre de contenants à acheter et ce qui sera payé. Les règle
 - **Pièces.** C’est le nombre écrit sur l’emballage, quand tout le texte ne dit que cela :
   « boîte de 6 », « 4 pots de 125 g », « x12 ». Un texte qui en dit plus est demandé :
   plusieurs nombres (« 12 + 4 rouleaux », « 1 sachet de 10 madeleines », « 2 à 3 pièces »)
-  ou « environ ». Un nombre seul dans un texte plus long ou dans le nom ne compte que si un
-  prix à la pièce le confirme. Lavages, doses et portions ne sont pas des pièces.
+  ou « environ ». Il l’est aussi quand le nom donne un autre nombre de pièces (« le lot de 2 »,
+  « Boîte de 6 œufs ») ou, pour « la pièce », n’importe quel nombre hors poids et volume. Un
+  nombre seul dans un texte plus long ou dans le nom ne compte que si un prix à la pièce le
+  confirme. Lavages, doses et portions ne sont pas des pièces.
+- **Sacs et sachets.** Avec un volume, le nombre dit leur taille : « 20 sacs de 30 l » n’est pas
+  multiplié. « 30 L x 20 » ne l’est que si un prix au litre le confirme.
 - **Contenu demandé.** Le visiteur est interrogé si le contenu est absent ou ambigu, si le
   prix unitaire d’un magasin le contredit, ou si le nombre de pièces n’est pas certain. Un
   nombre de pièces peut être proposé, il ne compte qu’une fois confirmé. En cas de
@@ -53,7 +57,12 @@ prix indique le nombre de contenants à acheter et ce qui sera payé. Les règle
 Un nombre est enregistré par « Valider », par Entrée ou en quittant l’article ou la page, pas
 quand son champ perd le focus : la liste serait redessinée sous le bouton que le visiteur
 touche. Changer l’unité d’une quantité l’enregistre aussitôt. Si une réponse en cours de saisie
-est refusée, l’unité n’est pas changée et « Chercher cet article » n’ouvre pas la recherche.
+est refusée, l’unité revient à celle enregistrée et « Chercher cet article » n’ouvre pas la
+recherche.
+
+Une saisie non validée (nom, quantité ou réponse) n’écrase pas une valeur changée entre-temps dans
+un autre onglet. Quitter la page l’abandonne, fermer l’article le dit dans le panier et « Chercher
+cet article » attend. « Valider » ou Entrée remplace la valeur.
 
 ## Données locales
 
