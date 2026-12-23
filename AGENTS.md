@@ -14,7 +14,7 @@ La première interface présente le concept, un chariot contenant le panier du v
 - Garder une solution simple, avec une dépendance ou une couche supplémentaire seulement lorsqu'un besoin actuel la justifie.
 - Valider le concept par des preuves de faisabilité (PoC) avant de généraliser. Ne pas importer en bloc le code, le schéma ou les données de la V2, ni ajouter une compatibilité V2 par anticipation.
 - Le développement de la V2 est en pause pendant cette évaluation. Ses instances de développement ne doivent pas être relancées sans demande ; sa production reste distincte et en service.
-- Le site et l'API doivent fonctionner sur Cloudflare Workers dans le cadre gratuit défini par le README. Ne pas ajouter un serveur à administrer ou une offre payante pour masquer une limite du PoC.
+- Le site et l'API doivent fonctionner sur Cloudflare Workers, dans le cadre de son offre gratuite. Ne pas ajouter un serveur à administrer ou une offre payante pour masquer une limite du PoC.
 - Les instructions explicites de l'utilisateur priment sur ce document. Respecter les décisions et autorisations déjà données ; ne pas demander de nouveau une confirmation acquise.
 
 ## Avant de commencer un sujet
