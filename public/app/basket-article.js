@@ -24,6 +24,8 @@ export function undoLine(id, undo) {
   };
 }
 
+/** Something typed that was not saved: for what, and why. @typedef {{typed: string, name: string, why: string}} Refused */
+
 /** What one price comes to for the quantity wanted: whole packages, and what is really paid.
  * @param {import('./quantity.js').Need} need @param {import('./quantity.js').Content} content @param {import('./selection.js').SeenPrice} seen */
 function packages(need, content, seen) {
@@ -33,9 +35,10 @@ function packages(need, content, seen) {
     el('strong', { textContent: euros.format(bought.cents / 100) }));
 }
 
-/** `need` and `holds` save what was typed and return why when they could not.
+/** `need` and `holds` save what was typed and return why when they could not. `lost` says what could not be kept once
+ * the article is closed.
  * @param {{rename: (id: string, name: string) => void, need: (id: string, raw: string, unit: Unit) => string,
- *   holds: (id: string, reference: string, raw: string, unit: Unit) => string, removeReference: (id: string, reference: string) => void, removeArticle: (id: string) => void, undo: () => void}} actions */
+ *   holds: (id: string, reference: string, raw: string, unit: Unit) => string, lost: (refused: readonly Refused[]) => void, removeReference: (id: string, reference: string) => void, removeArticle: (id: string) => void, undo: () => void}} actions */
 export function articleSheet(actions) {
   /** @type {Article | null} */
   let shown = null;
@@ -58,9 +61,25 @@ export function articleSheet(actions) {
   const form = el('form', {}, el('p', {}, el('label', { htmlFor: name.id, textContent: 'Nom de l’article' }), name));
   /** What a package of each reference holds, by reference and unit. @type {Map<string, ReturnType<typeof contentLine>>} */
   const lines = new Map();
+  /** What was refused since it was last emptied. @type {Refused[]} */
+  let refused = [];
+  /** Nothing typed stays on screen after this: each number is saved on its own, or lost. */
+  let leaving = false;
+  /** @param {string} typed @param {string} name @param {string} why */
+  const noted = (typed, name, why) => { if (why) refused.push({ typed: typed.trim(), name, why }); return why; };
   const keepAnswers = () => { for (const line of [...lines.values()]) line.keep(); };
-  // Another unit asks other questions: what was being answered is saved first.
-  const need = needForm((raw, unit) => { keepAnswers(); return shown ? actions.need(shown.id, raw, unit) : ''; });
+  const need = needForm((raw, unit) => {
+    if (!shown) return '';
+    // Another unit asks other questions, and none are asked without a quantity: what is being answered goes first.
+    if (!leaving && shown.need && (unit !== shown.need.unit || !raw.trim())) {
+      refused = [];
+      keepAnswers();
+      const [first] = refused;
+      if (first) return `Quantité inchangée\u00a0: « ${first.typed} » n’a pas été gardé pour « ${first.name} ». ${first.why}`;
+      if (!shown) return '';
+    }
+    return noted(raw, shown.name, actions.need(shown.id, raw, unit));
+  });
   const element = el('dialog', { className: 'sheet' }, el('div', {}, el('header', {}, title, close), form, need.element, list, undo.element, missing, el('div', { className: 'actions' }, remove)));
   element.setAttribute('aria-labelledby', title.id);
 
@@ -70,14 +89,27 @@ export function articleSheet(actions) {
     if (typed && typed !== shown.name) actions.rename(shown.id, typed);
     else name.value = shown.name;
   };
-  /** What is typed and not saved yet counts when the visitor leaves the article. */
-  const keep = () => { rename(); keepAnswers(); need.keep(); };
+  /** What is typed and not saved yet counts when the visitor leaves the article. @param {boolean} forGood */
+  const keep = forGood => {
+    refused = [];
+    leaving = forGood;
+    if (shown) { rename(); keepAnswers(); need.keep(); }
+    leaving = false;
+    return refused;
+  };
   name.addEventListener('change', rename);
   form.addEventListener('submit', event => { event.preventDefault(); rename(); name.blur(); });
   close.addEventListener('click', () => element.close());
   closeFromOutside(element);
-  element.addEventListener('close', () => { keep(); shown = null; });
-  search.addEventListener('click', keep);
+  element.addEventListener('close', () => { const lost = keep(true); shown = null; if (lost.length) actions.lost(lost); });
+  // Leaving the page with the article open: Back, another address, a reload.
+  window.addEventListener('pagehide', () => { keep(true); });
+  search.addEventListener('click', event => {
+    if (!keep(false).length) return;
+    // Said next to the field: the page stays, to read it.
+    event.preventDefault();
+    /** @type {HTMLElement | null} */ (element.querySelector('[aria-invalid="true"]'))?.focus();
+  });
   remove.addEventListener('click', () => { const id = shown?.id; shown = null; if (id) actions.removeArticle(id); });
 
   /** The references on screen, to redraw them only when they change: a click that ends the typing of a name must
@@ -99,7 +131,7 @@ export function articleSheet(actions) {
         let more;
         if (wanted) {
           const key = JSON.stringify([wanted.unit, reference.id]), content = contentOf(reference, wanted.unit);
-          const line = before.get(key) ?? contentLine(wanted.unit, (raw, unit) => (shown ? actions.holds(shown.id, reference.id, raw, unit) : ''));
+          const line = before.get(key) ?? contentLine(wanted.unit, (raw, unit) => (shown ? noted(raw, reference.name, actions.holds(shown.id, reference.id, raw, unit)) : ''));
           line.show(reference, content);
           lines.set(key, line);
           more = { content: line.element, packages: seen => packages(wanted, content, seen) };
@@ -111,11 +143,13 @@ export function articleSheet(actions) {
       }));
       // Emptied for a moment, the list let the window scroll back up.
       element.scrollTop = scrolled;
-      // A line that is kept gets its focus back; one that is gone leaves it to its reference.
+      // A line that is kept gets its focus back; one that is gone leaves it to its reference. From a field, never to a
+      // button that takes something out: the visitor may be about to press Enter.
       if (active) {
+        const line = [...lines.values()].find(({ element }) => element.contains(active));
         const back = active.isConnected ? active : buttons().find(button => button.dataset.reference === active.dataset.reference);
         back?.focus({ preventScroll: true });
-        if (!list.contains(document.activeElement)) buttons()[Math.min(place, list.children.length - 1)]?.focus({ preventScroll: true });
+        if (!list.contains(document.activeElement)) (line ?? (active.matches('input') ? close : buttons()[Math.min(place, list.children.length - 1)]))?.focus({ preventScroll: true });
       }
     }
     const without = storesWithoutPrice(article, stores).map(store => `${store.name} (${modeName[store.channel]})`);

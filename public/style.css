@@ -196,6 +196,8 @@ dialog.sheet::backdrop { background: rgb(0 0 0 / 0.4); }
 .content { margin: 0.35rem 0; font-size: 0.95rem; }
 .content label { font-weight: 400; }
 .content form { margin-top: 0.35rem; }
+/* Smaller than the text of the page, a phone zooms on it. */
+.content input { font-size: 1rem; }
 .packages { display: block; padding-left: 0.75rem; }
 .sheet .hint:empty, .sheet .refusal:empty { display: none; }
 .sheet .refusal { color: var(--text); padding: 0.5rem 0.75rem; background: var(--surface); border-left: 4px solid var(--fresh-older); }

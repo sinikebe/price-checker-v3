@@ -119,8 +119,9 @@ class Cart extends HTMLElement {
 
     const sheet = articleSheet({
       rename: (id, name) => { change(id, all => renameArticle(all, id, name)); },
-      need: (id, raw, unit) => typed(id, raw, unit, (all, amount) => setNeed(all, id, amount === null ? null : { amount, unit })),
-      holds: (id, reference, raw, unit) => typed(id, raw, unit, (all, amount) => setHolds(all, id, reference, unit, amount)),
+      need: (id, raw, unit) => typed(raw, unit, (all, amount) => setNeed(all, id, amount === null ? null : { amount, unit })),
+      holds: (id, reference, raw, unit) => typed(raw, unit, (all, amount) => setHolds(all, id, reference, unit, amount)),
+      lost: refused => undo.say(`${refused.map(({ typed, name }) => `« ${typed} » n’a pas été gardé pour « ${name} ».`).join(" ")} ${[...new Set(refused.map(({ why }) => why))].join(" ")}`, !!last.how),
       removeReference: (id, reference) => {
         const at = articles.findIndex(a => a.id === id), article = articles[at], gone = article?.references.find(r => r.id === reference);
         if (article && gone) change(id, all => removeReferenceOf(all, id, reference), `« ${gone.name} » retirée de « ${article.name} ».`, all => putBack(all, article, at));
@@ -190,15 +191,15 @@ class Cart extends HTMLElement {
       if (!refusal && message) last = { id, said: message, how: undoing };
       tell(refusal);
     };
-    /** Saves a number typed in an article. Why it is refused is said next to its field or, once the article is
-     * closed, in the cart. @param {string} id @param {string} raw @param {import("./quantity.js").Unit} unit
-     * @param {(basket: Basket, amount: number | null) => Basket} how @returns {string} */
-    const typed = (id, raw, unit, how) => {
-      const { amount, refusal: wrong } = typedAmount(raw, unit), refusal = wrong || apply(all => how(all, amount));
-      if (refusal && !sheet.element.open) {
-        const name = articles.find(a => a.id === id)?.name;
-        undo.say(wrong && name ? `« ${raw.trim()} » n’a pas été gardé pour « ${name} ». ${wrong}` : refusal, !!last.how);
-      }
+    /** Saves a number typed in an article, which says itself why it is refused.
+     * @param {string} raw @param {import("./quantity.js").Unit} unit @param {(basket: Basket, amount: number | null) => Basket} how
+     * @returns {string} */
+    const typed = (raw, unit, how) => {
+      const { amount, refusal: wrong } = typedAmount(raw, unit);
+      if (wrong) return wrong;
+      const refusal = apply(all => how(all, amount));
+      // Saved: an earlier refusal is over. Refused because the article is gone: it is closed, so the cart says it.
+      if (!refusal || !sheet.id) tell(refusal);
       return refusal;
     };
     const restore = () => { if (last.how) change(last.id, last.how, "Rétabli.", null, FULL); };

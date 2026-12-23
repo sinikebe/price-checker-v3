@@ -27,23 +27,34 @@ export const MOST = { g: 1_000_000, ml: 1_000_000, piece: 999 };
 const MASS = new Map([['mg', 1], ['g', 1000], ['kg', 1_000_000]]);
 const VOLUME = new Map([['ml', 1000], ['cl', 10_000], ['dl', 100_000], ['l', 1_000_000]]);
 /** Packages that hold an amount: "4 pots de 125 g" is multiplied, "4 fruits 500 g" is not. */
-const PACK = '(?:pots?|bouteilles?|briques?|briquettes?|boites?|bocaux|bocal|sachets?|paquets?|canettes?|flacons?|tubes?|barquettes?|gourdes?|packs?|lots?|etuis?|sacs?|bidons?|plaquettes?|tablettes?|filets?|cartons?|capsules?|dosettes?)';
+const HOLDER = 'pots?|bouteilles?|briques?|briquettes?|boites?|bocaux|bocal|sachets?|paquets?|canettes?|flacons?|tubes?|barquettes?|gourdes?|packs?|lots?|etuis?|bidons?|plaquettes?|tablettes?|filets?|cartons?|capsules?|dosettes?';
+/** Bags too, but "20 sacs de 30 l" says how big a bag is: they are never multiplied. */
+const PACK = `(?:${HOLDER}|sacs?)(?![a-z])`;
 /** What is counted besides packages. Not washes, doses or servings: nobody buys those by the piece. */
-const PIECE = '(?:pieces?|pcs?|unites?|oeufs?|rouleaux|rouleau|tranches?|steaks?)';
+const PIECE = '(?:pieces?|pcs?|unites?|oeufs?|rouleaux|rouleau|tranches?|steaks?)(?![a-z])';
 const UNIT = '(mg|kg|g|ml|cl|dl|l)(?![a-z])';
-/** A number that does not begin in the middle of another one. */
+/** Numbers that do not begin in the middle of another one. */
 const NUM = '(?<![\\d.,])(\\d+(?:[.,]\\d+)?)';
 const COUNT = '(?<![\\d.,])(\\d+)';
 const TIMES = '[x×*]';
 
 const SINGLE = new RegExp(`^(?:${PACK} (?:de |d')?)?${NUM} ?${UNIT}$`);
-const MULTIPLIED = new RegExp(`^(?:${PACK} (?:de )?)?${COUNT} ?${TIMES} ?(?:${PACK} (?:de )?)?${NUM} ?${UNIT}$`);
-const PACKS_OF = new RegExp(`^(?:${PACK} de )?${COUNT} ${PACK} (?:de |d')${NUM} ?${UNIT}$`);
+const MULTIPLIED = new RegExp(`^(?:(?:${HOLDER}) (?:de )?)?${COUNT} ?${TIMES} ?(?:(?:${HOLDER}) (?:de )?)?${NUM} ?${UNIT}$`);
+const PACKS_OF = new RegExp(`^(?:(?:${HOLDER}) de )?${COUNT} (?:${HOLDER}) (?:de |d')${NUM} ?${UNIT}$`);
+/** "125 g x 4" */
+const TIMES_AFTER = new RegExp(`^(?:(?:${HOLDER}) (?:de )?)?${NUM} ?${UNIT} ?${TIMES} ?(\\d+)$`);
 const ANYWHERE = new RegExp(`(?:${COUNT} ?${TIMES} ?)?${NUM} ?${UNIT}`, 'g');
-/** The ways a number of pieces is written: "6 x 1 l", "12 oeufs", and "x12" or "boite de 12" when nothing after says
- * what is counted: "boite de 30 lavages" is not thirty pieces. */
-const COUNTS = [`${COUNT} ?${TIMES} ?(?=\\d)`, `${COUNT} ?(?:${PACK}|${PIECE})(?![a-z])`, `(?:(?<![a-z\\d])x ?|${PACK} de )(\\d+)(?=$|,(?!\\d)| ?[;(+-])`]
-  .map(way => new RegExp(way, 'g'));
+
+/** The only ways a number of pieces is taken as it is written, each a whole text. An amount in it is first replaced by
+ * "#". Anything more, as in "12 + 4 rouleaux", "2 à 3 pièces" or "1 sachet de 10 madeleines", is asked. */
+const COUNTED = [`(?:${PACK} (?:de )?)?(\\d+) ?(?:${PACK}|${PIECE})(?: ?[,(-]? ?(?:de )?#\\)?)?`, `(?:${PACK} (?:de )?)?(\\d+) ?${TIMES} ?(?:${PACK} (?:de )?)?#`,
+  `(?:${PACK} (?:de )?)?# ?${TIMES} ?(\\d+)`, `# ?[,(-]? ?(\\d+) ?(?:${PACK}|${PIECE})\\)?`, `${PACK} de (\\d+)`, `x ?(\\d+)`].map(way => new RegExp(`^${way}$`));
+/** One package is not one piece: "1 paquet" may hold any number of them. */
+const ONE = new RegExp(`(?<!\\d)1 ?${PIECE}`);
+/** What makes a number less than certain, even when a price agrees with it: shops may not count what is free. */
+const VAGUE = /(?<![a-z])(?:environ|env|mini(?:mum)?|maxi(?:mum)?|moins|offert|gratuit)|[~≈+]/;
+/** Where a longer text, such as a name, may state a number to propose. */
+const NEAR_COUNT = new RegExp(`${COUNT} ?(?:${PACK}|${PIECE}|${TIMES} ?#)|(?:(?<![a-z\\d])x ?|${PACK} de |# ?${TIMES} ?)(\\d+)(?=$|,| ?[;(+])`);
 
 /** @param {string} raw */
 const fold = raw => normalize(raw).replace(/\s+/g, ' ')
@@ -64,25 +75,38 @@ function times(one, count) {
   return one && n >= 1 && n <= MOST.piece ? { unit: one.unit, milli: one.milli * n } : null;
 }
 
+const ARTICLE = /^(?:le |la |les |l'|une? )/;
+
 /** The weight or the volume a packaging text states, when the whole text says only that.
  * @param {string} raw @returns {{unit: Unit, milli: number, about: boolean} | null} */
 export function readAmount(raw) {
   let about = false;
   const text = fold(raw).replace(/(?<![a-z])(?:environ|env\.?)(?![a-z])|[~≈]/g, () => { about = true; return ' '; })
-    .replace(/\s+/g, ' ').trim().replace(/^(?:le |la |les |l'|une? )/, '');
-  const one = text.match(SINGLE), many = text.match(MULTIPLIED) ?? text.match(PACKS_OF);
-  const found = one ? amount(one[1] ?? '', one[2] ?? '') : many ? times(amount(many[2] ?? '', many[3] ?? ''), many[1] ?? '') : null;
-  return found && { ...found, about };
+    .replace(/\s+/g, ' ').trim().replace(ARTICLE, '');
+  const one = text.match(SINGLE), many = text.match(MULTIPLIED) ?? text.match(PACKS_OF), after = text.match(TIMES_AFTER);
+  const found = one ? amount(one[1] ?? '', one[2] ?? '') : many ? times(amount(many[2] ?? '', many[3] ?? ''), many[1] ?? '')
+    : after ? times(amount(after[1] ?? '', after[2] ?? ''), after[3] ?? '') : null;
+  // "50 sachets de 1 l" are bags to fill.
+  return found && !(found.unit === 'ml' && !one && /sachet/.test(text)) ? { ...found, about } : null;
 }
 
-/** The number of pieces a text states. Nothing when it states two different ones: "2 boîtes de 6 œufs".
+/** A text with each weight or volume replaced by "#", so that only other numbers are left. @param {string} raw */
+const withoutAmounts = raw => fold(raw).replace(ANYWHERE, (_, count) => (count ? `${count} x #` : '#'));
+
+/** The number of pieces a packaging text states for certain, when the whole text says only that.
  * @param {string} raw @returns {number | null} */
 export function readPieces(raw) {
-  const text = fold(raw);
+  const text = withoutAmounts(raw).replace(ARTICLE, '');
   if (/^(?:a )?(?:la |l')?(?:piece|unite)$/.test(text)) return 1;
-  const counts = new Set(COUNTS.flatMap(way => [...text.matchAll(way)].map(found => Number(found[1]))));
-  const [count = 0] = counts;
-  return counts.size === 1 && count >= 1 && count <= MOST.piece ? count : null;
+  const count = Number(COUNTED.map(way => text.match(way)?.[1]).find(Boolean) ?? 0);
+  return count >= 1 && count <= MOST.piece && (count > 1 || ONE.test(text)) ? count : null;
+}
+
+/** A number of pieces a longer text may state, to propose and never to take: the only number there is besides amounts.
+ * @param {string} raw @returns {number | null} */
+function likelyPieces(raw) {
+  const text = withoutAmounts(raw), near = text.match(NEAR_COUNT), count = Number(near?.[1] ?? near?.[2] ?? 0);
+  return text.match(/\d+/g)?.length === 1 && count >= 1 && count <= MOST.piece ? count : null;
 }
 
 /** What a package holds according to its price and its unit price, both rounded to the cent by the shop: `off` is how
@@ -114,11 +138,11 @@ export function contentOf(reference, unit) {
   const same = labels.filter(by => by.unit === unit), stated = readAmount(reference.quantity), all = `${reference.quantity} ${reference.name}`;
   let milli = null, about = false, proposal = null;
   if (unit === 'piece') {
-    const written = readPieces(reference.quantity), named = readPieces(reference.name), first = same[0];
+    const written = readPieces(reference.quantity), first = same[0], named = VAGUE.test(fold(all)) ? null : likelyPieces(all);
     if (written) milli = written * 1000;
     else if (named && same.some(by => agrees(by, named * 1000))) milli = named * 1000;
     // One pot of 470 g is most likely one piece, but nobody wrote it.
-    else proposal = named ?? (first ? Math.max(1, Math.round(first.milli / 1000)) : stated ? 1 : null);
+    else proposal = likelyPieces(reference.quantity) ?? likelyPieces(reference.name) ?? (first ? Math.min(MOST.piece, Math.max(1, Math.round(first.milli / 1000))) : stated ? 1 : null);
   } else if (stated) {
     if (stated.unit !== unit) return { ...nothing, other: stated.unit };
     ({ milli, about } = stated);
@@ -153,7 +177,7 @@ export function packagesFor(need, content, seen) {
  * @param {readonly Reference[]} references @returns {Unit} */
 export function likelyUnit(references) {
   for (const { quantity } of references) { const unit = readAmount(quantity)?.unit; if (unit) return unit; }
-  return references.some(({ quantity }) => readPieces(quantity)) ? 'piece' : 'g';
+  return references.some(({ quantity }) => readPieces(quantity) ?? likelyPieces(quantity) ?? new RegExp(PIECE).test(fold(quantity))) ? 'piece' : 'g';
 }
 
 const numbers = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 });

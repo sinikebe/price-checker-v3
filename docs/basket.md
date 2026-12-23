@@ -35,10 +35,13 @@ prix indique le nombre de contenants à acheter et ce qui sera payé. Les règle
   arrondis compris. S’ils concordent, ou si le prix unitaire manque, le texte compte. Un
   nombre tiré d’un texte plus long ou du nom (« 75 lavages 1,5l ») ne compte que si un prix
   unitaire le confirme.
-- **Pièces.** C’est le nombre écrit sur l’emballage : « boîte de 6 », « 4 pots de 125 g »,
-  « x12 ». Lavages, doses et portions ne sont pas des pièces.
+- **Pièces.** C’est le nombre écrit sur l’emballage, quand tout le texte ne dit que cela :
+  « boîte de 6 », « 4 pots de 125 g », « x12 ». Un texte qui en dit plus est demandé :
+  plusieurs nombres (« 12 + 4 rouleaux », « 1 sachet de 10 madeleines », « 2 à 3 pièces »)
+  ou « environ ». Un nombre seul dans un texte plus long ou dans le nom ne compte que si un
+  prix à la pièce le confirme. Lavages, doses et portions ne sont pas des pièces.
 - **Contenu demandé.** Le visiteur est interrogé si le contenu est absent ou ambigu, si le
-  prix unitaire d’un magasin le contredit, ou si aucun nombre de pièces n’est écrit. Un
+  prix unitaire d’un magasin le contredit, ou si le nombre de pièces n’est pas certain. Un
   nombre de pièces peut être proposé, il ne compte qu’une fois confirmé. En cas de
   désaccord, seul le prix du magasin concerné n’est pas calculé.
 - **Réponse du visiteur.** Elle passe avant toute lecture, vaut pour tous les magasins et
@@ -47,8 +50,10 @@ prix indique le nombre de contenants à acheter et ce qui sera payé. Les règle
   indisponible, vendu dans une autre unité ou au contenu inconnu n’est pas calculé, et
   l’interface dit pourquoi.
 
-Un nombre est enregistré par « Valider », par Entrée ou en quittant l’article, pas quand son
-champ perd le focus : la liste serait redessinée sous le bouton que le visiteur touche.
+Un nombre est enregistré par « Valider », par Entrée ou en quittant l’article ou la page, pas
+quand son champ perd le focus : la liste serait redessinée sous le bouton que le visiteur
+touche. Changer l’unité d’une quantité l’enregistre aussitôt. Si une réponse en cours de saisie
+est refusée, l’unité n’est pas changée et « Chercher cet article » n’ouvre pas la recherche.
 
 ## Données locales
 

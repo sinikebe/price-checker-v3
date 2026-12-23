@@ -3,7 +3,7 @@
  * that article. Nothing is saved when a field merely loses the focus: what depends on it would be redrawn under
  * the pointer of the visitor, who would miss the button being clicked. */
 import { el } from './dom.js';
-import { UNITS, amountLabel, isUnit, likelyUnit, needLabel, toAsk } from './quantity.js';
+import { UNITS, amountLabel, isUnit, likelyUnit, needLabel, toAsk, typedAmount } from './quantity.js';
 
 /** @typedef {import('./basket.js').Article} Article */
 /** @typedef {import('./quantity.js').Unit} Unit */
@@ -19,11 +19,11 @@ const per = { g: 'prix au kilo', ml: 'prix au litre', piece: 'prix à la pièce'
 const field = id => el('input', { id, type: 'text', inputMode: 'numeric', autocomplete: 'off', enterKeyHint: 'done', maxLength: 12 });
 
 /** The words under a field: always there, so that what they become is read out.
- * @param {HTMLInputElement} input @param {string} id */
-function words(input, id) {
+ * @param {HTMLInputElement} input @param {string} id @param {string} [question] The id of what the field answers. */
+function words(input, id, question = '') {
   const element = el('p', { id, className: 'hint' });
   element.setAttribute('role', 'status');
-  input.setAttribute('aria-describedby', id);
+  input.setAttribute('aria-describedby', `${question} ${id}`.trim());
   /** @param {string} text @param {boolean} [refused] */
   const say = (text, refused = false) => {
     if (element.textContent !== text) element.textContent = text;
@@ -69,8 +69,11 @@ export function needForm(save) {
       held = { amount: need ? String(need.amount) : '', unit: need?.unit ?? likelyUnit(article.references),
         said: need ? `Prix à payer pour ${needLabel(need)}, en contenants entiers. Lots et avantages de carte non comptés.`
           : 'Un nombre entier, pour savoir combien en acheter et à quel prix.' };
+      const renewed = held.amount !== before.amount || held.unit !== before.unit;
       // Nothing new: a unit chosen before its number stays.
-      if (opening || (!typing && (held.amount !== before.amount || held.unit !== before.unit))) fill();
+      if (opening || (!typing && renewed)) fill();
+      // The prices below are those of the quantity held, whatever is being typed. A refusal stays as long as it is true.
+      else if (typing && isUnit(unit.value) && (renewed || !typedAmount(amount.value, unit.value).refusal)) say(held.said);
     },
   };
 }
@@ -86,7 +89,7 @@ export function contentLine(unit, save) {
   const id = `holds-${++lines}`;
   const said = el('span', { id: `${id}-said` }), change = el('button', { type: 'button', className: 'secondary', textContent: 'Modifier' });
   const input = field(id), button = el('button', { type: 'submit', className: 'secondary', textContent: 'Valider' });
-  const { element: status, say } = words(input, `${id}-status`);
+  const { element: status, say } = words(input, `${id}-status`, said.id);
   const form = el('form', { id: `${id}-form` }, el('label', { htmlFor: id, textContent: perPackage[unit] }),
     el('div', { className: 'amount' }, input, button), status);
   const element = el('div', { className: 'content' }, el('p', {}, said, ' ', change), form);
@@ -128,6 +131,8 @@ export function contentLine(unit, save) {
 
   return {
     element,
+    /** Where to go on from when the field that had the focus is hidden. */
+    focus() { (change.hidden ? input : change).focus({ preventScroll: true }); },
     /** Saves what is being typed, when something is. */
     keep: () => (pending() ? keep() : ''),
     /** @param {Reference} reference @param {import('./quantity.js').Content} now What one package of it holds. */
@@ -136,13 +141,14 @@ export function contentLine(unit, save) {
       content = now;
       asked = toAsk(now);
       /** @param {number} thousandths */
-      const about = thousandths => `environ ${amountLabel(Math.round(thousandths / 1000) * 1000, unit)}`;
+      const about = thousandths => `environ ${amountLabel(thousandths < 10_000 ? Math.max(1, Number(thousandths.toPrecision(2))) : Math.round(thousandths / 1000) * 1000, unit)}`;
       said.textContent = milli !== null && disputed.size
         ? `${[...disputed].map(([store, by]) => `Chez ${reference.prices.find(p => p.store === store)?.name}, le ${per[unit]} correspond à ${about(by)}`).join('. ')}, pas à ${amountLabel(milli, unit)}.`
         : milli !== null ? `Un contenant\u00a0: ${now.about ? 'environ ' : ''}${amountLabel(milli, unit)}${now.said ? ', d’après vous' : ''}`
         : other ? `Non calculé\u00a0: vendu en ${unitName[other]}, jamais converti en ${unitName[unit]}.`
-        : unit === 'piece' ? 'Non calculé\u00a0: nombre de pièces non écrit.'
+        : unit === 'piece' ? 'Non calculé\u00a0: nombre de pièces à préciser.'
         : `Non calculé\u00a0: ${reference.quantity ? `« ${reference.quantity} » n’est pas assez clair.` : 'contenu non écrit.'}${estimate ? ` D’après le ${per[unit]}, ${about(estimate)}.` : ''}`;
+      input.ariaLabel = `${perPackage[unit]}, ${reference.name}`;
       change.ariaLabel = `Modifier le contenu de ${reference.name}`;
       button.ariaLabel = `Valider le contenu de ${reference.name}`;
       arrange();
