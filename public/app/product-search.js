@@ -8,12 +8,13 @@ export function searchError(reason) {
   if (reason === 'busy') return 'L’extension est occupée. Attendez la fin de sa tâche avant de réessayer.';
   if (reason === 'carrefour_selection') return 'Choisissez ce drive sur le site Carrefour, puis réessayez. Si le bon drive est déjà actif, mettez l’extension à jour. Aucun prix d’un autre magasin n’est affiché.';
   if (reason === 'wrong_store' || reason === 'context_unconfirmed') return 'Le magasin ou le mode n’a pas pu être confirmé. Aucun prix ne lui est attribué.';
-  if (reason === 'context_changed') return 'Le magasin choisi sur le site a changé pendant la recherche. Aucun prix ajouté.';
+  if (reason === 'context_changed') return 'Le choix du magasin a pu changer sur le site pendant la recherche. Aucun prix ajouté.';
   if (reason === 'store_unavailable') return 'Ce magasin ne peut pas être choisi en ce moment sur le site : il est peut-être fermé, sans créneau ou modifié.';
-  if (reason === 'address_changed') return 'L’adresse du magasin a changé sur le site. Recherchez-le à nouveau dans les réglages.';
+  if (reason === 'address_changed') return 'Le site n’a pas retrouvé l’adresse enregistrée pour ce magasin. Réessayez, ou recherchez-le à nouveau dans les réglages.';
   if (reason === 'no_location') return 'Le site ne propose pas la ville de ce magasin.';
   if (reason === 'extension_stopped') return 'L’extension s’est arrêtée. Rechargez-la puis vérifiez sa connexion.';
   if (reason === 'invalid_response') return 'La réponse reçue est inexploitable. Aucun prix ajouté.';
+  if (reason === 'invalid_job') return 'L’extension a refusé cette demande. Vérifiez qu’elle est à jour, puis réessayez.';
   if (reason === 'unsupported') return 'Ce magasin ou ce mode n’est pas pris en charge par l’extension connectée.';
   if (reason === 'timeout') return 'Délai dépassé. Vérifiez l’onglet marchand, puis relancez explicitement la recherche.';
   if (reason === 'manual_timeout') return 'L’étape n’a pas été terminée en 10 minutes dans l’onglet du magasin. Relancez la recherche quand vous voulez.';

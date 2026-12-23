@@ -35,7 +35,8 @@ class Shelves extends HTMLElement {
   /** Where a running search is. It stays in the page while empty, so that its first words are read out too. */
   #where = el('p',{});
   #form = el('form',{className:'product-search',tabIndex:-1,ariaLabel:'Recherche de produits'});
-  #steps = stepsView(()=>this.#form.focus());
+  // On a small window the search is not in view while a step waits: the page stays where the visitor is.
+  #steps = stepsView(()=>this.#form.focus({preventScroll:true}));
   /** In the place of the search button while it runs. */
   #progress = el('div',{className:'progress'},this.#where,this.#steps.doing);
   #results = el('div',{className:'gondolas'});

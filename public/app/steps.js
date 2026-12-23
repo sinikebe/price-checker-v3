@@ -19,9 +19,11 @@ export const LEAVING_LIMIT = 3000;
 export const WHY = { chosen: 'mode manuel', challenge: 'vérification demandée', cookies: 'cookies', dialog: 'fenêtre ouverte',
   not_found: 'élément introuvable', timeout: 'délai dépassé', unexpected_page: 'page inattendue' };
 const STOPS = { ...WHY, cancelled: 'recherche annulée', skipped: 'magasin passé', manual_timeout: 'étape non terminée en 10 minutes', tab_closed: 'onglet fermé',
-  store_unavailable: 'magasin indisponible sur le site', context_changed: 'magasin changé pendant la recherche', context_unconfirmed: 'magasin non confirmé',
-  address_changed: 'adresse changée', no_location: 'ville non proposée', store_cards_not_ready: 'liste des magasins non confirmée',
-  extension_stopped: 'extension arrêtée', site_error: 'erreur du site', interaction_required: 'action nécessaire sur le site', not_ready: 'page non prête' };
+  store_unavailable: 'magasin indisponible sur le site', context_changed: 'choix du magasin rouvert ou changé', context_unconfirmed: 'magasin non confirmé',
+  address_changed: 'adresse non retrouvée', no_location: 'ville non proposée', store_cards_not_ready: 'liste des magasins non confirmée',
+  extension_stopped: 'extension arrêtée', site_error: 'erreur du site', interaction_required: 'action nécessaire sur le site', not_ready: 'page non prête',
+  cookies_required: 'bandeau de cookies', wrong_store: 'autre magasin sur le site', carrefour_selection: 'magasin à choisir sur le site', busy: 'extension occupée',
+  unsupported: 'magasin ou mode non pris en charge', invalid_response: 'réponse inexploitable', invalid_job: 'demande refusée par l’extension' };
 
 /** Why a request ended without an answer, in the detail of the search. An unknown reason is only kept if it is a plain code.
  * @param {string} reason */

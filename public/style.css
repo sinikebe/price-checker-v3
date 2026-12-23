@@ -353,7 +353,7 @@ pc-shelves { display: block; }
 .product-search .actions { margin-top: .75rem; min-height: calc(1lh + 0.9rem + 2px); }
 /* In the place of the search button while a search runs. Before and after, it is empty and takes no room. */
 .product-search .progress { flex: 1 1 18rem; min-width: 0; }
-.progress:has(> :first-child:empty) { position: absolute; }
+.product-search .progress:has(> :first-child:empty) { flex: none; width: 0; height: 0; margin-inline-start: -0.75rem; overflow: hidden; }
 .progress p { margin: 0; color: var(--muted); }
 /* Two lines at each step, so that nothing moves. A text that needs more is in the detail of the search. */
 .progress .hint:not([hidden]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; height: 2lh; overflow: hidden; overflow-wrap: anywhere; }
