@@ -2,6 +2,9 @@
 import { record, text } from './stores.js';
 import { parseResults, searchTarget } from './products.js';
 import { follow } from './steps.js';
+/** The shop's site cannot offer this store now: nobody can do anything about it in its tab.
+ * @param {string} reason */
+export const unavailable = reason => ['store_unavailable', 'no_location', 'address_changed'].includes(reason);
 /** @param {string} reason */
 export function searchError(reason) {
   if (reason === 'cancelled') return 'Recherche annulée. Les résultats déjà reçus restent visibles.';

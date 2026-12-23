@@ -67,9 +67,11 @@ Avec une autre, le site n’envoie rien de plus et n’affiche ni étape ni choi
 - **Délai.** Il est suspendu pendant une attente, bornée à 11 minutes par étape côté site,
   10 côté extension. Il repart en entier quand l’extension reprend.
 - **Fins possibles.** `manual_timeout`, `tab_closed` et `cancelled` (« Arrêter » dans l’onglet du
-  magasin) arrêtent aussi la recherche groupée, comme les autres refus. Chaque raison connue a sa
-  phrase (`searchError`, `locatorError`) et son libellé dans le détail (`stopLabel`) ; une raison
-  inconnue donne une phrase générale.
+  magasin) arrêtent aussi la recherche groupée, comme les autres refus. Un magasin que son site ne
+  propose pas (`store_unavailable`, `no_location`, `address_changed`) ne l’arrête pas : la recherche
+  passe au suivant et le dit à la fin. Chaque raison connue a sa phrase (`searchError`,
+  `locatorError`) et son libellé dans le détail (`stopLabel`) ; une raison inconnue donne une phrase
+  générale.
 - **Détail.** Les étapes de la dernière recherche restent en mémoire, repliées, avec leur heure ;
   « Copier » donne le même texte. Il contient la version de l’extension, l’enseigne et le mode, jamais le
   nom ni l’adresse du magasin. Le texte des étapes vient de l’extension, qui n’y met pas d’adresse.
