@@ -40,7 +40,7 @@ prix indique le nombre de contenants à acheter et ce qui sera payé. Les règle
   plusieurs nombres (« 12 + 4 rouleaux », « 1 sachet de 10 madeleines », « 2 à 3 pièces »)
   ou « environ ». Il l’est aussi quand le nom donne un autre nombre de pièces (« le lot de 2 »,
   « Boîte de 6 œufs ») ou, pour « la pièce », n’importe quel nombre hors poids et volume, sauf si
-  le texte nomme les pièces (« 12 rouleaux ») et qu’un prix à la pièce le confirme. Un nombre seul dans un texte plus long ou dans le nom ne compte que si un prix à la pièce le
+  le texte nomme les pièces (« 12 rouleaux ») et qu’un prix à la pièce le confirme, sans pièces offertes annoncées dans le nom (« + 4 offerts »). Un nombre seul dans un texte plus long ou dans le nom ne compte que si un prix à la pièce le
   confirme. Lavages, doses et portions ne sont pas des pièces.
 - **Limite : ce que le nom ne montre pas.** Pour un texte comme « le lot de 2 », le nombre du nom
   n’est reconnu que devant un contenant, une pièce ou un pluriel, à un mot près, devant « + » ou
