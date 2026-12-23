@@ -45,6 +45,8 @@ describe('merchant product results',()=>{
   const targets=searchTargets({version:1,targets:[{adapter:'intermarche',selection:'saved_store',channel:'drive',product_origin:'https://www.intermarche.com'},{adapter:'auchan',selection:'saved_store',channel:'delivery',product_origin:'https://evil.test'},{adapter:'carrefour',store_key:'session',channel:'session',product_origin:'https://www.carrefour.fr'}]});
   expect(targets).toContainEqual({adapter:'carrefour',channel:'session',selection:'session'});
   expect(targets).toHaveLength(2);
+  // A later extension may name its session: Carrefour must not disappear for it.
+  expect(searchTargets({version:1,targets:[{adapter:'carrefour',store_key:'session',selection:'session',channel:'session',product_origin:'https://www.carrefour.fr'}]})).toHaveLength(1);
   const ext={version:'0.14.0',revision:'a'.repeat(40),search:[],stores:[],targets:[],searchTargets:targets};
   expect(searchTarget(ext,store)).toBeDefined();expect(searchTarget(ext,{...store,channel:'delivery'})).toBeUndefined();
   expect(searchTarget(ext,{...store,brand:'carrefour',channel:'drive'})).toMatchObject({selection:'session'});

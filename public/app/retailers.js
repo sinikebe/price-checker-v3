@@ -36,7 +36,7 @@ export function searchTargets(value) {
   for (const row of data.targets) {
     if (!row || typeof row !== 'object' || !BRANDS.some(b => b.id === row.adapter && b.origin === row.product_origin)) continue;
     const saved = row.selection === 'saved_store' && ['drive', 'delivery'].includes(row.channel);
-    const session = row.adapter === 'carrefour' && row.channel === 'session' && row.store_key === 'session' && row.selection === undefined;
+    const session = row.adapter === 'carrefour' && row.channel === 'session' && row.store_key === 'session';
     if ((!saved && !session) || targets.some(t => t.adapter === row.adapter && t.channel === row.channel)) continue;
     targets.push({ adapter: row.adapter, channel: row.channel, selection: saved ? 'saved_store' : 'session' });
   }
