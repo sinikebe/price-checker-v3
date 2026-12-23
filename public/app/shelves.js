@@ -84,7 +84,7 @@ class Shelves extends HTMLElement {
     window.addEventListener('stores-changed',e=>{if(e instanceof CustomEvent)changed(parseSelection(JSON.stringify(e.detail)));},{signal:this.#lifecycle.signal});
     window.addEventListener('storage',e=>{
       if(e.key===STORAGE_KEY||e.key===null)changed(saved());
-      if(e.key===BASKET_KEY||e.key===null){this.#articles=savedBasket().length;this.#again();}
+      if(e.key===BASKET_KEY||e.key===null){this.#articles=savedBasket().length;this.#again('');}
     },{signal:this.#lifecycle.signal});
     window.addEventListener('pagehide',()=>this.#running?.abort(),{signal:this.#lifecycle.signal});
     // Back to a page the browser kept as it was: another page of this tab may have changed what is saved since.

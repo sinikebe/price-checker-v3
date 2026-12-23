@@ -352,7 +352,8 @@ pc-shelves { display: block; }
 .gondolas :is(a, button, input), pc-shelves > p a { scroll-margin: var(--search-h, 0px) 0 var(--selection-h, 0px); }
 
 /* How old a price is. The words next to the dot say the same thing. */
-.fresh { color: var(--muted); }
+/* The colour stays with its words when the line is too short for both. */
+.fresh { display: inline-block; color: var(--muted); }
 .fresh::before {
   content: "";
   display: inline-block;

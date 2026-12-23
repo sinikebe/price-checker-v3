@@ -190,7 +190,8 @@ class Cart extends HTMLElement {
     const reread = () => {
       const open = sheet.id;
       hold(savedBasket());
-      if (open && !sheet.id) undo.say("L’article ouvert a été retiré dans un autre onglet.", false);
+      // Said before the last removal, which can still be undone.
+      if (open && !sheet.id) undo.say(`L’article ouvert a été retiré dans un autre onglet. ${last.how ? last.said : ""}`.trim(), !!last.how);
     };
 
     this.append(cart, sheet.element);
