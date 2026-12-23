@@ -47,13 +47,21 @@ Avec une autre, le site n’envoie rien de plus et n’affiche ni étape ni choi
   (`price-checker.guidance`). La demande porte `guidance: 'auto' | 'manual'`, relu à chaque magasin.
   En automatique, une étape bloquée devient manuelle d’elle-même : c’est l’extension qui en décide.
 - **Étape.** `pc-ext/step` porte `seq` (croissant), `state`, `text` (200 caractères au plus) et,
-  en attente, `why`. Une étape mal formée ou déjà reçue est ignorée. Un `why` inconnu est retiré,
-  pour ne pas cacher ce qui est demandé.
-- **`running`.** Une ligne discrète sous le magasin concerné, qui n’est pas lue à voix haute.
-- **`waiting`.** Un encadré sous ce magasin, amené en haut de la fenêtre et annoncé une fois.
+  en attente, `why`. Une étape mal formée, déjà reçue ou sans lettre ni chiffre visible est ignorée.
+  Un `why` inconnu est retiré, pour ne pas cacher ce qui est demandé.
+- **`running`.** Une ligne qui n’est pas lue à voix haute : dans la barre de recherche, sous
+  « Magasin 1 sur 3 · … », ou sous l’enseigne dans les réglages. La barre reste visible, sauf sur
+  une fenêtre très basse.
+- **`waiting`.** Un encadré sous le magasin concerné, amené en haut de la fenêtre et annoncé une fois.
+  Si une fenêtre, comme les réglages, est ouverte par-dessus, elle le dit en haut.
   « Ouvrir l’onglet du magasin » envoie `pc-app/show-tab` avec l’identifiant de la demande.
   Dans une recherche groupée, « Passer ce magasin » envoie `cancel`, attend que l’extension
-  confirme (3 secondes au plus), puis passe au suivant.
+  confirme (3 secondes au plus), puis passe au suivant. Pour un seul magasin, le même bouton
+  arrête la recherche.
+- **Boutons qui disparaissent.** Le focus va à la barre de recherche, ou au groupe de boutons de
+  l’enseigne dans les réglages : un second appui sur Entrée ne déclenche rien. Un second toucher au
+  même endroit est ignoré pendant une demi-seconde.
+- **Page quittée.** Quitter ou recharger la page annule la demande, sur les deux écrans.
 - **Délai.** Il est suspendu pendant une attente, bornée à 11 minutes par étape côté site,
   10 côté extension. Il repart en entier quand l’extension reprend.
 - **Fins possibles.** `manual_timeout`, `tab_closed` et `cancelled` (« Arrêter » dans l’onglet du

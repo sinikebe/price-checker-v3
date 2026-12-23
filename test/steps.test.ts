@@ -105,6 +105,9 @@ describe('what a step says', () => {
     expect(parseStep(step, 0)).toEqual(step);
     expect(parseStep({ ...step, text: 'x'.repeat(200) }, 0)).not.toBeNull();
     for (const change of [{ seq: 0 }, { seq: 1.5 }, { seq: '1' }, { seq: undefined }, { state: 'done' }, { text: '' }, { text: 'x'.repeat(201) }, { text: 'a\nb' }, { text: 1 }]) expect(parseStep({ ...step, ...change }, 0)).toBeNull();
+    // Nothing to read in these: invisible characters, two of which count as letters, or punctuation alone.
+    for (const text of ['\u200b\u2060', '\u00ad', '\u3164', '\u115f', '\u2800', '…']) expect(parseStep({ ...step, text }, 0)).toBeNull();
+    expect(parseStep({ ...step, text: 'Étape\u00a02\u200b' }, 0)).not.toBeNull();
     expect(parseStep(step, 1)).toBeNull();
   });
   it('keeps what is asked even when the reason is not known', () => {

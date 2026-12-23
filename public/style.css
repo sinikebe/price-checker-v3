@@ -263,19 +263,17 @@ dialog.sheet::backdrop { background: rgb(0 0 0 / 0.4); }
 .guidance label { display: inline-flex; align-items: center; gap: 0.4rem; margin-right: 1.25rem; padding: 0.35rem 0; cursor: pointer; }
 .guidance input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--accent); }
 
-/* The step the extension is at, under the shop concerned: a quiet line, until the visitor has to act. */
-.step p { margin: 0; color: var(--muted); }
-.step .hint:not(:empty) { margin-bottom: 0.5rem; }
+/* What the visitor has to do, under the shop concerned. */
 .step [hidden] { display: none; }
 /* Brought to the top of the window, clear of the search when it sticks there. */
 .step { scroll-margin-top: 0.75rem; overflow-wrap: anywhere; }
 .gondolas .step { scroll-margin-top: calc(var(--search-h, 0px) + 0.75rem); }
 .step[data-waiting] { margin: 0.75rem 0; padding: 0.9rem 1rem; background: var(--surface); border: 2px solid var(--accent); border-radius: 0.5rem; }
-.step[data-waiting] p { color: var(--text); }
+.step p { margin: 0; color: var(--text); }
 .step strong { display: block; font-size: 1.2rem; }
 .step .actions { margin-top: 0.75rem; }
-/* Until the search is over, only the button that stops it is of use in the bar. */
-pc-shelves:has(.step) .product-search .primary { display: none; }
+/* Kept in view at the top of a window that is open over the page. */
+.step-over { position: sticky; top: 0; z-index: 1; margin: 0; padding: 0.75rem 1rem; font-weight: 700; color: var(--text); background: var(--surface); border-bottom: 2px solid var(--accent); }
 .steps-log { margin: 0.5rem 0; font-size: 0.9rem; color: var(--muted); }
 .steps-log summary { cursor: pointer; }
 .settings details.steps-log { border: 0; }
@@ -352,6 +350,11 @@ pc-shelves { display: block; }
 .offer-tick { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; padding: 0.35rem 0; cursor: pointer; }
 .offer-tick input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--accent); }
 .product-search .actions { margin-top: .75rem; }
+/* Two lines, which are there from the start so that the page does not move at each step. */
+.product-search .progress { flex: 1 1 70%; min-width: 0; min-height: 2lh; overflow-wrap: anywhere; }
+.progress p { margin: 0; color: var(--muted); }
+/* The full name is on the sign of the shop. */
+.progress p:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* What is ticked stays within reach at the bottom of the window, and ends below the last store. */
 .selection {
@@ -385,6 +388,7 @@ pc-shelves { display: block; }
 .selection-list button { flex: none; padding: 0.25rem 0.6rem; }
 /* A result that takes the focus is brought clear of the search above and of the selection below. */
 .gondolas :is(a, button, input), pc-shelves > p a { scroll-margin: var(--search-h, 0px) 0 var(--selection-h, 0px); }
+.progress { scroll-margin-bottom: var(--selection-h, 0px); }
 
 /* How old a price is. The words next to the dot say the same thing. */
 /* The colour stays with its words when the line is too short for both. */

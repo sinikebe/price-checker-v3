@@ -25,9 +25,17 @@ export function saveGuidanceMode(mode) {
   return !unsaved;
 }
 
-/** What a page shows of it: the current step, to place under the shop concerned, and the folded detail of the last search.
- * @param {HTMLElement} stop The button that stops the search. It takes the focus when the buttons of a step go away. */
-export function stepsView(stop) {
+/** For a button that goes away when it is used: a second tap at the same place is not meant for what comes under it. */
+export function pauseTaps() {
+  const { style } = document.documentElement;
+  style.pointerEvents = 'none';
+  setTimeout(() => { style.pointerEvents = ''; }, 500);
+}
+
+/** What a page shows of it: what the extension is doing, what the visitor has to do, to place under the shop concerned,
+ * and the folded detail of the last search.
+ * @param {() => void} rest Takes the focus when the buttons of a step go away, to something that a second Enter does not set off. */
+export function stepsView(rest) {
   /** @type {Actions | null} */
   let actions = null;
   /** The shop being searched, as the page names it. */
@@ -37,9 +45,12 @@ export function stepsView(stop) {
   const asked = el('p', {});
   asked.setAttribute('role', 'alert');
   const open = el('button', { type: 'button', className: 'primary', textContent: 'Ouvrir l’onglet du magasin' });
-  const skip = el('button', { type: 'button', className: 'secondary', textContent: 'Passer ce magasin' });
-  const buttons = el('div', { className: 'actions', hidden: true }, open, skip);
-  const step = el('div', { className: 'step' }, doing, asked, buttons);
+  const leave = el('button', { type: 'button', className: 'secondary' });
+  const buttons = el('div', { className: 'actions', hidden: true }, open, leave);
+  const step = el('div', { className: 'step' }, asked, buttons);
+  // The same, short, in a window that is open over the page: the page is out of reach until it is closed.
+  const over = el('p', { className: 'step-over' });
+  over.setAttribute('role', 'alert');
 
   const list = el('ol', {}), copied = el('p', { className: 'hint' });
   list.setAttribute('role', 'list');
@@ -60,7 +71,7 @@ export function stepsView(stop) {
   /** @param {string} quiet @param {string} [order] */
   const draw = (quiet, order = '') => {
     const before = !buttons.hidden;
-    if (!order && buttons.contains(document.activeElement)) stop.focus({ preventScroll: true });
+    if (!order && buttons.contains(document.activeElement)) rest();
     doing.textContent = quiet;
     if (asked.dataset.text !== order) {
       asked.dataset.text = order;
@@ -68,12 +79,18 @@ export function stepsView(stop) {
     }
     buttons.hidden = !order;
     step.toggleAttribute('data-waiting', !!order);
+    const dialog = document.querySelector('dialog[open]');
+    if (!order) over.remove();
+    else if (dialog && !dialog.contains(step)) {
+      over.textContent = `${where} : à vous d’agir. Fermez cette fenêtre pour voir quoi faire.`;
+      dialog.prepend(over);
+    }
     if (order && !before) bring();
   };
   // Back from the shop's tab, or from another one: what is asked comes first.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !buttons.hidden) bring(); });
   open.addEventListener('click', () => actions?.showTab());
-  skip.addEventListener('click', () => { actions?.leave(); draw('Arrêt de la recherche dans ce magasin…'); });
+  leave.addEventListener('click', () => { pauseTaps(); actions?.leave(); draw('Arrêt de la recherche dans ce magasin…'); });
   copy.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText([...list.children].map(line => line.textContent).join('\n'));
@@ -85,7 +102,7 @@ export function stepsView(stop) {
   });
 
   return {
-    step, log,
+    doing, step, log,
     /** A new search. Its detail stays out of the page until the extension gives a step.
      * @param {import('./extension-probe.js').ExtensionInfo} extension */
     start(extension) {
@@ -99,9 +116,9 @@ export function stepsView(stop) {
       where = name ?? known;
       write(`${known} · ${channel === 'drive' ? 'Drive' : 'Livraison'} · ${mode === 'manual' ? 'Manuel' : 'Automatique'}`);
     },
-    /** @param {Step} next @param {Actions} asks @param {boolean} [grouped] Whether other shops can be searched instead. */
-    show(next, asks, grouped = false) {
-      actions = asks; skip.hidden = !grouped; log.hidden = false;
+    /** @param {Step} next @param {Actions} asks @param {string} [other] What the button that leaves this shop says, if there is one. */
+    show(next, asks, other = '') {
+      actions = asks; leave.textContent = other; leave.hidden = !other; log.hidden = false;
       const waiting = next.state === 'waiting', why = next.why && WHY[/** @type {keyof WHY} */ (next.why)];
       write((waiting ? `À vous d’agir${why && ` (${why})`} : ` : '') + next.text);
       if (waiting) draw('', next.text); else draw(next.text);

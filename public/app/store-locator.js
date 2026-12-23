@@ -11,7 +11,7 @@ export function locatorError(reason) {
   if (reason === 'cancelled') return 'Recherche annulée.';
   if (reason === 'busy') return 'L’extension est déjà occupée. Attendez la fin de sa tâche avant de réessayer.';
   if (reason === 'timeout') return 'Le site n’a pas répondu à temps. Vérifiez l’onglet de l’enseigne avant de réessayer.';
-  if (reason === 'manual_timeout') return 'Rien n’a été fait dans l’onglet de l’enseigne pendant 10 minutes. Relancez la recherche quand vous voulez.';
+  if (reason === 'manual_timeout') return 'L’étape n’a pas été terminée en 10 minutes dans l’onglet de l’enseigne. Relancez la recherche quand vous voulez.';
   if (reason === 'tab_closed') return 'L’onglet de l’enseigne a été fermé. Relancez la recherche pour le rouvrir.';
   if (reason === 'invalid_response') return 'La réponse reçue est inexploitable. Aucun magasin n’a été ajouté.';
   if (reason === 'invalid_job') return 'L’extension a refusé cette demande. Vérifiez l’adresse saisie et que l’extension est à jour, puis réessayez.';

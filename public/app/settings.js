@@ -5,10 +5,10 @@ import { STORAGE_KEY, PREFERENCES_KEY, MAX_SELECTED, MIN_ADDRESS, parseSelection
 import { probe } from './extension-probe.js';
 import { locateStores, locatorError } from './store-locator.js';
 import { stopLabel } from './steps.js';
-import { GUIDANCE_KEY, guidanceMode, saveGuidanceMode, stepsView } from './steps-view.js';
+import { GUIDANCE_KEY, guidanceMode, pauseTaps, saveGuidanceMode, stepsView } from './steps-view.js';
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./retailers.js').LocatorTarget} Target */
-/** @typedef {{brand: string, count: HTMLElement, list: HTMLElement, status: HTMLElement, beyond: HTMLElement, choices: HTMLElement, buttons: HTMLButtonElement[]}} Section */
+/** @typedef {{brand: string, count: HTMLElement, actions: HTMLElement, list: HTMLElement, status: HTMLElement, beyond: HTMLElement, choices: HTMLElement, buttons: HTMLButtonElement[]}} Section */
 /** @param {string} key */
 function read(key) { try { return localStorage.getItem(key); } catch { return null; } }
 const modeName = { drive: 'Drive', delivery: 'Livraison' };
@@ -33,7 +33,9 @@ class Settings extends HTMLElement {
   #addressHint = el('p', { className: 'hint', id: 'settings-address-hint' });
   #connect = el('button', { type: 'button', textContent: 'Vérifier l’extension' });
   #cancel = el('button', { type: 'button', textContent: 'Annuler la recherche', hidden: true });
-  #steps = stepsView(this.#cancel);
+  /** The section of the last search. @type {Section | null} */
+  #searched = null;
+  #steps = stepsView(() => this.#searched?.actions.focus());
   #modes = /** @type {const} */ (['auto', 'manual']).map(mode => {
     const radio = el('input', { type: 'radio', name: 'guidance', value: mode });
     radio.addEventListener('change', () => this.#kept(GUIDANCE_KEY, saveGuidanceMode(mode)));
@@ -56,7 +58,7 @@ class Settings extends HTMLElement {
     dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
     dialog.addEventListener('close', () => this.#request?.abort());
     this.#connect.addEventListener('click', () => void this.#check());
-    this.#cancel.addEventListener('click', () => this.#request?.abort());
+    this.#cancel.addEventListener('click', () => { pauseTaps(); this.#request?.abort(); });
     this.#address.addEventListener('input', () => {
       this.#request?.abort();
       this.#preferences.address = this.#address.value;
@@ -92,6 +94,7 @@ class Settings extends HTMLElement {
       if (e.key === STORAGE_KEY || e.key === null) { this.#selection = parseSelection(read(STORAGE_KEY)); this.#render(); }
       if (e.key === GUIDANCE_KEY || e.key === null) this.#controls();
     }, { signal: this.#lifecycle.signal });
+    window.addEventListener('pagehide', () => this.#request?.abort(), { signal: this.#lifecycle.signal });
     for (const event of ['online', 'offline']) window.addEventListener(event, () => this.#controls(), { signal: this.#lifecycle.signal });
     this.append(button, dialog);
     this.#render(); this.#controls();
@@ -151,7 +154,9 @@ class Settings extends HTMLElement {
     const beyond = el('p', { className: 'hint beyond' });
     beyond.setAttribute('role', 'status');
     status.setAttribute('role', 'status');
-    const s = { brand: brand.id, count, list, status, beyond, choices, buttons: /** @type {HTMLButtonElement[]} */ ([]) };
+    const actions = el('div', { className: 'store-actions', tabIndex: -1, ariaLabel: brand.name });
+    actions.setAttribute('role', 'group');
+    const s = { brand: brand.id, count, actions, list, status, beyond, choices, buttons: /** @type {HTMLButtonElement[]} */ ([]) };
     for (const channel of /** @type {const} */ (['drive', 'delivery'])) {
       const button = el('button', { type: 'button', className: 'mode-button mode-' + channel, textContent: 'Rechercher · ' + modeName[channel] });
       button.dataset.channel = channel;
@@ -159,11 +164,11 @@ class Settings extends HTMLElement {
         const target = this.#extension?.targets.find(t => t.adapter === brand.id && t.channel === channel);
         if (target) void this.#search(s, target);
       });
-      s.buttons.push(button);
+      s.buttons.push(button); actions.append(button);
     }
     this.#sections.push(s);
     return el('details', {}, el('summary', {}, el('span', { textContent: brand.name }), count),
-      el('div', { className: 'store-actions' }, ...s.buttons),
+      actions,
       ...(brand.id === 'carrefour' ? [el('p', { textContent: 'La recherche de destinations de livraison Carrefour n’est pas encore proposée par l’extension.' })] : []),
       status, choices, list, beyond);
   }
@@ -171,7 +176,7 @@ class Settings extends HTMLElement {
   async #search(section, target, choice) {
     if (this.#request || this.#checking || !this.#extension) return;
     const address = this.#address.value.trim(), controller = new AbortController();
-    this.#request = controller;
+    this.#request = controller; this.#searched = section;
     section.choices.replaceChildren();
     this.#results.delete(target.adapter + ':' + target.channel); this.#render();
     section.status.textContent = `${modeName[target.channel]} : recherche en cours dans un onglet de l’enseigne…${target.city ? ' Le site recherche par commune.' : ''}`;
@@ -184,7 +189,7 @@ class Settings extends HTMLElement {
       if (choice === undefined) this.#steps.start(this.#extension);
       this.#steps.shop(target.adapter, target.channel, guide.mode);
       // The button that stops the search comes with the step, which may be far below its usual place.
-      section.status.after(this.#steps.step, this.#cancel); section.beyond.after(this.#steps.log);
+      section.status.after(this.#steps.doing, this.#steps.step, this.#cancel); section.beyond.after(this.#steps.log);
     }
     try {
       const answer = await locateStores(window, this.#extension, target, address, choice, controller.signal, undefined, guide);
@@ -212,8 +217,8 @@ class Settings extends HTMLElement {
       const stopping = document.activeElement === this.#cancel;
       if (this.#request === controller) this.#request = null;
       this.#controls();
-      // The focus does not go away with the button that stops the search.
-      if (stopping) section.buttons.find(button => button.dataset.channel === target.channel)?.focus({ preventScroll: true });
+      // The focus does not go away with the button that stops the search, nor to one that starts another.
+      if (stopping) section.actions.focus();
     }
   }
   #render() {

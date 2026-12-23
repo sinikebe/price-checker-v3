@@ -11,7 +11,7 @@ export function searchError(reason) {
   if (reason === 'invalid_response') return 'La réponse reçue est inexploitable. Aucun prix ajouté.';
   if (reason === 'unsupported') return 'Ce magasin ou ce mode n’est pas pris en charge par l’extension connectée.';
   if (reason === 'timeout') return 'Délai dépassé. Vérifiez l’onglet marchand, puis relancez explicitement la recherche.';
-  if (reason === 'manual_timeout') return 'Rien n’a été fait dans l’onglet du magasin pendant 10 minutes. Relancez la recherche quand vous voulez.';
+  if (reason === 'manual_timeout') return 'L’étape n’a pas été terminée en 10 minutes dans l’onglet du magasin. Relancez la recherche quand vous voulez.';
   if (reason === 'tab_closed') return 'L’onglet du magasin a été fermé. Relancez la recherche pour le rouvrir.';
   if (reason === 'skipped') return 'Magasin passé.';
   if (reason === 'cookies_required') return 'Répondez au bandeau de cookies dans l’onglet marchand, puis réessayez ici.';

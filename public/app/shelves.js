@@ -10,7 +10,7 @@ import { BASKET_KEY, observeBasket } from './basket.js';
 import { changeBasket, savedBasket } from './basket-store.js';
 import { addToBasket } from './basket-add.js';
 import { stopLabel } from './steps.js';
-import { guidanceMode, stepsView } from './steps-view.js';
+import { guidanceMode, pauseTaps, stepsView } from './steps-view.js';
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./selection.js').Reference} Reference */
 /** @typedef {{status: string, result?: import('./products.js').Results}} Row */
@@ -32,7 +32,12 @@ class Shelves extends HTMLElement {
   #submit = el('button',{type:'submit',className:'primary',textContent:'Rechercher dans mes magasins'});
   #cancel = el('button',{type:'button',textContent:'Arrêter la recherche',hidden:true});
   #status = el('p',{className:'shelves-status'});
-  #steps = stepsView(this.#cancel);
+  /** Where a running search is. */
+  #where = el('p',{});
+  #form = el('form',{className:'product-search',tabIndex:-1,ariaLabel:'Recherche de produits'});
+  #steps = stepsView(()=>this.#form.focus());
+  /** In the place of the search button while it runs. */
+  #progress = el('div',{className:'progress'},this.#where,this.#steps.doing);
   #results = el('div',{className:'gondolas'});
   /** What is on screen for each store, to redraw only the store that changes. @type {Map<string, Section>} */
   #sections = new Map();
@@ -66,12 +71,13 @@ class Shelves extends HTMLElement {
   connectedCallback() {
     if (this.firstChild) return;
     this.#input.value=(new URLSearchParams(location.search).get('q') ?? '').slice(0,100);
-    this.#status.setAttribute('role','status');
-    const form=el('form',{className:'product-search'},el('label',{htmlFor:'product-search',textContent:'Produit recherché'}),this.#input,
+    for(const status of [this.#status,this.#where])status.setAttribute('role','status');
+    const form=this.#form;
+    form.append(el('label',{htmlFor:'product-search',textContent:'Produit recherché'}),this.#input,this.#progress,
       el('div',{className:'actions'},this.#submit,this.#cancel));
-    form.addEventListener('submit',e=>{e.preventDefault();void this.#search(this.#stores);});
+    form.addEventListener('submit',e=>{e.preventDefault();void this.#search(this.#stores);this.#progress.scrollIntoView({block:'nearest'});});
     this.#cancel.addEventListener('click',()=>{
-      this.#running?.abort();this.#status.textContent=searchError('cancelled');
+      pauseTaps();this.#running?.abort();this.#status.textContent=searchError('cancelled');
     });
     this.#input.addEventListener('input',()=>{
       this.#running?.abort();this.#rows.clear();this.#status.textContent='Validez pour lancer une nouvelle recherche.';this.#render();
@@ -113,7 +119,7 @@ class Shelves extends HTMLElement {
     const controller=new AbortController();this.#running=controller;
     let refused=false;
     const snapshot=[...stores];snapshot.forEach(s=>this.#rows.set(storeId(s),{status:'En attente'}));
-    this.#status.textContent='Connexion à l’extension…';this.#steps.log.hidden=true;this.#render();
+    this.#status.textContent='';this.#where.textContent='Connexion à l’extension…';this.#steps.log.hidden=true;this.#render();
     try {
       const {replies,invalid}=await probe(window);
       if(controller.signal.aborted)return;
@@ -125,11 +131,14 @@ class Shelves extends HTMLElement {
       for (let i=0;i<snapshot.length;i++) {
         if(controller.signal.aborted)break;
         const store=snapshot[i],key=storeId(store);
-        this.#rows.set(key,{status:'Recherche en cours dans un onglet marchand…'});this.#status.textContent=`Magasin ${i+1} sur ${snapshot.length} · ${store.name}`;this.#render();
+        this.#rows.set(key,{status:'Recherche en cours dans un onglet marchand…'});this.#where.textContent=`Magasin ${i+1} sur ${snapshot.length} · ${store.name}`;this.#render();
         /** @type {import('./steps.js').Guide | undefined} */
         let guide;
         if(extension.guidance){
-          guide={mode:guidanceMode(),onStep:(step,actions)=>this.#steps.show(step,actions,snapshot.length>1)};
+          guide={mode:guidanceMode(),onStep:(step,actions)=>{
+            if(snapshot.length>1)this.#steps.show(step,actions,'Passer ce magasin');
+            else this.#steps.show(step,{...actions,leave:()=>this.#cancel.click()},'Arrêter la recherche');
+          }};
           this.#steps.shop(store.brand,store.channel,guide.mode,store.name);this.#sections.get(key)?.retry.before(this.#steps.step);
         }
         try {
@@ -165,8 +174,8 @@ class Shelves extends HTMLElement {
       if(controller.signal.aborted){for(const [key,row] of this.#rows)if(!row.result && /En attente|Recherche en cours/.test(row.status))this.#rows.set(key,{status:'Recherche annulée.'});}
       const stopping=document.activeElement===this.#cancel;
       this.#running=null;this.#render();
-      // The focus does not go away with the button that stops the search.
-      if(stopping)this.#submit.focus({preventScroll:true});
+      // The focus does not go away with the button that stops the search, nor to one that starts another.
+      if(stopping)this.#form.focus();
     }
   }
   /** The selection with the prices of the results on screen. @param {readonly Reference[]} selection */
@@ -209,7 +218,7 @@ class Shelves extends HTMLElement {
     return el('label',{className:'offer-tick'},box,'Sélectionner');
   }
   #render() {
-    this.#submit.disabled=!!this.#running;this.#cancel.hidden=!this.#running;
+    this.#submit.disabled=this.#submit.hidden=!!this.#running;this.#cancel.hidden=this.#progress.hidden=!this.#running;
     if(!this.#stores.length){const button=el('button',{type:'button',className:'primary',textContent:'Choisir mes magasins'});button.dataset.openSettings='';this.#sections.clear();this.#results.replaceChildren(el('p',{},'Aucun magasin sélectionné.'),button);return;}
     /** @type {Map<string, Section>} */
     const sections=new Map();

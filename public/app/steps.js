@@ -18,7 +18,7 @@ export const LEAVING_LIMIT = 3000;
 
 export const WHY = { chosen: 'mode manuel', challenge: 'vérification demandée', cookies: 'cookies', dialog: 'fenêtre ouverte',
   not_found: 'élément introuvable', timeout: 'délai dépassé', unexpected_page: 'page inattendue' };
-const STOPS = { ...WHY, cancelled: 'recherche annulée', skipped: 'magasin passé', manual_timeout: '10 minutes sans action', tab_closed: 'onglet fermé' };
+const STOPS = { ...WHY, cancelled: 'recherche annulée', skipped: 'magasin passé', manual_timeout: 'étape non terminée en 10 minutes', tab_closed: 'onglet fermé' };
 
 /** Why a request ended without an answer, in the detail of the search. An unknown reason is only kept if it is a plain code.
  * @param {string} reason */
@@ -26,11 +26,12 @@ export function stopLabel(reason) {
   return 'Arrêt : ' + (Object.hasOwn(STOPS, reason) ? STOPS[/** @type {keyof STOPS} */ (reason)] : /^[a-z_]{1,40}$/.test(reason) ? reason : 'erreur');
 }
 
-/** Copies only the known fields of a step. One that is not newer than the last is left out.
+/** Copies only the known fields of a step. One that is not newer than the last, or that shows no letter nor digit, is left out.
  * @param {Record<string, unknown>} m @param {number} last @returns {Step | null} */
 export function parseStep(m, last) {
   if (typeof m.seq !== 'number' || !Number.isSafeInteger(m.seq) || m.seq <= last ||
-      (m.state !== 'running' && m.state !== 'waiting') || !text(m.text, 200)) return null;
+      (m.state !== 'running' && m.state !== 'waiting') || !text(m.text, 200) ||
+      !/(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{N}]/u.test(m.text)) return null;
   return { seq: m.seq, state: m.state, text: m.text,
     why: m.state === 'waiting' && typeof m.why === 'string' && Object.hasOwn(WHY, m.why) ? m.why : '' };
 }
