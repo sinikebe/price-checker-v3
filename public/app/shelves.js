@@ -34,20 +34,31 @@ class Shelves extends HTMLElement {
   /** What is on screen for each store, to redraw only the store that changes. @type {Map<string, Section>} */
   #sections = new Map();
   #selection = ticked();
-  /** The selection before the last removal, until something else is ticked. @type {readonly Reference[] | null} */
+  /** The selection before it was last emptied or reduced, until something else is ticked. @type {readonly Reference[] | null} */
   #before = null;
+  /** What was just done, as said in the bar. */
+  #said = '';
+  /** Takes what was just added back out of the basket. @type {((basket: import('./basket.js').Basket) => import('./basket.js').Basket) | null} */
+  #takeBack = null;
   /** Whether what is ticked could be saved: otherwise this page is the only one that knows it. */
   #kept = true;
   /** How many articles the basket holds. */
   #articles = savedBasket().length;
-  #adding = addToBasket((name,articles)=>{
-    this.#articles=articles;this.#select([],null,`« ${name} » est dans le panier.`);this.#panel.focusBasket();
+  #adding = addToBasket(()=>this.#selection,(name,articles,takeBack)=>{
+    this.#articles=articles;this.#select([],this.#selection,`« ${name} » est dans le panier.`,takeBack);this.#panel.focusBasket();
   });
   #panel = selectionPanel({
-    add:()=>this.#adding.open(this.#selection,this.#input.value),
+    add:()=>this.#adding.open(this.#query()),
     remove:id=>this.#select(removeReference(this.#selection,id),this.#selection),
     clear:()=>this.#select([],this.#selection),
-    restore:()=>this.#select(this.#before ?? []),
+    restore:()=>{
+      if(this.#takeBack){
+        const {basket,saved}=changeBasket(this.#takeBack);
+        if(!saved){this.#again('Enregistrement refusé par le navigateur. Le panier n’a pas changé.');return;}
+        this.#articles=basket.length;
+      }
+      this.#select(this.#before ?? []);
+    },
   });
   connectedCallback() {
     if (this.firstChild) return;
@@ -73,14 +84,14 @@ class Shelves extends HTMLElement {
     window.addEventListener('stores-changed',e=>{if(e instanceof CustomEvent)changed(parseSelection(JSON.stringify(e.detail)));},{signal:this.#lifecycle.signal});
     window.addEventListener('storage',e=>{
       if(e.key===STORAGE_KEY||e.key===null)changed(saved());
-      if(e.key===BASKET_KEY||e.key===null){this.#articles=savedBasket().length;this.#select(this.#selection,this.#before);}
+      if(e.key===BASKET_KEY||e.key===null){this.#articles=savedBasket().length;this.#again();}
     },{signal:this.#lifecycle.signal});
     window.addEventListener('pagehide',()=>this.#running?.abort(),{signal:this.#lifecycle.signal});
     // Back to a page the browser kept as it was: another page of this tab may have changed what is saved since.
     window.addEventListener('pageshow',e=>{
       if(!e.persisted)return;
       changed(saved());this.#articles=savedBasket().length;
-      if(this.#kept)this.#select(ticked());else this.#select(this.#selection,this.#before);
+      if(this.#kept)this.#select(ticked());else this.#again();
     },{signal:this.#lifecycle.signal});
     new ResizeObserver(()=>document.documentElement.style.setProperty('--search-h',`${form.offsetHeight}px`)).observe(form);
     this.append(form,el('p',{},'La recherche change parfois le magasin actif du site marchand. Sur mobile, revenez ici pour les résultats ou les instructions. ',
@@ -118,7 +129,7 @@ class Shelves extends HTMLElement {
           // A ticked reference found again gets its new price, without another request.
           // So does one that « Rétablir » could bring back.
           const renewed=observe(this.#selection,store,result),before=this.#before && observe(this.#before,store,result);
-          if(renewed!==this.#selection || before!==this.#before)this.#select(renewed,before);
+          if(renewed!==this.#selection || before!==this.#before)this.#select(renewed,before,this.#said,this.#takeBack);
           // And so does the basket: this is the only way its prices are renewed.
           if(!changeBasket(basket=>observeBasket(basket,store,result)).saved)refused=true;
         } catch(e) {
@@ -150,14 +161,22 @@ class Shelves extends HTMLElement {
   }
   /** Keeps this selection, and ticks the same references in every store.
    * @param {readonly Reference[]} selection @param {readonly Reference[] | null} [before] what « Rétablir » brings back
-   * @param {string} [said] what was just done */
-  #select(selection,before=null,said='') {
-    this.#selection=selection;this.#before=before;
+   * @param {string} [said] what was just done
+   * @param {((basket: import('./basket.js').Basket) => import('./basket.js').Basket) | null} [takeBack] what undoes it in the basket */
+  #select(selection,before=null,said='',takeBack=null) {
+    this.#selection=selection;this.#before=before;this.#said=said;this.#takeBack=takeBack;
     try {sessionStorage.setItem(SELECTION_KEY,JSON.stringify(selection));this.#kept=true;} catch {this.#kept=false;}
     const message=this.#kept || !selection.length?said:'Enregistrement impossible. La sélection ne dure que le temps de cette page.';
     const ids=new Set(selection.map(r=>r.id));
     for(const box of this.#results.querySelectorAll('input')){box.checked=ids.has(box.dataset.reference ?? '');if(selection.length<MAX_REFERENCES)box.setCustomValidity('');}
-    this.#panel.show(selection,!!before?.length,message,this.#articles);
+    this.#panel.show(selection,!!before?.length,message,this.#articles,!!takeBack);
+  }
+  /** The same selection, after something else changed around it. */
+  #again(said=this.#said) { this.#select(this.#selection,this.#before,said,this.#takeBack); }
+  /** What was searched to find what is ticked; empty when the results on screen are not those. */
+  #query() {
+    const ids=new Set(this.#selection.map(r=>r.id));
+    return this.#stores.some(s=>this.#rows.get(storeId(s))?.result?.items.some(item=>ids.has(referenceId(s.brand,item))))?this.#input.value:'';
   }
   /** @param {Store} store @param {import('./products.js').Offer} item */
   #tick(store,item) {

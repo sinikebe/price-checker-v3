@@ -3,7 +3,7 @@
  * down onto what it holds, and back up. It holds the basket saved on the device. */
 import { BASKET_KEY, articleLabel, putBack, referenceLabel, removeArticle, removeReferenceOf, renameArticle } from "./basket.js";
 import { articleSheet, undoLine } from "./basket-article.js";
-import { changeBasket, savedBasket } from "./basket-store.js";
+import { basketReadable, changeBasket, savedBasket } from "./basket-store.js";
 import { el } from "./dom.js";
 import "./header.js";
 import { STORAGE_KEY, parseSelection } from "./stores.js";
@@ -16,6 +16,7 @@ const HASH = "#panier";
 const TURN = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 600;
 const REFUSED = "Enregistrement refusé par le navigateur. Le panier n’a pas changé.";
 const GONE = "Le panier a changé dans un autre onglet. Cette action n’a rien modifié.";
+const FULL = "Rien n’a été rétabli : il n’y a plus de place dans le panier ou dans cet article.";
 
 function chosenStores() {
   try { return parseSelection(localStorage.getItem(STORAGE_KEY)); } catch { return []; }
@@ -31,9 +32,10 @@ class Cart extends HTMLElement {
     const items = el("ul", { className: "cart-items" });
     // Said out loud: some screen readers stop announcing a list once its bullets are styled away.
     items.setAttribute("role", "list");
-    /** Undoes the last removal. @type {((basket: Basket) => Basket) | null} */
-    let back = null;
-    const undo = undoLine(() => { restore(); title.focus(); });
+    /** The last removal: from which article, what was said and what undoes it, until the next one.
+     * @type {{id: string, said: string, how: ((basket: Basket) => Basket) | null}} */
+    let last = { id: "", said: "", how: null };
+    const undo = undoLine("cart-undone", () => { restore(); if (undo.button.hidden) title.focus(); });
     const basket = el("div", { id: "cart-content", className: "basket", inert: true },
       el("div", { className: "basket-head" }, title, search),
       note, undo.element, items,
@@ -70,6 +72,8 @@ class Cart extends HTMLElement {
       const changed = open !== this.hasAttribute("open");
       leaving = false;
       this.toggleAttribute("open", open);
+      // An article is opened from the cart: it does not stay above the page once the cart is closed.
+      if (!open) sheet.element.close();
       // Once the view has turned down, the content may scroll. Not before: scrolling flattens the
       // products that stand in the cart. Once it has turned back up, the room the cart takes is measured
       // again: the window may have changed while it was open.
@@ -113,15 +117,16 @@ class Cart extends HTMLElement {
     window.addEventListener("popstate", () => show());
 
     const sheet = articleSheet({
-      rename: (id, name) => { change(all => renameArticle(all, id, name), `« ${name} » : nom enregistré.`); },
+      rename: (id, name) => { change(id, all => renameArticle(all, id, name)); },
       removeReference: (id, reference) => {
         const at = articles.findIndex(a => a.id === id), article = articles[at], gone = article?.references.find(r => r.id === reference);
-        if (article && gone) change(all => removeReferenceOf(all, id, reference), `« ${gone.name} » retirée de « ${article.name} ».`, all => putBack(all, article, at));
+        if (article && gone) change(id, all => removeReferenceOf(all, id, reference), `« ${gone.name} » retirée de « ${article.name} ».`, all => putBack(all, article, at));
       },
       removeArticle: id => {
         const at = articles.findIndex(a => a.id === id), article = articles[at];
-        if (article) change(all => removeArticle(all, id), `« ${article.name} » supprimé du panier.`, all => putBack(all, article, at));
+        // Closed first: what is said behind an open window is not read out.
         sheet.show(null);
+        if (article) change(id, all => removeArticle(all, id), `« ${article.name} » supprimé du panier.`, all => putBack(all, article, at));
       },
       undo: () => restore(),
     });
@@ -134,6 +139,7 @@ class Cart extends HTMLElement {
       articles = next;
       count.textContent = articleLabel(articles.length);
       note.textContent = articles.length ? "Touchez un article pour voir ses prix, le renommer ou le supprimer."
+        : !basketReadable() ? "Le panier enregistré sur cet appareil ne peut pas être lu."
         : "Votre panier est vide. Cochez des produits dans la recherche, puis ajoutez-les au panier.";
       const on = items.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.article : undefined;
       items.replaceChildren(...articles.map(article => {
@@ -144,7 +150,11 @@ class Cart extends HTMLElement {
         button.dataset.article = article.id;
         button.addEventListener("click", () => {
           const now = articles.find(a => a.id === article.id);
-          if (now) { opened = now.id; say("", null); sheet.open(now, chosenStores()); }
+          if (!now) return;
+          opened = now.id;
+          if (!last.how) last = { id: "", said: "", how: null };
+          sheet.open(now, chosenStores());
+          tell();
         });
         return el("li", {}, button);
       }));
@@ -152,33 +162,43 @@ class Cart extends HTMLElement {
       if (sheet.id) sheet.show(articles.find(a => a.id === sheet.id) ?? null);
       measure();
     };
-    /** @param {string} message @param {((basket: Basket) => Basket) | null} how */
-    const say = (message, how) => {
-      back = how;
-      undo.say(message, !!how);
-      sheet.undo.say(message, !!how);
+    /** Says the last removal, or why something could not be done, in the cart and in the article it is about.
+     * @param {string} [refusal] */
+    const tell = (refusal = "") => {
+      const here = last.id === sheet.id;
+      undo.say(refusal || last.said, !!last.how);
+      sheet.undo.say(refusal || (here ? last.said : ""), here && !!last.how);
     };
-    /** @param {(basket: Basket) => Basket} how @param {string} message @param {((basket: Basket) => Basket) | null} [undoing] */
-    const change = (how, message, undoing = null) => {
+    /** Without a message, nothing is said and the last removal can still be undone.
+     * @param {string} id @param {(basket: Basket) => Basket} how @param {string} [message]
+     * @param {((basket: Basket) => Basket) | null} [undoing] @param {string} [otherwise] Said when it changes nothing. */
+    const change = (id, how, message = "", undoing = null, otherwise = GONE) => {
       let done = false;
       const { basket: next, saved } = changeBasket(all => { const after = how(all); done = after !== all; return after; });
-      say(!saved ? REFUSED : done ? message : GONE, saved && done ? undoing : null);
       hold(next);
+      if (saved && done && message) last = { id, said: message, how: undoing };
+      tell(!saved ? REFUSED : done ? "" : otherwise);
     };
-    const restore = () => { if (back) change(back, "Rétabli."); };
+    const restore = () => { if (last.how) change(last.id, last.how, "Rétabli.", null, FULL); };
     // Closing an article leaves the visitor on its case, or on what undoes its removal.
     sheet.element.addEventListener("close", () => {
+      if (!this.hasAttribute("open")) { handle.focus({ preventScroll: true }); return; }
       const its = [...items.querySelectorAll("button")].find(button => button.dataset.article === opened);
       (its ?? (undo.button.hidden ? title : undo.button)).focus();
     });
+    // Changed in another tab, or by another page of this tab before coming back to this one.
+    const reread = () => {
+      const open = sheet.id;
+      hold(savedBasket());
+      if (open && !sheet.id) undo.say("L’article ouvert a été retiré dans un autre onglet.", false);
+    };
 
     this.append(cart, sheet.element);
     hold(savedBasket());
     show(false);
     measure();
-    // Changed in another tab, or by another page of this tab before coming back to this one.
-    window.addEventListener("storage", event => { if (event.key === BASKET_KEY || event.key === null) hold(savedBasket()); });
-    window.addEventListener("pageshow", event => { if (event.persisted) hold(savedBasket()); });
+    window.addEventListener("storage", event => { if (event.key === BASKET_KEY || event.key === null) reread(); });
+    window.addEventListener("pageshow", event => { if (event.persisted) reread(); });
     // The window changes, in width or in height alone, or the text of the page changes size. A change
     // of height can make the cart lie flatter: it is measured again once it has stopped moving.
     window.addEventListener("resize", measure);

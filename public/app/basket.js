@@ -47,11 +47,11 @@ export function suggestedName(query, references) {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-/** The article these references most likely complete: the one with that name, otherwise one that already
- * holds one of them. @param {Basket} basket @param {string} name @param {readonly Reference[]} references */
+/** The article these references most likely complete: one that already holds one of them, otherwise the one
+ * with that name. @param {Basket} basket @param {string} name @param {readonly Reference[]} references */
 export function likelyArticle(basket, name, references) {
   const ids = new Set(references.map(r => r.id));
-  return basket.find(article => normalize(article.name) === normalize(name)) ?? basket.find(article => article.references.some(r => ids.has(r.id)));
+  return basket.find(article => article.references.some(r => ids.has(r.id))) ?? basket.find(article => normalize(article.name) === normalize(name));
 }
 
 /** These references, then the others, each once, with the latest price of each store.
@@ -111,10 +111,12 @@ export function removeReferenceOf(basket, id, reference) {
     .filter(article => article.references.length);
 }
 
-/** Undoes a removal: puts back what the article held, at its place, without losing what changed since.
+/** Undoes a removal: puts back what the article held, at its place, without losing what changed since. The same
+ * basket when there is no room left for it.
  * @param {Basket} basket @param {Article} article As it was. @param {number} at Its place. @returns {Basket} */
 export function putBack(basket, article, at) {
-  if (basket.some(a => a.id === article.id)) return changed(basket, article.id, now => ({ ...now, references: merged(article.references, now.references).slice(0, MAX_REFERENCES) }));
+  const now = basket.find(a => a.id === article.id);
+  if (now) return hasRoom(now, article.references) ? changed(basket, now.id, a => ({ ...a, references: merged(article.references, a.references) })) : basket;
   return basket.length >= MAX_ARTICLES ? basket : [...basket.slice(0, at), article, ...basket.slice(at)];
 }
 

@@ -70,10 +70,11 @@ export function selectionPanel(actions) {
     element,
     /** For after what was ticked went into the basket. */
     focusBasket() { focus(basket); },
-    /** @param {readonly Reference[]} selection @param {boolean} restorable @param {string} message @param {number} articles What the basket holds. */
-    show(selection, restorable, message, articles) {
+    /** @param {readonly Reference[]} selection @param {boolean} restorable @param {string} message @param {number} articles What the basket holds.
+     * @param {boolean} added Whether what can be restored was just put into the basket. */
+    show(selection, restorable, message, articles, added) {
       shown = selection;
-      const idle = !selection.length && !restorable, empty = idle && !articles && !message;
+      const idle = !selection.length && (!restorable || added), empty = idle && !articles && !message;
       element.toggleAttribute('data-empty', empty);
       // A status is read out each time it is written: only when it says something new.
       const label = !idle ? selectionLabel(selection.length) : articles ? `Panier : ${articleLabel(articles)}` : '';
@@ -81,6 +82,7 @@ export function selectionPanel(actions) {
       if (notice.textContent !== message) notice.textContent = message;
       add.hidden = clear.hidden = toggle.hidden = !selection.length;
       restore.hidden = !restorable;
+      restore.textContent = added ? 'Annuler l’ajout' : 'Rétablir';
       basket.hidden = !!selection.length || !articles;
       if (selection.length) draw(); else unfold(false);
     },

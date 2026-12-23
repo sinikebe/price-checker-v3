@@ -55,9 +55,9 @@ describe('filling the basket', () => {
     expect(addReferences(basket, 'm', many)[0]).toBe(mayo);
     expect(addReferences(basket, 'gone', [reference('ean:5')])).toBe(basket);
   });
-  it('recognises the article to complete by its name, then by a reference it holds', () => {
-    expect(likelyArticle(basket, 'MAYONNAISE', [reference('ean:3')])?.id).toBe('m');
-    expect(likelyArticle(basket, 'Boisson', [reference('ean:3')])?.id).toBe('l');
+  it('recognises the article to complete by a reference it holds, then by its name', () => {
+    expect(likelyArticle(basket, 'MAYONNAISE', [reference('ean:3')])?.id).toBe('l');
+    expect(likelyArticle(basket, 'MAYONNAISE', [reference('ean:9')])?.id).toBe('m');
     expect(likelyArticle(basket, 'Riz', [reference('ean:9')])).toBeUndefined();
   });
 });
@@ -78,6 +78,13 @@ describe('changing the basket', () => {
     expect(putBack(removeArticle(basket, 'm'), mayo, 0)).toEqual(basket);
     const since = renameArticle(addReferences(removeReferenceOf(basket, 'm', 'ean:1'), 'm', [reference('ean:7')]), 'm', 'Mayo');
     expect(putBack(since, mayo, 0)[0]).toMatchObject({ name: 'Mayo', references: [{ id: 'ean:1' }, { id: 'auchan:C2' }, { id: 'ean:7' }] });
+  });
+  it('puts nothing back rather than losing what came since, when there is no room left', () => {
+    const full = { ...mayo, references: Array.from({ length: MAX_REFERENCES }, (_, i) => reference(`auchan:C${100 + i}`)) };
+    const since = addReferences(removeReferenceOf([full], 'm', 'auchan:C100'), 'm', [reference('ean:7')]);
+    expect(putBack(since, full, 0)).toBe(since);
+    const crowded: Basket = Array.from({ length: MAX_ARTICLES }, (_, i) => ({ ...milk, id: String(i) }));
+    expect(putBack(crowded, mayo, 0)).toBe(crowded);
   });
 });
 

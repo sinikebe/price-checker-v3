@@ -3,12 +3,15 @@
 Un **article** du panier regroupe des références que le visiteur juge équivalentes. Il
 naît de la sélection faite dans la recherche ; aucun rapprochement n’est automatique.
 
-- **Ajouter.** « Ajouter au panier » crée un article, avec le texte cherché comme nom
-  proposé, ou complète un article existant. Celui qui porte ce nom, sinon celui qui
-  contient déjà une des références, est présélectionné. La sélection est ensuite vidée.
+- **Ajouter.** « Ajouter au panier » crée un article ou complète un article existant.
+  Le nom proposé est le texte cherché si les références cochées sont dans ses résultats,
+  sinon le nom de la première. L’article qui contient déjà une des références, sinon
+  celui qui porte ce nom, est présélectionné. La sélection est ensuite vidée ;
+  « Annuler l’ajout » la rend et retire du panier ce qui vient d’y entrer.
 - **Modifier.** Dans le chariot de l’accueil (`/#panier`), chaque case ouvre son article :
   nom, références avec leurs prix, retrait d’une référence, suppression de l’article.
-  Retirer la dernière référence supprime l’article. La dernière suppression se rétablit.
+  Retirer la dernière référence supprime l’article. La dernière suppression se rétablit,
+  tant que la page reste ouverte.
 - **Prix.** Le panier ne contacte jamais une enseigne. Il garde les prix lus pendant les
   recherches ; une recherche qui retrouve une de ses références renouvelle le prix. Un
   prix compte sans limite d’âge, sa couleur dit son ancienneté

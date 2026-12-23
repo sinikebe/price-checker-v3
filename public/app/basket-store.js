@@ -13,6 +13,11 @@ export function savedBasket() {
   try { return readBasket(localStorage.getItem(BASKET_KEY)) ?? []; } catch { return []; }
 }
 
+/** Whether there is nothing on the device that this version fails to read. */
+export function basketReadable() {
+  try { return readBasket(localStorage.getItem(BASKET_KEY)) !== null; } catch { return false; }
+}
+
 /**
  * Changes the saved basket. `saved` is false when the browser refused: nothing has changed then.
  * @param {(basket: Basket) => Basket} change Returns the same basket to leave it alone.
