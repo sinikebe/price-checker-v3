@@ -9,12 +9,12 @@ décrit pas la visibilité GitHub et doit être conservé.
 
 La V3 reprend les fonctionnalités utiles de la V2 une par une, après validation de leur intérêt. Lire le [README](README.md) et le code actuel avant de proposer une architecture. Les choix retenus sont un Worker TypeScript et un site en HTML, CSS et modules JavaScript avec types JSDoc, sans framework ni bundler. Une préparation statique insère le footer et sa version, puis génère le manifeste hors ligne dans `.site/` avant déploiement. Il n'y a pas de compte : les réglages restent sur l'appareil dans `localStorage`. La base de données sera choisie avec la première fonctionnalité qui en a besoin.
 
-La première interface présente le concept, un chariot contenant un panier d'exemple, une recherche de produits et un volet de sélection des magasins réels via l'extension. Le panier de `public/app/sample-basket.js` reste fictif : ne pas le présenter comme le panier de l'utilisateur. Les produits et prix sont lus à la demande dans les magasins choisis, sans stockage de catalogue. Les capacités annoncées par l'extension ne prouvent pas qu'un essai marchand a réussi ; distinguer tests simulés, affichage mobile et appareil Android réel.
+La première interface présente le concept, un chariot contenant le panier du visiteur, une recherche de produits et un volet de sélection des magasins réels via l'extension. Le panier est enregistré sur l'appareil et ne contacte jamais une enseigne : les prix sont lus uniquement pendant une recherche, à la demande, dans les magasins choisis, sans stockage de catalogue ([panier](docs/basket.md)). Les capacités annoncées par l'extension ne prouvent pas qu'un essai marchand a réussi ; distinguer tests simulés, affichage mobile et appareil Android réel.
 
 - Garder une solution simple, avec une dépendance ou une couche supplémentaire seulement lorsqu'un besoin actuel la justifie.
 - Valider le concept par des preuves de faisabilité (PoC) avant de généraliser. Ne pas importer en bloc le code, le schéma ou les données de la V2, ni ajouter une compatibilité V2 par anticipation.
 - Le développement de la V2 est en pause pendant cette évaluation. Ses instances de développement ne doivent pas être relancées sans demande ; sa production reste distincte et en service.
-- Le site et l'API doivent fonctionner sur Cloudflare Workers dans le cadre gratuit défini par le README. Ne pas ajouter un serveur à administrer ou une offre payante pour masquer une limite du PoC.
+- Le site et l'API doivent fonctionner sur Cloudflare Workers, dans le cadre de son offre gratuite. Ne pas ajouter un serveur à administrer ou une offre payante pour masquer une limite du PoC.
 - Les instructions explicites de l'utilisateur priment sur ce document. Respecter les décisions et autorisations déjà données ; ne pas demander de nouveau une confirmation acquise.
 
 ## Avant de commencer un sujet

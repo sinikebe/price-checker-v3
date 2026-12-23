@@ -158,6 +158,45 @@ dialog.settings::backdrop { background: rgb(0 0 0 / 0.4); }
   border-radius: 0.5rem;
 }
 .settings-body { overflow-wrap: anywhere; }
+
+/* A small dialog in the middle of the window: adding to the basket, one article of the basket. */
+dialog.sheet {
+  width: min(34rem, 100vw - 1.5rem);
+  max-width: none;
+  max-height: calc(100dvh - 1.5rem);
+  padding: 0;
+  color: var(--text);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  overflow-wrap: anywhere;
+}
+dialog.sheet::backdrop { background: rgb(0 0 0 / 0.4); }
+.sheet > * { padding: 1rem; }
+.sheet h2 { margin: 0; }
+.sheet header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.sheet p { margin: 0.75rem 0; }
+.sheet label { display: block; font-weight: 600; }
+.sheet input, .sheet select {
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.5rem 0.6rem;
+  font: inherit;
+  color: inherit;
+  background: var(--page);
+  border: 1px solid var(--rim);
+  border-radius: 0.5rem;
+}
+.sheet .hint { color: var(--muted); }
+.sheet .hint:empty, .sheet .refusal:empty { display: none; }
+.sheet .refusal { padding: 0.5rem 0.75rem; background: var(--surface); border-left: 4px solid var(--fresh-older); }
+.sheet .selection-list { max-height: none; }
+.undo-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
+.undo-line p { margin: 0.4rem 0; }
+.undo-line p:empty { margin: 0; }
+/* Over the wires of the cart, words need a ground. */
+.basket .undo-line p:not(:empty) { padding: 0.4rem 0.6rem; background: var(--page); border-radius: 0.4rem; }
+.basket .undo-line button { background: var(--page); }
 .settings button:disabled { opacity: 0.55; cursor: default; }
 .store-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
 .mode-button, .address-choices button, .settings-body > button {
@@ -299,18 +338,22 @@ pc-shelves { display: block; }
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.25rem 0.75rem;
+  /* With large text, the button goes under the prices instead of out of the window. */
+  flex-wrap: wrap;
   padding: 0.5rem 0;
   border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
+.selection-list li > div { flex: 1 1 10rem; min-width: 0; }
 .selection-list p { margin: 0.15rem 0; font-size: 0.95rem; }
 .selection-list button { flex: none; padding: 0.25rem 0.6rem; }
 /* A result that takes the focus is brought clear of the search above and of the selection below. */
 .gondolas :is(a, button, input), pc-shelves > p a { scroll-margin: var(--search-h, 0px) 0 var(--selection-h, 0px); }
 
 /* How old a price is. The words next to the dot say the same thing. */
-.fresh { white-space: nowrap; color: var(--muted); }
+/* The colour stays with its words when the line is too short for both. */
+.fresh { display: inline-block; color: var(--muted); }
 .fresh::before {
   content: "";
   display: inline-block;
@@ -477,6 +520,11 @@ body:has(.update) .selection { position: static; }
 @media (max-width: 40rem), (max-height: 40rem) {
   pc-shelves:has(.selection-list:not([hidden])) .product-search { position: relative; top: auto; }
   pc-shelves:has(.selection-list:not([hidden])) .gondolas :is(a, button, input) { scroll-margin-top: 0; }
+  .selection-bar { gap: 0.4rem 0.5rem; }
+  .selection-bar :is(a, button) { padding: 0.35rem 0.55rem; font-size: 0.9rem; }
+}
+@media (max-height: 40rem) {
+  .selection-list { max-height: 28dvh; }
 }
 
 .cart {
@@ -549,8 +597,8 @@ pc-cart[settled] .basket { overflow-y: auto; }
 .basket-head h2 { margin: 0; font-size: 1.4rem; }
 .basket-head h2:focus { outline: none; }
 /* What is written at the far end only shows once the view is turned down. */
-.basket-head, .basket-note { opacity: 0; transition: opacity 0.3s; }
-pc-cart[open] .basket-head, pc-cart[open] .basket-note { opacity: 1; }
+.basket-head, .basket-note, .basket .undo-line { opacity: 0; transition: opacity 0.3s; }
+pc-cart[open] :is(.basket-head, .basket-note, .undo-line) { opacity: 1; }
 .basket-note { margin: 0.5rem 0 1rem; padding: 0.4rem 0.6rem; font-size: 0.9rem; color: var(--muted); background: var(--page); border-radius: 0.4rem; }
 
 /* The wire sides of the cart, standing on its edges. Looking down into the cart, they fade out. */
@@ -587,11 +635,6 @@ pc-cart[open] .cart-wall { opacity: 0; }
 .cart-items li {
   flex: 0 0 7.6rem;
   display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 0.1rem;
-  padding: 0.7rem 0.5rem;
-  text-align: center;
   background: var(--page);
   border: 1px solid var(--line);
   border-radius: 0.7rem;
@@ -602,6 +645,23 @@ pc-cart[open] .cart-wall { opacity: 0; }
   transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 pc-cart[open] .cart-items li { transform: none; }
+/* Pushed, the cart shows the first articles only: more would hide the aisle. */
+pc-cart:not([open]) .cart-items li:nth-child(n + 9) { display: none; }
+.cart-item {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.1rem;
+  min-width: 0;
+  padding: 0.7rem 0.5rem;
+  text-align: center;
+  background: none;
+  border: 0;
+  border-radius: inherit;
+}
+.cart-item .item-name { max-width: 100%; overflow-wrap: anywhere; }
+pc-cart:not([open]) .item-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.cart-item:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .cart-items li:nth-child(3n + 1) { rotate: -2deg; }
 .cart-items li:nth-child(3n + 2) { rotate: 1.5deg; }
 .item-icon { font-size: 2.5rem; line-height: 1.1; }
@@ -650,7 +710,8 @@ pc-cart[open] .cart-handle-count { display: none; }
   /* A smaller cart on a phone, so the aisle keeps most of the window. */
   :root { --wall: 2.6rem; }
   .cart-items { gap: 0.5rem; }
-  .cart-items li { flex-basis: 5.9rem; padding: 0.5rem 0.3rem; font-size: 0.85rem; }
+  .cart-items li { flex-basis: 5.9rem; font-size: 0.85rem; }
+  .cart-item { padding: 0.5rem 0.3rem; }
   .item-icon { font-size: 1.9rem; }
 }
 

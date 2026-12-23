@@ -1,0 +1,37 @@
+// @ts-check
+/* One reference in a list, the same in the selection and in the basket: what it is, and each price read for
+ * it with what it holds for and how old it is. */
+import { el } from './dom.js';
+import { freshness } from './freshness.js';
+import { sortedPrices } from './selection.js';
+
+/** @typedef {import('./selection.js').Reference} Reference */
+
+export const modeName = { drive: 'Drive', delivery: 'Livraison' };
+const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
+
+/** How old a price is: a colour, and the same thing in words.
+ * @param {string} at */
+function age(at) {
+  const { level, label } = freshness(at);
+  const mark = el('span', { className: 'fresh', textContent: label, title: `Prix lu le ${new Date(at).toLocaleString('fr-FR')}` });
+  mark.dataset.level = level;
+  return mark;
+}
+
+/** What a price holds for: its store, its mode and, for a delivery, its destination.
+ * @param {import('./selection.js').SeenPrice} p */
+const place = p => `${p.name} · ${modeName[p.channel]}${p.area ? ' ' + p.area : ''}${p.catalogue ? ' (mode à confirmer)' : ''} : `;
+
+/** @param {Reference} reference @param {() => void} remove */
+export function referenceItem(reference, remove) {
+  const button = el('button', { type: 'button', className: 'secondary', textContent: 'Retirer', ariaLabel: `Retirer ${reference.name}` });
+  button.dataset.reference = reference.id;
+  button.addEventListener('click', remove);
+  return el('li', {},
+    el('div', {}, el('strong', { textContent: reference.name }), ' ',
+      el('span', { className: 'hint', textContent: [reference.brand, reference.quantity].filter(Boolean).join(' · ') }),
+      ...sortedPrices(reference).map(p => el('p', {}, place(p),
+        el('strong', { textContent: p.price === null ? 'indisponible' : euros.format(p.price) }), p.unit ? ` · ${p.unit} ` : ' ', age(p.at)))),
+    button);
+}
