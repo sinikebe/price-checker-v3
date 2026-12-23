@@ -94,7 +94,7 @@ export function articleSheet(actions) {
     const typed = articleName(name.value);
     if (typed && typed !== shown.name) actions.rename(shown.id, typed);
     // As it was saved, without the spaces around it, or as it was when it is emptied.
-    if (shown && (!typed || typed === shown.name)) name.value = shown.name;
+    if (shown && (!typed || typed === shown.name)) { name.value = shown.name; renamed = false; }
   };
   /** What is typed and not saved yet counts when the visitor leaves the article, unless the value saved is newer: only
    * validating it replaces that one. @param {boolean} forGood */
@@ -102,15 +102,15 @@ export function articleSheet(actions) {
     refused = [];
     leaving = forGood;
     if (shown) {
-      if (renamed) noted(name.value, shown.name, MOVED); else rename();
+      if (renamed && articleName(name.value)) noted(name.value, shown.name, MOVED); else rename();
       keepAnswers();
       need.leave();
     }
     leaving = false;
     return refused;
   };
-  name.addEventListener('change', () => { if (!renamed) rename(); });
-  name.addEventListener('input', () => { const typed = articleName(name.value); if (!typed || typed === shown?.name) renamed = false; });
+  name.addEventListener('change', () => { if (!renamed || !articleName(name.value)) rename(); });
+  name.addEventListener('input', () => { if (articleName(name.value) === shown?.name) renamed = false; });
   form.addEventListener('submit', event => { event.preventDefault(); rename(); name.blur(); });
   close.addEventListener('click', () => element.close());
   closeFromOutside(element);
@@ -192,7 +192,7 @@ export function articleSheet(actions) {
       // What is being typed stays.
       const typed = articleName(name.value), changed = !!shown && shown.name !== article.name;
       if (changed && typed === shown?.name) name.value = article.name;
-      renamed = !!typed && typed !== article.name && typed !== shown?.name && (renamed || changed);
+      renamed = typed !== article.name && typed !== shown?.name && (renamed || changed);
       shown = article;
       need.show(article, false);
       draw();

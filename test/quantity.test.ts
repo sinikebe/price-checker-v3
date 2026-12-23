@@ -72,6 +72,11 @@ describe('a count that is not certain', () => {
     expect(['environ 4 pièces', '4 tranches (plein air)', '1 pot de 470 g', '12 + 4 rouleaux', 'barquette de 400 - 500 g', '1 sachet de 10 madeleines', '33 x 33 cm'].map(text => proposed(text))).toEqual([4, 4, 1, null, null, null, null]);
     expect(proposed('12 + 4 rouleaux', [seen(4.8, '0,30 €/pièce')])).toBe(16);
   });
+  it('stays a question when the name announces free pieces, even at a price that agrees', () => {
+    const named = (name: string) => contentOf(reference('12 rouleaux', [seen(4.8, '0,40 €/pièce')], { name }), 'piece').milli;
+    expect(named('Papier toilette 12 rouleaux = 24 standards')).toBe(12_000);
+    for (const name of ['Papier toilette 12 rouleaux + 4 offerts', 'Papier toilette 12 rouleaux dont 4 gratuits']) expect(named(name), name).toBe(null);
+  });
   it('stays a question when the price by the piece agrees with one of the numbers', () => {
     for (const [text, price, by, proposal] of [['12 + 4 rouleaux', 4.8, '0,40 €/pièce', 12], ['12 rouleaux + 4 offerts', 4.8, '0,40 €/pièce', 12], ['6 rouleaux + offerts', 3, '0,50 €/pièce', 6], ['2 à 3 pièces', 3, '1,00 €/pièce', 3],
       ['environ 4 pièces', 4, '1,00 €/pièce', 4], ['10 ou 11 œufs', 1.05, '0,10 €/pièce', 11], ['1 sachet de 10 madeleines', 2, '0,20 €/pièce', 10], ['2 x 44 couches', 20, '0,23 €/pièce', 87]] as const)

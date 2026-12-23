@@ -159,7 +159,8 @@ export function contentOf(reference, unit) {
     if (written) {
       // The name may say otherwise. "La pièce" is how a product is sold as much as what it holds: any number is a doubt.
       const { any, pieces } = namedNumbers(reference.name), [only] = pieces;
-      const confirmed = PIECES_SAID.test(fold(reference.quantity)) && same.some(by => agrees(by, written * 1000));
+      // Shops do not always count what is free: with "+ 4 offerts" in the name, the price settles nothing.
+      const confirmed = PIECES_SAID.test(fold(reference.quantity)) && !VAGUE.test(fold(reference.name)) && same.some(by => agrees(by, written * 1000));
       if (confirmed || (written === 1 ? any : pieces).every(count => count === written)) milli = written * 1000;
       else if (written === 1 && any.length === 1 && only && only <= MOST.piece) proposal = only;
     }
