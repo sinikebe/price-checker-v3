@@ -2,6 +2,7 @@
 /* The references ticked in the search results, kept from one search to the next with the prices those
  * searches showed. Prices are only ever read while searching: nothing here asks a shop for anything.
  * No DOM and no storage here, so it can be tested on its own. */
+import { readHolds } from './quantity.js';
 import { MAX_SELECTED, record, storeId, text } from './stores.js';
 
 /** @typedef {import('./stores.js').Store} Store */
@@ -11,7 +12,8 @@ import { MAX_SELECTED, record, storeId, text } from './stores.js';
  * `catalogue` a price of the store whose mode was not confirmed. `price` is null when the product was unavailable.
  * @typedef {{store: string, name: string, channel: import('./retailers.js').Channel, area: string, catalogue: boolean,
  *   price: number | null, unit: string, at: string}} SeenPrice */
-/** @typedef {{id: string, name: string, brand: string, quantity: string, prices: SeenPrice[]}} Reference */
+/** `quantity` is the text of the packaging; `holds`, in the basket, what the visitor said a package holds.
+ * @typedef {{id: string, name: string, brand: string, quantity: string, holds?: import('./quantity.js').Holds, prices: SeenPrice[]}} Reference */
 
 /** Where the selection is kept: for this tab, until it is closed. */
 export const SELECTION_KEY = 'price-checker.selection';
@@ -119,7 +121,8 @@ export function readReferences(value) {
     /** @type {Map<string, SeenPrice>} */
     const prices = new Map();
     for (const price of item.prices.slice(0, MAX_PRICES).map(parsePrice)) if (price) prices.set(price.store, price);
-    references.set(item.id, { id: item.id, name: item.name, brand: item.brand, quantity: item.quantity, prices: [...prices.values()] });
+    const holds = readHolds(item.holds);
+    references.set(item.id, { id: item.id, name: item.name, brand: item.brand, quantity: item.quantity, ...(holds && { holds }), prices: [...prices.values()] });
   }
   return [...references.values()];
 }

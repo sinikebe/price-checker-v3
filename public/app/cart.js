@@ -1,11 +1,12 @@
 // @ts-check
 /* The cart of the home page, seen from behind its handle as when pushing it. Its handle turns the view
  * down onto what it holds, and back up. It holds the basket saved on the device. */
-import { BASKET_KEY, articleLabel, putBack, referenceLabel, removeArticle, removeReferenceOf, renameArticle } from "./basket.js";
+import { BASKET_KEY, articleLabel, putBack, referenceLabel, removeArticle, removeReferenceOf, renameArticle, setHolds, setNeed } from "./basket.js";
 import { articleSheet, undoLine } from "./basket-article.js";
 import { basketReadable, changeBasket, savedBasket } from "./basket-store.js";
 import { el } from "./dom.js";
 import "./header.js";
+import { needLabel, typedAmount } from "./quantity.js";
 import { STORAGE_KEY, parseSelection } from "./stores.js";
 
 /** @typedef {import("./basket.js").Basket} Basket */
@@ -118,6 +119,8 @@ class Cart extends HTMLElement {
 
     const sheet = articleSheet({
       rename: (id, name) => { change(id, all => renameArticle(all, id, name)); },
+      need: (id, raw, unit) => typed(id, raw, unit, (all, amount) => setNeed(all, id, amount === null ? null : { amount, unit })),
+      holds: (id, reference, raw, unit) => typed(id, raw, unit, (all, amount) => setHolds(all, id, reference, unit, amount)),
       removeReference: (id, reference) => {
         const at = articles.findIndex(a => a.id === id), article = articles[at], gone = article?.references.find(r => r.id === reference);
         if (article && gone) change(id, all => removeReferenceOf(all, id, reference), `« ${gone.name} » retirée de « ${article.name} ».`, all => putBack(all, article, at));
@@ -138,7 +141,7 @@ class Cart extends HTMLElement {
     const hold = next => {
       articles = next;
       count.textContent = articleLabel(articles.length);
-      note.textContent = articles.length ? "Touchez un article pour voir ses prix, le renommer ou le supprimer."
+      note.textContent = articles.length ? "Touchez un article pour voir ses prix, indiquer la quantité voulue, le renommer ou le supprimer."
         : !basketReadable() ? "Le panier enregistré sur cet appareil ne peut pas être lu."
         : "Votre panier est vide. Cochez des produits dans la recherche, puis ajoutez-les au panier.";
       const on = items.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.article : undefined;
@@ -146,6 +149,8 @@ class Cart extends HTMLElement {
         const button = el("button", { type: "button", className: "cart-item" },
           el("span", { className: "item-icon", ariaHidden: "true", textContent: "📦" }),
           el("span", { className: "item-name", textContent: article.name }),
+          // On a narrow case, the unit may go under the number.
+          ...(article.need ? [el("span", { className: "item-need", textContent: needLabel(article.need).replace("\u00a0", " ") })] : []),
           el("span", { className: "item-quantity", textContent: referenceLabel(article.references.length) }));
         button.dataset.article = article.id;
         button.addEventListener("click", () => {
@@ -169,15 +174,32 @@ class Cart extends HTMLElement {
       undo.say(refusal || last.said, !!last.how);
       sheet.undo.say(refusal || (here ? last.said : ""), here && !!last.how);
     };
+    /** Changes the saved basket and shows it. @param {(basket: Basket) => Basket} how @param {string} [otherwise] Said when it
+     * changes nothing. @returns {string} Why it was not done, if it was not. */
+    const apply = (how, otherwise = GONE) => {
+      let done = false;
+      const { basket: next, saved } = changeBasket(all => { const after = how(all); done = after !== all; return after; });
+      hold(next);
+      return !saved ? REFUSED : done ? "" : otherwise;
+    };
     /** Without a message, nothing is said and the last removal can still be undone.
      * @param {string} id @param {(basket: Basket) => Basket} how @param {string} [message]
      * @param {((basket: Basket) => Basket) | null} [undoing] @param {string} [otherwise] Said when it changes nothing. */
     const change = (id, how, message = "", undoing = null, otherwise = GONE) => {
-      let done = false;
-      const { basket: next, saved } = changeBasket(all => { const after = how(all); done = after !== all; return after; });
-      hold(next);
-      if (saved && done && message) last = { id, said: message, how: undoing };
-      tell(!saved ? REFUSED : done ? "" : otherwise);
+      const refusal = apply(how, otherwise);
+      if (!refusal && message) last = { id, said: message, how: undoing };
+      tell(refusal);
+    };
+    /** Saves a number typed in an article. Why it is refused is said next to its field or, once the article is
+     * closed, in the cart. @param {string} id @param {string} raw @param {import("./quantity.js").Unit} unit
+     * @param {(basket: Basket, amount: number | null) => Basket} how @returns {string} */
+    const typed = (id, raw, unit, how) => {
+      const { amount, refusal: wrong } = typedAmount(raw, unit), refusal = wrong || apply(all => how(all, amount));
+      if (refusal && !sheet.element.open) {
+        const name = articles.find(a => a.id === id)?.name;
+        undo.say(wrong && name ? `« ${raw.trim()} » n’a pas été gardé pour « ${name} ». ${wrong}` : refusal, !!last.how);
+      }
+      return refusal;
     };
     const restore = () => { if (last.how) change(last.id, last.how, "Rétabli.", null, FULL); };
     // Closing an article leaves the visitor on its case, or on what undoes its removal.

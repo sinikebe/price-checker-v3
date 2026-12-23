@@ -9,7 +9,8 @@ naît de la sélection faite dans la recherche ; aucun rapprochement n’est aut
   celui qui porte ce nom, est présélectionné. La sélection est ensuite vidée ;
   « Annuler l’ajout » la rend et retire du panier ce qui vient d’y entrer.
 - **Modifier.** Dans le chariot de l’accueil (`/#panier`), chaque case ouvre son article :
-  nom, références avec leurs prix, retrait d’une référence, suppression de l’article.
+  nom, quantité voulue, références avec leurs prix, retrait d’une référence, suppression
+  de l’article.
   Retirer la dernière référence supprime l’article. La dernière suppression se rétablit,
   tant que la page reste ouverte.
 - **Prix.** Le panier ne contacte jamais une enseigne. Il garde les prix lus pendant les
@@ -20,11 +21,44 @@ naît de la sélection faite dans la recherche ; aucun rapprochement n’est aut
 
 Une référence peut être dans deux articles : chacun garde la sienne.
 
+## Quantité voulue
+
+Un article peut avoir une quantité voulue : un nombre entier, de 1 à 1 000 000 g ou ml, ou
+de 1 à 999 pièces. Sans quantité, rien n’est calculé ni demandé. Avec une quantité, chaque
+prix indique le nombre de contenants à acheter et ce qui sera payé. Les règles sont dans
+`public/app/quantity.js`.
+
+- **Contenants entiers.** Pour 1 000 g, un pot de 470 g à 1,25 € donne 3 contenants
+  (1 410 g) et 3,75 €. Le coût au prorata n’est pas affiché. Lots et avantages de carte ne
+  sont pas comptés : ils ne font pas partie des informations reçues d’une recherche.
+- **Contenu lu.** Le texte de l’emballage est comparé au prix divisé par le prix unitaire,
+  arrondis compris. S’ils concordent, ou si le prix unitaire manque, le texte compte. Un
+  nombre tiré d’un texte plus long ou du nom (« 75 lavages 1,5l ») ne compte que si un prix
+  unitaire le confirme.
+- **Pièces.** C’est le nombre écrit sur l’emballage : « boîte de 6 », « 4 pots de 125 g »,
+  « x12 ». Lavages, doses et portions ne sont pas des pièces.
+- **Contenu demandé.** Le visiteur est interrogé si le contenu est absent ou ambigu, si le
+  prix unitaire d’un magasin le contredit, ou si aucun nombre de pièces n’est écrit. Un
+  nombre de pièces peut être proposé, il ne compte qu’une fois confirmé. En cas de
+  désaccord, seul le prix du magasin concerné n’est pas calculé.
+- **Réponse du visiteur.** Elle passe avant toute lecture, vaut pour tous les magasins et
+  pour une seule unité, et se change ou s’efface avec « Modifier ».
+- **Jamais de conversion** entre g, ml et pièces, ni de total à zéro : un produit
+  indisponible, vendu dans une autre unité ou au contenu inconnu n’est pas calculé, et
+  l’interface dit pourquoi.
+
+Un nombre est enregistré par « Valider », par Entrée ou en quittant l’article, pas quand son
+champ perd le focus : la liste serait redessinée sous le bouton que le visiteur touche.
+
 ## Données locales
 
 `price-checker.basket` (`localStorage`) contient `{ v: 1, articles }`. Un article a un
 identifiant aléatoire, un nom de 80 caractères au plus et une à 50 références, au format
 de la sélection. Limite : 100 articles. Rien n’est envoyé au Worker.
+
+Deux champs facultatifs s’y ajoutent : `need: { amount, unit }` sur l’article et
+`holds: { g?, ml?, piece? }`, les réponses du visiteur, sur une référence. Un champ invalide
+est ignoré seul. Un panier enregistré sans eux reste valable.
 
 - **Plusieurs onglets.** Chaque action relit le panier enregistré, s’y applique, puis
   l’écrit : un onglet n’écrase pas le travail d’un autre. Les onglets ouverts se mettent
@@ -34,4 +68,9 @@ de la sélection. Limite : 100 articles. Rien n’est envoyé au Worker.
   `price-checker.basket.illisible` avant d’être remplacé. Un article illisible est écarté
   seul.
 
-Les quantités et les totaux par magasin ne sont pas encore calculés.
+- **Limite : ancienne version encore ouverte.** Un onglet resté sur une version du site
+  d’avant les quantités lit le panier, mais efface quantités et réponses de tous les articles
+  dès qu’il y écrit, y compris quand une recherche renouvelle un prix. Accepter la mise à jour
+  recharge tous les onglets.
+
+Les totaux par magasin ne sont pas encore calculés.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_ARTICLES, MAX_NAME, addArticle, addReferences, articleLabel, articleName, hasRoom, likelyArticle, observeBasket, putBack, readBasket, removeArticle,
-  removeReferenceOf, renameArticle, storesWithoutPrice, suggestedName, writeBasket, type Basket } from '../public/app/basket.js';
+  removeReferenceOf, renameArticle, setHolds, setNeed, storesWithoutPrice, suggestedName, writeBasket, type Basket } from '../public/app/basket.js';
 import type { Offer, Results } from '../public/app/products.js';
 import { MAX_REFERENCES, type Reference } from '../public/app/selection.js';
 import { storeId, type Store } from '../public/app/stores.js';
@@ -88,6 +88,34 @@ describe('changing the basket', () => {
   });
 });
 
+describe('the quantity wanted', () => {
+  const need = { amount: 1000, unit: 'g' } as const;
+  const wanted = setHolds(setNeed(basket, 'm', need), 'm', 'ean:1', 'g', 440);
+  it('is set, changed and taken away, on its article alone', () => {
+    expect(wanted[0]).toEqual({ ...mayo, need, references: [{ ...mayo.references[0], holds: { g: 440 } }, mayo.references[1]] });
+    expect(wanted[1]).toBe(milk);
+    expect(setNeed(wanted, 'm', { amount: 2, unit: 'piece' })[0]?.need).toEqual({ amount: 2, unit: 'piece' });
+    expect(setHolds(setNeed(wanted, 'm', null), 'm', 'ean:1', 'g', null)).toEqual(basket);
+    expect(setHolds(wanted, 'm', 'ean:1', 'piece', 2)[0]?.references[0]?.holds).toEqual({ g: 440, piece: 2 });
+    for (const same of [setNeed(basket, 'gone', need), setHolds(basket, 'gone', 'ean:1', 'g', 1), setHolds(basket, 'm', 'gone', 'g', 1)]) expect(same).toBe(basket);
+  });
+  it('stays with what the visitor said of the packages when anything else changes', () => {
+    const offer: Offer = { ean: '3560070937059', ean_options: [], reference: '', name: 'Mayonnaise', brand: '', quantity: '', url: 'https://www.coursesu.com/p', price: 1.1, available: true, unit_price_label: '' };
+    const held = setHolds(setNeed([{ ...mayo, references: [reference('ean:03560070937059'), reference('ean:1')] }], 'm', need), 'm', 'ean:03560070937059', 'g', 440);
+    const after = [renameArticle(held, 'm', 'Mayo'), addReferences(held, 'm', [reference('ean:03560070937059', [seen(u, 1, early)]), reference('ean:9')]),
+      removeReferenceOf(held, 'm', 'ean:1'), observeBasket(held, u, { items: [offer], partial: false, skipped: 0, catalogue: false, observedAt: late }), readBasket(writeBasket(held))!];
+    for (const [at, next] of after.entries()) { expect(next[0]?.need, String(at)).toEqual(need); expect(next[0]?.references[0]?.holds, String(at)).toEqual({ g: 440 }); expect(next, String(at)).not.toBe(held); }
+  });
+  it('comes back with an article put back, and what changed since is not undone with it', () => {
+    expect(putBack(removeArticle(wanted, 'm'), wanted[0]!, 0)).toEqual(wanted);
+    // Taken out with its answer; meanwhile the quantity and the answer of another reference changed.
+    const before = setHolds(wanted, 'm', 'auchan:C2', 'g', 500), without = removeReferenceOf(before, 'm', 'ean:1');
+    const since = setNeed(setHolds(without, 'm', 'auchan:C2', 'g', 250), 'm', { amount: 3, unit: 'piece' });
+    expect(putBack(since, before[0]!, 0)[0]).toMatchObject({ need: { amount: 3, unit: 'piece' }, references: [{ id: 'ean:1', holds: { g: 440 } }, { id: 'auchan:C2', holds: { g: 250 } }] });
+    expect(putBack(setHolds(without, 'm', 'auchan:C2', 'g', null), before[0]!, 0)[0]?.references[1]).toEqual(mayo.references[1]);
+  });
+});
+
 describe('the prices of the basket', () => {
   const offer: Offer = { ean: '3560070937059', ean_options: [], reference: '', name: 'Mayonnaise', brand: '', quantity: '', url: 'https://www.coursesu.com/p', price: 1.1, available: true, unit_price_label: '' };
   const results: Results = { items: [offer], partial: false, skipped: 0, catalogue: false, observedAt: late };
@@ -109,6 +137,10 @@ describe('reading the basket back', () => {
   it('restores what was saved', () => {
     expect(readBasket(writeBasket(basket))).toEqual(basket);
     expect(readBasket(null)).toEqual([]);
+  });
+  it('leaves out a quantity or an answer it cannot read, not the article', () => {
+    const raw = JSON.stringify({ v: 1, articles: [{ ...mayo, need: { amount: 1.5, unit: 'g' }, references: [{ ...mayo.references[0], holds: { g: 'x' } }, mayo.references[1]] }, { ...milk, need: null }] });
+    expect(readBasket(raw)).toEqual(basket);
   });
   it('says when it cannot read a basket, instead of taking it for an empty one', () => {
     for (const raw of ['oops', '[]', '{}', '{"v":2,"articles":[]}', '{"v":1}']) expect(readBasket(raw), raw).toBeNull();

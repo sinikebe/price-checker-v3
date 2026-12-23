@@ -2,13 +2,15 @@
 /* The basket: articles, each made of references the visitor considers equivalent, with the prices already
  * read while searching. Nothing here asks a shop for anything. No DOM and no storage here, so it can be
  * tested on its own. */
+import { readNeed } from './quantity.js';
 import { MAX_REFERENCES, observe, readReferences } from './selection.js';
 import { record, storeId, text } from './stores.js';
 import { normalize } from './text.js';
 
 /** @typedef {import('./selection.js').Reference} Reference */
 /** @typedef {import('./stores.js').Store} Store */
-/** @typedef {{id: string, name: string, references: readonly Reference[]}} Article */
+/** `need` is the quantity wanted, when the visitor said one.
+ * @typedef {{id: string, name: string, need?: import('./quantity.js').Need, references: readonly Reference[]}} Article */
 /** @typedef {readonly Article[]} Basket */
 
 /** Where the basket is kept on the device. */
@@ -98,6 +100,24 @@ export function renameArticle(basket, id, raw) {
   return name ? changed(basket, id, article => ({ ...article, name })) : basket;
 }
 
+/** The basket with the quantity wanted for an article, or without one. @param {Basket} basket @param {string} id
+ * @param {import('./quantity.js').Need | null} need */
+export function setNeed(basket, id, need) {
+  return changed(basket, id, ({ need: _, ...article }) => (need ? { ...article, need } : article));
+}
+
+/** The basket with what the visitor says one package of a reference holds, or back to what the shops write.
+ * @param {Basket} basket @param {string} id @param {string} reference @param {import('./quantity.js').Unit} unit @param {number | null} amount
+ * @returns {Basket} */
+export function setHolds(basket, id, reference, unit, amount) {
+  if (!basket.some(article => article.id === id && article.references.some(r => r.id === reference))) return basket;
+  return changed(basket, id, article => ({ ...article, references: article.references.map(r => {
+    if (r.id !== reference) return r;
+    const { holds: { [unit]: _, ...others } = {}, ...rest } = r, holds = amount === null ? others : { ...others, [unit]: amount };
+    return Object.keys(holds).length ? { ...rest, holds } : rest;
+  }) }));
+}
+
 /** @param {Basket} basket @param {string} id @returns {Basket} */
 export function removeArticle(basket, id) {
   return basket.some(article => article.id === id) ? basket.filter(article => article.id !== id) : basket;
@@ -116,7 +136,8 @@ export function removeReferenceOf(basket, id, reference) {
  * @param {Basket} basket @param {Article} article As it was. @param {number} at Its place. @returns {Basket} */
 export function putBack(basket, article, at) {
   const now = basket.find(a => a.id === article.id);
-  if (now) return hasRoom(now, article.references) ? changed(basket, now.id, a => ({ ...a, references: merged(article.references, a.references) })) : basket;
+  // What is still there may have changed since: only what is gone comes back as it was.
+  if (now) return hasRoom(now, article.references) ? changed(basket, now.id, a => ({ ...a, references: merged(article.references.map(r => a.references.find(kept => kept.id === r.id) ?? r), a.references) })) : basket;
   return basket.length >= MAX_ARTICLES ? basket : [...basket.slice(0, at), article, ...basket.slice(at)];
 }
 
@@ -157,8 +178,8 @@ export function readBasket(raw) {
   for (const item of value.articles) {
     if (articles.size >= MAX_ARTICLES) break;
     if (!record(item) || !text(item.id, 60) || articles.has(item.id) || !text(item.name, MAX_NAME)) continue;
-    const references = readReferences(item.references);
-    if (references.length) articles.set(item.id, { id: item.id, name: item.name, references });
+    const references = readReferences(item.references), need = readNeed(item.need);
+    if (references.length) articles.set(item.id, { id: item.id, name: item.name, ...(need && { need }), references });
   }
   return [...articles.values()];
 }

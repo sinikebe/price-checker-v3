@@ -42,9 +42,11 @@ Choix faits jusqu'ici :
 | `public/app/store-locator.js` | Contrat de recherche de magasins avec l’extension, annulation et attente bornée |
 | `public/app/cart.js` | Chariot de la page d'accueil (`<pc-cart>`) : fermé, il montre ses produits ; ouvert, il affiche le panier |
 | `public/app/basket.js` | Règles du panier : articles, références équivalentes, prix, relecture ; sans interface, donc testable seul |
+| `public/app/quantity.js` | Contenu d'un emballage et nombre de contenants pour la quantité voulue ; sans interface, donc testable seul |
 | `public/app/basket-store.js` | Lecture et écriture du panier sur l'appareil |
 | `public/app/basket-add.js` | Fenêtre « Ajouter au panier » de la page Produits |
 | `public/app/basket-article.js` | Fenêtre d'un article du panier |
+| `public/app/basket-quantity.js` | Quantité voulue et contenu des emballages, dans la fenêtre d'un article |
 | `public/app/reference-item.js` | Une référence et ses prix, commune à la sélection et au panier |
 | `public/produits.html`, `public/app/shelves.js` | Recherche explicite dans les magasins choisis ; la requête est dans l'adresse (`?q=`) |
 | `public/app/products.js` | Validation des offres et de leur magasin/mode |

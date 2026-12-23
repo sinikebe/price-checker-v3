@@ -8,7 +8,7 @@ import { sortedPrices } from './selection.js';
 /** @typedef {import('./selection.js').Reference} Reference */
 
 export const modeName = { drive: 'Drive', delivery: 'Livraison' };
-const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
+export const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
 
 /** How old a price is: a colour, and the same thing in words.
  * @param {string} at */
@@ -23,15 +23,17 @@ function age(at) {
  * @param {import('./selection.js').SeenPrice} p */
 const place = p => `${p.name} · ${modeName[p.channel]}${p.area ? ' ' + p.area : ''}${p.catalogue ? ' (mode à confirmer)' : ''} : `;
 
-/** @param {Reference} reference @param {() => void} remove */
-export function referenceItem(reference, remove) {
+/** @param {Reference} reference @param {() => void} remove
+ * @param {{content: HTMLElement, packages: (seen: import('./selection.js').SeenPrice) => Node | string}} [wanted] For a
+ * quantity wanted: what a package holds, and what each price comes to. */
+export function referenceItem(reference, remove, wanted) {
   const button = el('button', { type: 'button', className: 'secondary', textContent: 'Retirer', ariaLabel: `Retirer ${reference.name}` });
   button.dataset.reference = reference.id;
   button.addEventListener('click', remove);
   return el('li', {},
     el('div', {}, el('strong', { textContent: reference.name }), ' ',
-      el('span', { className: 'hint', textContent: [reference.brand, reference.quantity].filter(Boolean).join(' · ') }),
+      el('span', { className: 'hint', textContent: [reference.brand, reference.quantity].filter(Boolean).join(' · ') }), wanted?.content ?? '',
       ...sortedPrices(reference).map(p => el('p', {}, place(p),
-        el('strong', { textContent: p.price === null ? 'indisponible' : euros.format(p.price) }), p.unit ? ` · ${p.unit} ` : ' ', age(p.at)))),
+        el('strong', { textContent: p.price === null ? 'indisponible' : euros.format(p.price) }), p.unit ? ` · ${p.unit} ` : ' ', age(p.at), wanted?.packages(p) ?? ''))),
     button);
 }

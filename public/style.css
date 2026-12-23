@@ -188,8 +188,17 @@ dialog.sheet::backdrop { background: rgb(0 0 0 / 0.4); }
   border-radius: 0.5rem;
 }
 .sheet .hint { color: var(--muted); }
+/* A number, its unit and their button. With large text they go under one another. */
+.sheet .amount { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.25rem; }
+.sheet .amount > * { width: auto; margin: 0; }
+.sheet .amount input { flex: 1 1 5rem; min-width: 0; }
+.sheet .need p { margin: 0.4rem 0; }
+.content { margin: 0.35rem 0; font-size: 0.95rem; }
+.content label { font-weight: 400; }
+.content form { margin-top: 0.35rem; }
+.packages { display: block; padding-left: 0.75rem; }
 .sheet .hint:empty, .sheet .refusal:empty { display: none; }
-.sheet .refusal { padding: 0.5rem 0.75rem; background: var(--surface); border-left: 4px solid var(--fresh-older); }
+.sheet .refusal { color: var(--text); padding: 0.5rem 0.75rem; background: var(--surface); border-left: 4px solid var(--fresh-older); }
 .sheet .selection-list { max-height: none; }
 .undo-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
 .undo-line p { margin: 0.4rem 0; }
@@ -666,6 +675,7 @@ pc-cart:not([open]) .item-name { display: -webkit-box; -webkit-box-orient: verti
 .cart-items li:nth-child(3n + 2) { rotate: 1.5deg; }
 .item-icon { font-size: 2.5rem; line-height: 1.1; }
 .item-name { font-weight: 600; line-height: 1.25; }
+.item-need { max-width: 100%; font-size: 0.95em; line-height: 1.25; overflow-wrap: anywhere; }
 .item-quantity { font-size: 0.9rem; color: var(--muted); }
 
 /* The part of the closed cart that is in view: clicking it looks into the cart, like its handle. */
