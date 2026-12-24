@@ -41,6 +41,13 @@ describe('the basket in one store', () => {
     ], [a]);
     expect(total?.oldest).toBe('2026-12-20T00:30:00+02:00');
   });
+  it('is about right when one of its packages only holds about what it says', () => {
+    const [sure, about] = [reference([seen(a, 3), seen(b, 3)], '500 g'), reference([seen(a, 2)], 'environ 500 g')], need: Need = { amount: 500, unit: 'g' };
+    const total = (...references: Reference[][]) => basketTotals(references.map((all, i) => article(`Article ${i}`, all, need)), [a])[0];
+    expect([total([about], [sure])?.about, total([sure], [sure])?.about, total([about, reference([seen(a, 1)], '500 g')])?.about]).toEqual([true, false, false]);
+    // One package, whatever it holds.
+    expect(basketTotals([article('Pain', [about])], [a])[0]?.about).toBe(false);
+  });
   it('says when the mode of a price it counts is still to confirm', () => {
     const basket = [article('Lait', [reference([seen(a, 1, { catalogue: true }), seen(b, 1)]), reference([seen(b, 2, { catalogue: true })])]), article('Riz', [reference([seen(a, 1), seen(b, 1)])])];
     expect(basketTotals(basket, [a, b]).map(total => [total.store.key, total.cents, total.catalogue])).toEqual([['a', 200, true], ['b', 200, false]]);
@@ -64,6 +71,14 @@ describe('an article that is not counted', () => {
       expect(why([...references], need)[2]).toBe(reason);
       expect(why([...references].reverse(), need)[2]).toBe(reason);
     }
+  });
+  it('keeps what was seen of it, the oldest behind that reason, in any order', () => {
+    const on = (day: string, price: number | null = null, s = a) => reference([seen(s, price, { at: `2026-${day}T10:00:00.000Z` })], '1 l');
+    const day = (references: Reference[], wanted?: Need) => basketTotals([article('Lait', references, wanted)], [a])[0]?.missing[0]?.seen?.at.slice(5, 10);
+    for (const references of [[on('12-22'), on('06-05'), on('12-20')], [on('06-05'), on('12-22'), on('12-20')]]) expect(day(references)).toBe('06-05');
+    // Another reason, another price.
+    expect(day([on('06-05'), on('12-20', 2)], need)).toBe('12-20');
+    expect(basketTotals([article('Lait', [on('06-05', 2, b)])], [a])[0]?.missing[0]).toMatchObject({ why: 'unseen', seen: null });
   });
   it('is counted as soon as one of its references can be', () => {
     for (const other of [reference([seen(a, null)]), reference([seen(a, 0.5)], '1 l'), reference([seen(a, 0.5)])])

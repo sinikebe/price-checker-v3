@@ -6,6 +6,7 @@ import { contentLine, needForm } from './basket-quantity.js';
 import { closeFromOutside, el } from './dom.js';
 import { amountLabel, contentOf, packagesFor } from './quantity.js';
 import { euros, modeName, referenceItem } from './reference-item.js';
+import { areaOf } from './stores.js';
 
 /** @typedef {import('./basket.js').Article} Article */
 /** @typedef {import('./stores.js').Store} Store */
@@ -166,7 +167,7 @@ export function articleSheet(actions) {
         if (!list.contains(document.activeElement)) (line ?? (active.matches('input') ? close : buttons()[Math.min(place, list.children.length - 1)]))?.focus({ preventScroll: true });
       }
     }
-    const without = storesWithoutPrice(article, stores).map(store => `${store.name} (${modeName[store.channel]})`);
+    const without = storesWithoutPrice(article, stores).map(store => `${store.name} (${`${modeName[store.channel]} ${areaOf(store)}`.trim()})`);
     missing.hidden = !without.length;
     unseen.textContent = `Aucun prix lu chez ${without.join(', ')}. `;
     search.href = `/produits?q=${encodeURIComponent(article.name)}`;

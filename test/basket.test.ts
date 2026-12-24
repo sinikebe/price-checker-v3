@@ -131,6 +131,11 @@ describe('the prices of the basket', () => {
     expect(storesWithoutPrice(mayo, [inter, u])).toEqual([u]);
     expect(storesWithoutPrice({ ...mayo, references: [reference('ean:1', [seen(u, null, early)])] }, [u])).toEqual([]);
   });
+  it('do not include a price read for another delivery area, even under the same identity', () => {
+    const zone = (postcode: string, city: string): Store => ({ ...store('coursesu', 'zone'), channel: 'delivery', distance_km: null, identification: 'delivery_area', delivery_area: { postcode, city } });
+    const paris = zone('75001', 'Paris'), lyon = zone('69001', 'Lyon'), article = { ...mayo, references: [reference('ean:1', [{ ...seen(paris, 2, early), area: '75001 Paris' }])] };
+    expect([storesWithoutPrice(article, [paris]), storesWithoutPrice(article, [lyon])]).toEqual([[], [lyon]]);
+  });
 });
 
 describe('reading the basket back', () => {

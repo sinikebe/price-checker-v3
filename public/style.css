@@ -621,12 +621,9 @@ pc-cart[open] .cart::before { opacity: 1; }
   perspective: 60rem;
   perspective-origin: 50% 100%;
 }
-.basket {
+.cart-bed {
   position: absolute;
   inset: 0.75rem max(0.75rem, 50% - 25rem) 0;
-  display: flex;
-  flex-direction: column;
-  padding: 1rem;
   pointer-events: auto;
   transform-style: preserve-3d;
   background:
@@ -639,8 +636,11 @@ pc-cart[open] .cart::before { opacity: 1; }
   transform: rotateX(var(--tilt));
   transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-pc-cart[open] .basket { transform: none; }
-pc-cart[settled] .basket { overflow-y: auto; }
+pc-cart[open] .cart-bed { transform: none; }
+/* What it holds. It is not positioned: what stands beside the cart is placed from the cart, and neither scrolls nor is
+   cut off with the articles. */
+.basket { height: 100%; display: flex; flex-direction: column; padding: 1rem; transform-style: preserve-3d; }
+pc-cart[settled] .basket { overflow-y: auto; transform-style: flat; }
 
 .basket-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
 .basket-head h2 { margin: 0; font-size: 1.4rem; }
@@ -720,7 +720,6 @@ pc-cart:not([open]) .item-name { display: -webkit-box; -webkit-box-orient: verti
 
 /* What the basket costs in each store. In the cart, above its articles: a sheet of paper laid there. */
 .totals { flex: none; margin: 0.75rem 0 0; padding: 0.6rem; background: var(--page); border-radius: 0.4rem; overflow-wrap: anywhere; animation: appear 0.4s; }
-pc-cart:not([open]) .totals, .totals[hidden], .totals [hidden] { display: none; }
 @keyframes appear { from { opacity: 0; } }
 .totals h3 { margin: 0; font-size: 1.1rem; }
 .totals h3:focus { outline: none; }
@@ -733,7 +732,6 @@ pc-cart:not([open]) .totals, .totals[hidden], .totals [hidden] { display: none; 
 .total { padding: 0.45rem 0.6rem; font-size: 0.9rem; line-height: 1.4; background: var(--surface); border: 1px solid var(--line); border-left: 0.3rem solid var(--accent); border-radius: 0.3rem; }
 .total[data-covers="part"] { border-left: 0.3rem dashed var(--rim); }
 .total[data-covers="none"] { border-left-color: var(--line); }
-.total:has(details[open]) { grid-column: 1 / -1; }
 .total summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; cursor: pointer; list-style: none; }
 .total summary::-webkit-details-marker { display: none; }
 .total summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -749,11 +747,24 @@ pc-cart:not([open]) .totals, .totals[hidden], .totals [hidden] { display: none; 
 .total-detail li { padding: 0.3rem 0; border-bottom: 1px solid var(--line); }
 .total-detail li:last-child { border: 0; }
 /* Beside the cart: the signs stand on both sides, each side scrolling on its own when they are too many. */
-.totals[data-beside] { margin: 0; padding: 0; background: none; }
-.totals[data-beside] .totals-side { position: absolute; top: 0.5rem; bottom: 0; width: min(22rem, 50% - 26rem); padding: 0.25rem 0.3rem; overflow-y: auto; }
-.totals[data-beside] .left { right: calc(50% + 25.4rem); }
-.totals[data-beside] .right { left: calc(50% + 25.4rem); }
+.totals[data-beside] {
+  --side: min(22rem, var(--room) - 1rem);
+  position: absolute;
+  inset: 0 calc(-0.8rem - var(--side));
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / var(--side) minmax(0, 1fr) var(--side);
+  margin: 0;
+  padding: 0;
+  background: none;
+  pointer-events: none;
+}
+.totals[data-beside] > * { pointer-events: auto; padding: 0.25rem 0.3rem; }
+.totals[data-beside] .terms { grid-area: 1 / 3; margin: 0; }
+.totals[data-beside] .left { grid-area: 2 / 1; }
+.totals[data-beside] .right { grid-area: 2 / 3; }
+.totals[data-beside] .totals-side { overflow-y: auto; }
 .totals[data-beside] .total { padding: 0.6rem 0.75rem; border-radius: 0.5rem; box-shadow: 0 0.2rem 0 rgb(0 0 0 / 0.1); }
+pc-cart:not([open]) .totals, .totals[hidden], .totals [hidden] { display: none; }
 
 /* The part of the closed cart that is in view: clicking it looks into the cart, like its handle. */
 .cart-target {
@@ -833,7 +844,7 @@ html.looking-down main, html.looking-down .site-footer {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .basket, .cart-items li, .cart-wall, .basket-head, .basket-note, .cart::before, main, .site-footer { transition: none; }
+  .cart-bed, .cart-items li, .cart-wall, .basket-head, .basket-note, .cart::before, main, .site-footer { transition: none; }
   .totals { animation: none; }
 }
 

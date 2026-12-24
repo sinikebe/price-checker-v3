@@ -40,10 +40,10 @@ class Cart extends HTMLElement {
      * @type {{id: string, said: string, how: ((basket: Basket) => Basket) | null}} */
     let last = { id: "", said: "", how: null };
     const undo = undoLine("cart-undone", () => { restore(); if (undo.button.hidden) title.focus(); });
-    const head = el("div", { className: "basket-head" }, title, search);
+    const totals = totalsPanel(title);
     const basket = el("div", { id: "cart-content", className: "basket", inert: true },
-      head,
-      note, undo.element, items,
+      el("div", { className: "basket-head" }, title, search), totals.element, note, undo.element, items);
+    const bed = el("div", { className: "cart-bed" }, basket,
       // The four wire sides, standing on the edges of the cart. They fade out when the view turns down.
       ...["far", "left", "right", "near"].map(side => el("div", { className: `cart-wall ${side}`, ariaHidden: "true" })));
 
@@ -55,28 +55,25 @@ class Cart extends HTMLElement {
     // While the cart is closed its content cannot be clicked, so the part in view gets its own target.
     // Pointer only: the handle is the control for keyboards and screen readers.
     const target = el("div", { className: "cart-target", ariaHidden: "true" });
-    const view = el("div", { className: "cart-view" }, basket);
     const cart = el("section", { className: "cart", ariaLabel: "Panier" },
-      el("div", { className: "cart-ground", ariaHidden: "true" }), view, target, handle);
+      el("div", { className: "cart-ground", ariaHidden: "true" }), el("div", { className: "cart-view" }, bed), target, handle);
 
     // The page leaves room at its end for the part of the closed cart that stays in view: the cart
     // lying back and the products standing in it or, on a short window, its handle alone.
     const measure = () => {
       if (this.hasAttribute("open")) return;
-      const tops = [handle, basket, ...basket.querySelectorAll("li, .cart-wall")]
+      const tops = [handle, bed, ...bed.querySelectorAll("li, .cart-wall")]
         .filter(part => part.getClientRects().length)
         .map(part => part.getBoundingClientRect().top);
       const peek = Math.ceil(window.innerHeight - Math.min(...tops));
       document.documentElement.style.setProperty("--cart-peek", `${peek}px`);
     };
 
-    const totals = totalsPanel(title);
     let stores = chosenStores();
     /** The prices of the stores stand beside the cart if they fit there, and otherwise in it, above its articles. */
     const settle = () => {
       if (!this.hasAttribute("open")) return;
-      const beside = basket.offsetLeft >= SIDE * parseFloat(getComputedStyle(document.documentElement).fontSize);
-      totals.place(beside, element => { if (beside) view.append(element); else head.after(element); });
+      totals.place(bed.offsetLeft, bed.offsetLeft >= SIDE * parseFloat(getComputedStyle(document.documentElement).fontSize));
     };
     // They only show while looking into the cart, and are only worked out then.
     const compare = () => { if (this.hasAttribute("open")) { settle(); totals.show(articles, stores); } };
@@ -252,7 +249,7 @@ class Cart extends HTMLElement {
     const resized = () => { settle(); measure(); };
     window.addEventListener("resize", resized);
     new ResizeObserver(resized).observe(document.documentElement);
-    basket.addEventListener("transitionend", measure);
+    bed.addEventListener("transitionend", measure);
   }
 }
 
