@@ -12,7 +12,7 @@ Réécriture complète de [Price Checker V2](https://github.com/sinikebe/price-c
 
 Première ébauche :
 
-- une page d'accueil qui présente le principe, avec un chariot en bas de la fenêtre, vu comme quand on le pousse ; sa poignée fait baisser le regard sur le panier du visiteur, enregistré sur son appareil, et sur ce qu'il coûte dans chaque magasin choisi ;
+- une page d'accueil qui présente le principe, avec un chariot en bas de la fenêtre, vu comme quand on le pousse ; sa poignée fait baisser le regard sur le panier du visiteur, enregistré sur son appareil, sur ce qu'il coûte dans chaque magasin choisi et sur ce qu'il coûte réparti entre eux ;
 - une page de recherche de produits (`/produits`) sur les sites des magasins choisis, par l’extension : un bloc par magasin et mode, prix du contenant, prix unitaire affiché par le site et disponibilité ;
 - un volet de réglages, accessible depuis toutes les pages, où l'on cherche et choisit ses magasins, enseigne par enseigne ;
 - pendant une recherche, l'étape où en est l'extension et ce que le visiteur doit faire dans l'onglet du magasin ; un [mode manuel](docs/product-search.md#étapes-et-mode-manuel) lui laisse toutes les actions ;
@@ -49,6 +49,9 @@ Choix faits jusqu'ici :
 | `public/app/basket-article.js` | Fenêtre d'un article du panier |
 | `public/app/totals.js` | Prix du panier dans chaque magasin choisi et articles non comptés ; sans interface, donc testable seul |
 | `public/app/basket-totals.js` | Affichage de ces prix, à côté du chariot ou au-dessus de ses articles |
+| `public/app/split.js` | Panier réparti entre les magasins cochés et économie de chacun ; sans interface, donc testable seul |
+| `public/app/basket-split.js` | Affichage du panier réparti et des cases des magasins |
+| `public/app/basket-lines.js` | Articles comptés et non comptés, écrits de la même façon des deux côtés |
 | `public/app/basket-quantity.js` | Quantité voulue et contenu des emballages, dans la fenêtre d'un article |
 | `public/app/reference-item.js` | Une référence et ses prix, commune à la sélection et au panier |
 | `public/produits.html`, `public/app/shelves.js` | Recherche explicite dans les magasins choisis ; la requête est dans l'adresse (`?q=`) |
