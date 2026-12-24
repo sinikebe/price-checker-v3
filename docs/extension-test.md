@@ -42,6 +42,10 @@ Pour ne plus proposer une version, remettre la précédente dans `tester-package
 HTML. Son ZIP reste public dans les Releases : le propriétaire supprime aussi la Release
 s’il ne doit plus être accessible.
 
+Le tag se pose sur `main` : GitHub interdit au workflow de marquer un commit dont les
+workflows diffèrent. La Release peut donc être classée sous de plus anciennes, et son
+« Source code » n’est pas celui de l’extension. Seuls le ZIP et son JSON comptent.
+
 Le ZIP n’est pas préchargé par la PWA. Les instructions restent consultables hors
 ligne ; le téléchargement nécessite le réseau. Ne publier ni backend, ni secrets,
 ni sessions ou captures privées avec ce paquet.
@@ -52,12 +56,15 @@ ni sessions ou captures privées avec ce paquet.
 
 1. **Jeton.** Photo de profil, Settings, Developer settings, Personal access tokens,
    Fine-grained tokens, « Generate new token » :
+   - un nom, par exemple « Publication de l’extension » ;
    - Repository access : « Only select repositories », le dépôt des connecteurs seul ;
-   - Permissions, Repository permissions : **Actions**, « Read-only », et rien d’autre ;
+   - Permissions, Repository permissions : **Actions**, « Read-only ». GitHub ajoute seul
+     « Metadata : Read-only » ; ne rien ajouter d’autre ;
    - choisir l’expiration en connaissance de cause : une fois expiré, ou après un an sans
-     servir, il faut en créer un autre. L’échec n’apparaît qu’après l’approbation.
+     servir, il faut en créer un autre. L’échec n’apparaît qu’après l’approbation ;
+   - « Generate token », puis copier le jeton pour l’étape 3 : il n’est affiché qu’une fois.
 2. **Environnement.** Dans ce dépôt, Settings, Environments, « New environment »,
-   `extension` :
+   `extension`. S’il existe déjà, l’ouvrir :
    - cocher « Required reviewers », y mettre le propriétaire, laisser « Prevent
      self-review » décoché ;
    - décocher « Allow administrators to bypass configured protection rules » ;
@@ -66,7 +73,8 @@ ni sessions ou captures privées avec ce paquet.
      branch or tag rule », type « Branch », `dev`. Pas « Protected branches only ».
 3. **Secrets.** Plus bas sur la même page, « Add environment secret », deux fois :
    - `CONNECTORS_ACTIONS_TOKEN` : le jeton ;
-   - `CONNECTORS_REPOSITORY` : le dépôt des connecteurs, sous la forme `compte/dépôt`.
+   - `CONNECTORS_REPOSITORY` : le dépôt des connecteurs, sous la forme `compte/dépôt`,
+     recopié exactement, majuscules comprises : GitHub ne masque que ce texte précis.
 
    Ne pas les mettre dans les secrets du dépôt, lisibles sans approbation.
 
