@@ -31,7 +31,7 @@ const MOVED = 'La valeur enregistrée a changé entre-temps, dans un autre ongle
 
 /** What one price comes to for the quantity wanted: whole packages, and what is really paid.
  * @param {import('./quantity.js').Need} need @param {import('./quantity.js').Content} content @param {import('./selection.js').SeenPrice} seen */
-function packages(need, content, seen) {
+export function packages(need, content, seen) {
   const bought = packagesFor(need, content, seen);
   if (!bought) return content.disputed.has(seen.store) && seen.price !== null ? el('span', { className: 'packages', textContent: 'Non calculé\u00a0: contenu à préciser.' }) : '';
   return el('span', { className: 'packages' }, `${content.about ? 'environ ' : ''}${bought.count.toLocaleString('fr-FR')} ${bought.count > 1 ? 'contenants' : 'contenant'} (${amountLabel(bought.milli, need.unit)})\u00a0: `,
