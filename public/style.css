@@ -759,7 +759,9 @@ pc-cart:not([open]) .item-name { display: -webkit-box; -webkit-box-orient: verti
 .totals:not([data-beside]) .split-gain:empty { display: none; }
 /* Above the articles, the total stays in view while the stores are ticked. */
 .totals:not([data-beside]) .right .totals-head { display: contents; }
-.totals:not([data-beside]) .split-sum { position: sticky; top: -1rem; z-index: 1; padding: 0.3rem 0; background: var(--page); }
+@media (min-height: 30em) { /* Not with a large text: it would hide the stores. */
+  .totals:not([data-beside]) .split-sum { position: sticky; top: -1rem; z-index: 1; padding: 0.3rem 0; background: var(--page); }
+}
 .totals:not([data-beside]) .right :is(input, summary, a, button) { scroll-margin-top: 6rem; }
 .split-store label { display: flex; align-items: baseline; gap: 0.5rem; cursor: pointer; }
 .split-store input { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; translate: 0 0.2rem; accent-color: var(--accent); }

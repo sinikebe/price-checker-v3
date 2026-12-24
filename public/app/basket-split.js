@@ -5,6 +5,7 @@ import { boughtList, fill, missingList, price, storeName } from './basket-lines.
 import { el } from './dom.js';
 import { freshness } from './freshness.js';
 import { age, modeName } from './reference-item.js';
+import { ignoreSecondTap } from './steps-view.js';
 import { UNTICKED_KEY, parseUnticked, splitBasket } from './split.js';
 import { areaOf, storeId } from './stores.js';
 
@@ -84,6 +85,8 @@ function entry(id, tick) {
   };
   details.addEventListener('toggle', draw);
   box.addEventListener('change', () => tick(id, box.checked));
+  // The list may have moved under a double click: its second one is for no other store.
+  box.addEventListener('click', ignoreSecondTap);
   return {
     element,
     top: () => box.getBoundingClientRect().top,
@@ -182,12 +185,15 @@ export function splitPanel(keeping) {
     element,
     /** Nothing to split with a single store. @param {readonly import('./basket.js').Article[]} all @param {readonly import('./totals.js').Total[]} next */
     show(all, next) {
+      const same = all === basket && next.length === totals.length && next.every(({ store }) => entries.has(storeId(store)));
       [basket, totals] = [all, next];
       element.hidden = !basket.length || totals.length < 2;
       if (element.hidden) return;
       hint.textContent = `Chaque article au prix le plus bas. Économie d’un magasin\u00a0: ce que ses articles coûteraient de plus dans les autres cochés. Hors frais et minimums de commande.${basket.some(article => !article.need) ? ' Sans quantité voulue, les tailles peuvent différer.' : ''}`;
       head.style.minHeight = '';
       draw();
+      // Only the ages or the ticks may have changed: every store stays where it is.
+      if (same) return;
       wait();
       arrange();
     },

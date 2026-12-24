@@ -105,8 +105,8 @@ dans `public/app/basket-split.js`. Le visiteur choisit où il veut aller : il n�
 
 - **Tous les magasins sont cochés** au départ, y compris un magasin choisi plus tard dans les réglages. En décocher un
   recalcule la répartition ; les prix par magasin, eux, ne changent pas. Un magasin décoché le reste, même retiré des
-  réglages puis choisi de nouveau. Cocher ne change pas l’ordre des magasins, et la liste défile s’il le faut pour garder la
-  case sous le doigt. Drive et livraison d’une même enseigne ont chacun leur case.
+  réglages puis choisi de nouveau. Cocher ne change pas l’ordre des magasins et, tant que la liste peut défiler, la case reste
+  sous le doigt ; le second clic d’un double-clic est ignoré. Drive et livraison d’une même enseigne ont chacun leur case.
 - **L’économie d’un magasin** est ce que ses articles coûteraient de plus dans les autres magasins cochés. « Indispensable
   pour 2 articles » compte ceux qu’aucun autre magasin coché ne peut fournir : ils n’entrent pas dans l’économie, et le
   décocher les retire du total. Un magasin décoché dit ce qu’il apporterait s’il était coché. Les économies ne
@@ -117,7 +117,8 @@ dans `public/app/basket-split.js`. Le visiteur choisit où il veut aller : il n�
   magasin de plus pour rien. Un magasin où rien n’est moins cher le dit et reste coché.
 - **En dépliant un magasin**, chaque article indique le prix du magasin coché suivant, son ancienneté et la référence si ce
   n’est pas la même. Sans quantité voulue, les tailles comparées peuvent différer : l’écran le dit.
-- **Une économie qui repose sur un prix nettement plus ancien** que ceux déjà datés à côté porte sa propre ancienneté.
+- **Une économie qui repose sur un prix plus ancien, d’une autre couleur** que celle déjà indiquée à côté, porte sa propre
+  ancienneté.
 - **Un article sans prix dans les magasins cochés** est nommé avec sa raison, « prix lu dans un magasin décoché » en premier.
   Le total est alors « partiel ».
 - **Non déduits** : les frais et le minimum de commande de chaque magasin. L’écran le dit, car une répartition les multiplie.
@@ -128,7 +129,8 @@ Les prix par magasin se tiennent à gauche du chariot et le panier réparti à d
 moins de 1 260 px environ, ou un chariot de moins de 20 fois cette taille en hauteur), ils sont dans le chariot, l’un sous
 l’autre, au-dessus des articles : il n’y a ainsi qu’un seul défilement et rien ne réduit le chariot. Un bouton y montre
 alors le reste : les magasins après les trois premiers à partir de cinq et, dans la répartition, les magasins cochés où il n’y a
-rien à prendre, placés après les autres. Dans les deux cas, le total réparti reste en vue pendant qu’on coche. Au clavier, les magasins viennent avant les articles dans les deux cas. Rien n’est affiché ni calculé quand
+rien à prendre, placés après les autres. Dans les deux cas, le total réparti reste en vue pendant qu’on
+coche, sauf dans une fenêtre très basse ou avec un très grand texte. Au clavier, les magasins viennent avant les articles dans les deux cas. Rien n’est affiché ni calculé quand
 le regard est relevé ou le panier vide.
 
 ## Données locales
