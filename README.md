@@ -118,7 +118,7 @@ La page `/tester-extension` propose le téléchargement direct du ZIP et expliqu
 installation ; elle vérifie sa connexion, sa version et sa révision. Ce test ne consulte
 aucune enseigne. Voir [la préparation d’une campagne](docs/extension-test.md). Le paquet
 et le code des connecteurs restent hors de l’historique Git public ; seul le ZIP
-installable est distribué comme fichier de Release.
+installable est public, servi par le site.
 
 ## Versions
 

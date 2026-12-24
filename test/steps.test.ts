@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { findProducts, searchError } from '../public/app/product-search.js';
+import { findProducts, searchEnd, searchError, unavailable } from '../public/app/product-search.js';
 import { locateStores, locatorError } from '../public/app/store-locator.js';
 import { LEAVING_LIMIT, WAITING_LIMIT, parseStep, stopLabel } from '../public/app/steps.js';
 import type { ProbeHost, ProbeMessage, ExtensionInfo } from '../public/app/extension-probe.js';
@@ -120,5 +120,16 @@ describe('what a step says', () => {
     for (const reason of ['1 rue Exemple 75001 Paris', 'x'.repeat(41), '']) expect(stopLabel(reason)).toBe('Arrêt : erreur');
     for (const say of [searchError, locatorError]) for (const reason of ['manual_timeout', 'tab_closed', 'address_changed', 'no_location', 'extension_stopped']) expect(say(reason)).not.toBe(say('anything_else'));
     for (const reason of ['store_unavailable', 'context_changed', 'context_unconfirmed']) expect(searchError(reason)).not.toBe(searchError('anything_else'));
+    // Only what nobody can solve in the tab of the shop lets the search go on by itself.
+    for (const reason of ['store_unavailable', 'no_location', 'address_changed']) expect(unavailable(reason)).toBe(true);
+    for (const reason of ['challenge', 'cookies_required', 'context_changed', 'context_unconfirmed', 'wrong_store', 'manual_timeout', 'tab_closed', 'cancelled', 'busy', 'anything_else']) expect(unavailable(reason)).toBe(false);
+  });
+
+  it('says at the end how many shops gave no answer, and never speaks of prices when there is none', () => {
+    expect(searchEnd(3, 0)).toBe('Recherche terminée. Les prix affichés excluent les frais de livraison et les remises conditionnelles.');
+    expect(searchEnd(3, 1)).toContain('sauf dans 1 magasin : la raison est sous son nom. Les prix');
+    expect(searchEnd(3, 2)).toContain('sauf dans 2 magasins : la raison est sous leur nom. Les prix');
+    expect(searchEnd(3, 3)).toBe('Recherche terminée : aucun magasin n’a donné de résultat. La raison est sous chaque nom.');
+    expect(searchEnd(1, 1)).toBe('Recherche terminée : ce magasin n’a pas donné de résultat. La raison est sous son nom.');
   });
 });

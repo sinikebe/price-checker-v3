@@ -25,8 +25,8 @@ describe("the address of each file kept offline", () => {
     expect(assetUrl("manifest.webmanifest")).toBe("/manifest.webmanifest");
   });
 
-  it("leaves the service worker, its list, Cloudflare's files and hidden files out of the copy", () => {
-    for (const file of ["sw.js", "sw-manifest.js", "_headers", "_redirects", ".well-known/x", "app/.DS_Store"]) {
+  it("leaves the service worker, its list, Cloudflare's files, hidden files and packages out of the copy", () => {
+    for (const file of ["sw.js", "sw-manifest.js", "_headers", "_redirects", ".well-known/x", "app/.DS_Store", "extension/package.zip"]) {
       expect(assetUrl(file)).toBeNull();
     }
   });

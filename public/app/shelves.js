@@ -3,7 +3,7 @@ import { el } from './dom.js';
 import './header.js';
 import { STORAGE_KEY, parseSelection, storeId, text } from './stores.js';
 import { probe } from './extension-probe.js';
-import { findProducts, searchError } from './product-search.js';
+import { findProducts, searchEnd, searchError, unavailable } from './product-search.js';
 import { SELECTION_KEY, MAX_REFERENCES, addReference, observe, parseReferences, referenceId, removeReference } from './selection.js';
 import { selectionPanel } from './selection-panel.js';
 import { BASKET_KEY, observeBasket } from './basket.js';
@@ -120,7 +120,7 @@ class Shelves extends HTMLElement {
     if(stores.length>20){this.#status.textContent='Recherchez magasin par magasin avec les boutons ci-dessous, ou gardez au plus 20 choix pour une recherche groupée.';return;}
     if(!navigator.onLine){this.#status.textContent='Une connexion Internet est nécessaire pour consulter les magasins.';return;}
     const controller=new AbortController();this.#running=controller;
-    let refused=false;
+    let refused=false,missing=0;
     const snapshot=[...stores];snapshot.forEach(s=>this.#rows.set(storeId(s),{status:'En attente'}));
     this.#status.textContent='';this.#where.textContent='Connexion à l’extension…';this.#steps.log.hidden=true;this.#render();
     try {
@@ -160,16 +160,16 @@ class Shelves extends HTMLElement {
         } catch(e) {
           const reason=e instanceof Error?e.message:'failed';this.#steps.end(stopLabel(reason));
           if(controller.signal.aborted)break;
-          this.#rows.set(key,{status:searchError(reason)});
+          this.#rows.set(key,{status:searchError(reason)});missing++;
           // A blocked site stays available for human intervention; do not open more tabs over it.
-          if(reason!=='unsupported' && reason!=='skipped') {
+          if(!unavailable(reason) && reason!=='unsupported' && reason!=='skipped') {
             snapshot.slice(i+1).forEach(s=>this.#rows.set(storeId(s),{status:'Non recherché : la recherche groupée a été interrompue.'}));
-            this.#status.textContent='Recherche arrêtée. Consultez le message du magasin ; vous pouvez relancer chaque magasin séparément.';return;
+            this.#status.textContent=`Recherche arrêtée. Consultez le message sous « ${store.name} » ; vous pouvez relancer chaque magasin séparément.`;return;
           }
         }
         this.#render();
       }
-      if(!controller.signal.aborted)this.#status.textContent='Recherche terminée. Les prix affichés excluent les frais de livraison et les remises conditionnelles.'+(refused?' Ceux du panier n’ont pas pu être mis à jour : enregistrement refusé par le navigateur.':'');
+      if(!controller.signal.aborted)this.#status.textContent=searchEnd(snapshot.length,missing)+(refused?' Ceux du panier n’ont pas pu être mis à jour : enregistrement refusé par le navigateur.':'');
     } catch { if(!controller.signal.aborted){
       this.#status.textContent='Connexion à l’extension interrompue. Réessayez.';
       snapshot.forEach(s=>this.#rows.set(storeId(s),{status:'Non recherché'}));
