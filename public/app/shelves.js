@@ -96,7 +96,7 @@ class Shelves extends HTMLElement {
       this.#full=bar?full:'';
       if(selection!==this.#selection)this.#select(this.#observed(selection),this.#selection,this.#full);
       else if(!left)this.#select(untickAll(selection,shown),selection);
-      else if(bar)this.#again(full);
+      else this.#again(this.#full);
       this.#limit.textContent=bar?'':full;
       // The bar of the selection may just have come over the button, which keeps the focus.
       this.#panel.measure();this.#all.scrollIntoView({block:'nearest'});
