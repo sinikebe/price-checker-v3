@@ -28,11 +28,15 @@ test('the site holds one package per version, and none was ever replaced', () =>
     return pack.version;
   });
   assert.equal(new Set(versions).size, versions.length);
-  // Every content each file ever had, deletions aside.
+  // Every file each version ever had, whatever its name, deletions aside.
   const history = execFileSync('git', ['log', '-m', '--full-history', '--no-renames', '--no-abbrev', '--raw', '--format=', '--', 'public/extension'], { cwd: join(site, '..'), encoding: 'utf8' });
   const contents = new Map();
-  for (const [, blob, path] of history.matchAll(/^:\d+ \d+ [a-f0-9]+ ([a-f0-9]+) \w+\t(.+)$/gm)) if (!/^0+$/.test(blob)) contents.set(path, (contents.get(path) ?? new Set()).add(blob));
-  for (const [path, blobs] of contents) assert.equal(blobs.size, 1, `${path} was replaced: a correction takes a new version`);
+  for (const [, blob, path] of history.matchAll(/^:\d+ \d+ [a-f0-9]+ ([a-f0-9]+) \w+\t(.+)$/gm)) {
+    const version = path.split('-')[3];
+    if (!/^0+$/.test(blob)) contents.set(version, (contents.get(version) ?? new Set()).add(blob));
+  }
+  assert.ok(contents.size || execFileSync('git', ['ls-files', 'public/extension'], { cwd: join(site, '..'), encoding: 'utf8' }) === '');
+  for (const [version, blobs] of contents) assert.equal(blobs.size, 1, `Version ${version} was replaced: a correction takes a new number`);
 });
 
 /** A ZIP without compression. @param {Record<string, string>} files */
