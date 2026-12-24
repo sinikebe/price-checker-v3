@@ -69,7 +69,8 @@ Avec une autre, le site n’envoie rien de plus et n’affiche ni étape ni choi
 - **Fins possibles.** `manual_timeout`, `tab_closed` et `cancelled` (« Arrêter » dans l’onglet du
   magasin) arrêtent aussi la recherche groupée, comme les autres refus. Un magasin que son site ne
   propose pas (`store_unavailable`, `no_location`, `address_changed`) ne l’arrête pas : la recherche
-  passe au suivant et le dit à la fin. Chaque raison connue a sa phrase (`searchError`,
+  passe au suivant. La phrase finale (`searchEnd`) compte tous les magasins restés sans réponse, y
+  compris passés ou non pris en charge. Chaque raison connue a sa phrase (`searchError`,
   `locatorError`) et son libellé dans le détail (`stopLabel`) ; une raison inconnue donne une phrase
   générale.
 - **Détail.** Les étapes de la dernière recherche restent en mémoire, repliées, avec leur heure ;

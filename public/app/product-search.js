@@ -5,6 +5,15 @@ import { follow } from './steps.js';
 /** The shop's site cannot offer this store now: nobody can do anything about it in its tab.
  * @param {string} reason */
 export const unavailable = reason => ['store_unavailable', 'no_location', 'address_changed'].includes(reason);
+
+/** What a search over `total` shops says at its end, when `missing` of them gave no answer.
+ * @param {number} total @param {number} missing */
+export function searchEnd(total, missing) {
+  if (missing === total) return total > 1 ? 'Recherche terminée : aucun magasin n’a donné de résultat. La raison est sous chaque nom.'
+    : 'Recherche terminée : ce magasin n’a pas donné de résultat. La raison est sous son nom.';
+  const left = missing ? `, sauf dans ${missing} magasin${missing > 1 ? 's' : ''} : la raison est sous ${missing > 1 ? 'leur' : 'son'} nom` : '';
+  return `Recherche terminée${left}. Les prix affichés excluent les frais de livraison et les remises conditionnelles.`;
+}
 /** @param {string} reason */
 export function searchError(reason) {
   if (reason === 'cancelled') return 'Recherche annulée. Les résultats déjà reçus restent visibles.';
