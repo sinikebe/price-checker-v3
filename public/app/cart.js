@@ -17,7 +17,7 @@ const HASH = "#panier";
 /** How long the view takes to turn, in milliseconds. It does not turn for who asked for less motion. */
 const TURN = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 600;
 /** The room each side of the cart takes for the prices of the stores to stand there, in the size of the text. */
-const SIDE = 14;
+const SIDE = 14, SIDE_HEIGHT = 20;
 const REFUSED = "Enregistrement refusé par le navigateur. Le panier n’a pas changé.";
 const GONE = "Le panier a changé dans un autre onglet. Cette action n’a rien modifié.";
 const FULL = "Rien n’a été rétabli : il n’y a plus de place dans le panier ou dans cet article.";
@@ -73,7 +73,8 @@ class Cart extends HTMLElement {
     /** The prices of the stores stand beside the cart if they fit there, and otherwise in it, above its articles. */
     const settle = () => {
       if (!this.hasAttribute("open")) return;
-      totals.place(bed.offsetLeft, bed.offsetLeft >= SIDE * parseFloat(getComputedStyle(document.documentElement).fontSize));
+      const size = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      totals.place(bed.offsetLeft, bed.offsetLeft >= SIDE * size && bed.offsetHeight >= SIDE_HEIGHT * size);
     };
     // They only show while looking into the cart, and are only worked out then.
     const compare = () => { if (this.hasAttribute("open")) { settle(); totals.show(articles, stores); } };

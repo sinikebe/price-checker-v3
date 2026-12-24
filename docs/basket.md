@@ -99,7 +99,8 @@ choisi, par mode. Le calcul est dans `public/app/totals.js`, l’affichage dans
 
 Les magasins se tiennent des deux côtés du chariot, les premiers à gauche, les suivants à droite à partir de
 la même hauteur, et chaque côté défile seul. S’il n’y a pas la place (moins de 14 fois la taille du texte de
-chaque côté, soit une fenêtre de moins de 1 260 px environ), ils sont dans le chariot, au-dessus des articles :
+chaque côté, soit une fenêtre de moins de 1 260 px environ, ou un chariot de moins de 20 fois cette taille en
+hauteur), ils sont dans le chariot, au-dessus des articles :
 il n’y a ainsi qu’un seul défilement et rien ne réduit le chariot. Jusqu’à quatre magasins, tous sont alors
 visibles ; à partir de cinq, les trois premiers, et un bouton montre les autres, pour que les articles restent à
 portée. Au clavier, les magasins viennent avant les articles dans les deux cas. Rien n’est affiché ni calculé
