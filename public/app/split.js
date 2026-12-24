@@ -17,19 +17,20 @@ export const UNTICKED_KEY = 'price-checker.split.unticked';
  * @typedef {{line: Line, next: {total: Total, line: Line} | null}} Pick */
 /** One store in the split. Ticked, `picks` are the articles to buy there; otherwise, those that would be if it were.
  * `saving` is what they cost less there than in the other ticked stores, and `needed` how many no other ticked store
- * has: unticking it, or ticking it, changes the split by exactly that. `about` is about the saving.
- * @typedef {{total: Total, ticked: boolean, picks: Pick[], cents: number, saving: number, needed: number, about: boolean, oldest: string}} Part */
+ * has: unticking it, or ticking it, changes the split by exactly that. `about` and `since`, the oldest of the prices
+ * compared, are about the saving.
+ * @typedef {{total: Total, ticked: boolean, picks: Pick[], cents: number, saving: number, needed: number, about: boolean, since: string, oldest: string}} Part */
 /** An article no ticked store can count. `unticked`: another store has a price for it.
  * @typedef {Missing | {article: Article, why: 'unticked', seen: null}} Left */
 /** `alone` is the best ticked store to buy everything in, `saving` what the split costs less than it for the articles
  * it has, and `more` how many others the split has.
- * @typedef {{parts: Part[], count: number, missing: Left[], cents: number, about: boolean, oldest: string, alone: {total: Total, saving: number, more: number, about: boolean} | null}} Split */
+ * @typedef {{parts: Part[], count: number, missing: Left[], cents: number, about: boolean, oldest: string, alone: {total: Total, saving: number, more: number, about: boolean, since: string} | null}} Split */
 
 /** @param {string | null} raw What was saved. @returns {Set<string>} The identities of the stores. */
 export function parseUnticked(raw) {
   try {
     const data = JSON.parse(raw ?? '[]');
-    return new Set(Array.isArray(data) ? data.filter(id => typeof id === 'string').slice(0, MAX_SELECTED) : []);
+    return new Set(Array.isArray(data) ? data.filter(id => typeof id === 'string').slice(-MAX_SELECTED) : []);
   } catch { return new Set(); }
 }
 
@@ -87,7 +88,8 @@ export function splitBasket(basket, totals, unticked) {
     const compared = picks.filter(({ next }) => next);
     return { total, ticked, picks, cents: picks.reduce((sum, { line }) => sum + line.cents, 0), needed: picks.length - compared.length,
       saving: compared.reduce((sum, { line, next }) => sum + (next?.line.cents ?? 0) - line.cents, 0),
-      about: compared.some(({ line, next }) => isAbout(line) || (next && isAbout(next.line))), oldest: oldestOf(picks.map(({ line }) => line)) };
+      about: compared.some(({ line, next }) => isAbout(line) || (next && isAbout(next.line))),
+      since: oldestOf(compared.flatMap(({ line, next }) => next ? [line, next.line] : [line])), oldest: oldestOf(picks.map(({ line }) => line)) };
   });
 
   const lines = [...bought.values()].map(({ line }) => line), alone = on[0]?.lines.length ? on[0] : null;
@@ -102,6 +104,6 @@ export function splitBasket(basket, totals, unticked) {
       return why ?? { article, why: 'unseen', seen: null };
     }),
     alone: alone && { total: alone, saving: same.reduce((sum, { line, here }) => sum + line.cents - here.cents, 0),
-      more: lines.length - same.length, about: same.some(({ line, here }) => isAbout(line) || isAbout(here)) },
+      more: lines.length - same.length, about: same.some(({ line, here }) => isAbout(line) || isAbout(here)), since: oldestOf(same.flatMap(({ line, here }) => [line, here])) },
   };
 }

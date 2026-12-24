@@ -73,7 +73,10 @@ it('keeps what the totals say: whole packages, contents that are about right, th
   const basket = [rice, article('Lait', [seen(b, 1)])];
   const { parts, cents, about, oldest } = split(basket, [a, b]);
   expect([cents, about, oldest]).toEqual([500, true, '2026-11-01T10:00:00.000Z']);
-  expect(parts.map(({ total, saving, about: rough }) => [total.store.key, saving, rough]).sort()).toEqual([['a', 100, true], ['b', 0, false]]);
+  // The saving is as old as the oldest of the two prices it compares.
+  expect(parts.map(({ total, saving, about: rough, since }) => [total.store.key, saving, rough, since]).sort()).toEqual([['a', 100, true, '2026-11-01T10:00:00.000Z'], ['b', 0, false, '']]);
+  const old = split([article('Riz', [seen(a, 2), seen(b, 3, { at: '2026-01-05T10:00:00.000Z' })]), article('Lait', [seen(a, 2), seen(b, 1)])], [a, b]);
+  expect(old.parts.map(({ total, oldest: its, since }) => [total.store.key, its.slice(0, 7), since.slice(0, 7)]).sort()).toEqual([['a', '2026-12', '2026-01'], ['b', '2026-12', '2026-12']]);
 });
 
 it('a tick changes the split by exactly what it says, in any basket', () => {
@@ -97,5 +100,6 @@ it('a tick changes the split by exactly what it says, in any basket', () => {
 
 it('reads the unticked stores again, and nothing else', () => {
   expect([...parseUnticked(JSON.stringify([storeId(a), 3, null, storeId(b)]))]).toEqual([storeId(a), storeId(b)]);
+  expect([...parseUnticked(JSON.stringify(Array.from({ length: 250 }, (_, i) => `${i}`)))].at(-1)).toBe('249');
   for (const raw of [null, '', '{', '{"a":1}', '3']) expect(parseUnticked(raw).size).toBe(0);
 });

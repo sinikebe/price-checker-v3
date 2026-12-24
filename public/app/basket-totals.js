@@ -54,9 +54,9 @@ export function totalsPanel(otherwise) {
   const others = el('button', { type: 'button', className: 'secondary' });
   others.setAttribute('aria-controls', list.id);
   const split = splitPanel(change => keeping(change));
-  const element = el('section', { className: 'totals', hidden: true },
-    el('div', { className: 'totals-side left' }, el('div', { className: 'totals-head' }, title, hint, choose), el('div', { className: 'totals-scroll' }, list, others)), split.element);
-  element.setAttribute('aria-labelledby', title.id);
+  const side = el('section', { className: 'totals-side left' }, el('div', { className: 'totals-head' }, title, hint, choose), el('div', { className: 'totals-scroll' }, list, others));
+  const element = el('div', { className: 'totals', hidden: true }, side, split.element);
+  side.setAttribute('aria-labelledby', title.id);
 
   /** Each store shown, by identity, in order. @type {Map<string, ReturnType<typeof entry>>} */
   let entries = new Map();

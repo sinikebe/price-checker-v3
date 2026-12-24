@@ -756,11 +756,17 @@ pc-cart:not([open]) .item-name { display: -webkit-box; -webkit-box-orient: verti
 .split-sum .total-price strong { font-size: 1.5rem; }
 [data-partial] .split-sum .total-price strong { font-weight: 400; }
 .totals .split-gain { margin-top: 0; font-size: 0.95rem; }
+.totals:not([data-beside]) .split-gain:empty { display: none; }
+/* Above the articles, the total stays in view while the stores are ticked. */
+.totals:not([data-beside]) .right .totals-head { display: contents; }
+.totals:not([data-beside]) .split-sum { position: sticky; top: -1rem; z-index: 1; padding: 0.3rem 0; background: var(--page); }
+.totals:not([data-beside]) .right :is(input, summary, a, button) { scroll-margin-top: 6rem; }
 .split-store label { display: flex; align-items: baseline; gap: 0.5rem; cursor: pointer; }
 .split-store input { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; translate: 0 0.2rem; accent-color: var(--accent); }
 .split-worth strong { color: var(--accent); font-size: 1.05rem; }
 .split-store summary::before { content: "▸"; color: var(--muted); margin-right: -0.25rem; }
 .split-store details[open] summary::before { content: "▾"; }
+.split-store details { margin-top: 0.2rem; }
 .split-next { display: block; color: var(--muted); }
 .split-store[data-off] { background: none; border-left-style: dashed; }
 .split-store[data-off] :is(.total-store, .split-worth, details) { color: var(--muted); }
@@ -784,6 +790,9 @@ pc-cart:not([open]) .item-name { display: -webkit-box; -webkit-box-orient: verti
 .totals[data-beside] .right { grid-column: 3; }
 .totals[data-beside] .totals-side > * { padding: 0.25rem 0.3rem; }
 .totals[data-beside] .totals-scroll { min-height: 0; overflow-y: auto; }
+/* Room for what they usually say: the stores below move as little as can be when it changes. */
+.totals[data-beside] .split-sum { min-height: 3.2rem; align-content: start; }
+.totals[data-beside] .split-gain { min-height: 2.8em; }
 .totals .totals-scroll > .hint { margin-top: 0; }
 .totals[data-beside] .total { padding: 0.6rem 0.75rem; border-radius: 0.5rem; box-shadow: 0 0.2rem 0 rgb(0 0 0 / 0.1); }
 .totals[data-beside] .split-store[data-off] { box-shadow: none; }
