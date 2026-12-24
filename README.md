@@ -61,7 +61,7 @@ Choix faits jusqu'ici :
 | `public/app/freshness.js` | Ancienneté d'un prix : niveau (couleur) et texte, sans interface |
 | `public/tester-extension.html`, `public/app/extension-test.js` | Page d'installation et de test de l'extension |
 | `public/app/extension-probe.js` | Détection de l'extension et de ses capacités |
-| `public/app/tester-package.js` | Version, adresse et empreinte du ZIP de l'extension |
+| `public/app/tester-package.js` | Version, nom et empreinte du ZIP de l'extension, écrits par `scripts/add-extension.mjs` |
 | `public/app/text.js` | Comparaison de ce qui est tapé avec les noms : casse, accents, ligatures, apostrophes |
 | `public/app/dom.js` | Création d'éléments de page, partagée par les modules d'interface |
 | `public/app/header.js` | Mesure la hauteur réelle de l'en-tête, pour ce qui se place juste dessous |
@@ -93,7 +93,7 @@ Wrangler lance `scripts/build-site.mjs` avant de servir ou de déployer le site.
 utiliser un autre serveur statique, lancer `npm run build:site` puis servir `.site/`,
 pas les sources de `public/`. Le footer et les nouveautés sont lisibles même sans
 JavaScript. La version affichée est écrite dans les pages à ce moment-là : le navigateur
-n'interroge pas GitHub. Seul le lien de téléchargement de l'extension y mène.
+n'interroge pas GitHub.
 
 ## Hors ligne et mises à jour
 
@@ -118,9 +118,9 @@ npx wrangler deploy
 
 La page `/tester-extension` propose le téléchargement direct du ZIP et explique son
 installation ; elle vérifie sa connexion, sa version et sa révision. Ce test ne consulte
-aucune enseigne. Voir [la préparation d’une campagne](docs/extension-test.md). Le paquet
-et le code des connecteurs restent hors de l’historique Git public ; seul le ZIP
-installable est distribué comme fichier de Release.
+aucune enseigne. Voir [la préparation d’une campagne](docs/extension-test.md). Le code des
+connecteurs reste privé ; seul le ZIP installable est public, servi par le site depuis
+`public/extension/`.
 
 ## Versions
 

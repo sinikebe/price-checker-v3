@@ -5,7 +5,8 @@
 /** The generated list itself: neither kept offline nor part of the version it carries. */
 export const OUTPUT = "sw-manifest.js";
 
-/** Files that are not part of the offline copy: the service worker and Cloudflare's own files. */
+/** Files that are not part of the offline copy: the service worker and Cloudflare's own files. The packages of
+ * the extension are left out too, below: nobody needs them to use the site. */
 const NOT_KEPT = new Set(["sw.js", OUTPUT, "_headers", "_redirects"]);
 
 /**
@@ -15,7 +16,7 @@ const NOT_KEPT = new Set(["sw.js", OUTPUT, "_headers", "_redirects"]);
  * @returns {string | null}
  */
 export function assetUrl(file) {
-  if (NOT_KEPT.has(file) || file.split("/").some(part => part.startsWith("."))) return null;
+  if (NOT_KEPT.has(file) || file.startsWith("extension/") || file.split("/").some(part => part.startsWith("."))) return null;
   if (file === "index.html") return "/";
   if (file.endsWith("/index.html")) return "/" + file.slice(0, -"index.html".length);
   if (file.endsWith(".html")) return "/" + file.slice(0, -".html".length);
