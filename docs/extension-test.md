@@ -10,20 +10,22 @@ sert lui-même, depuis `public/extension/`. Aucun jeton, aucune Release, aucun r
 ## Publier une version
 
 1. Attendre que les tests de l’extension aient réussi sur la branche `dev` des connecteurs :
-   ils construisent le ZIP partagé et son JSON de schéma 2.
-2. Récupérer ces deux fichiers, seuls dans un dossier, puis lancer
-   `node scripts/add-extension.mjs <dossier>`. Le script refuse un ZIP qui ne correspond pas à
-   son JSON, l’ajoute au site et met à jour `tester-package.js` et la page de test.
-3. Ajouter la nouveauté, ouvrir une PR vers `dev`, essayer le téléchargement sur sa
-   prévisualisation. La CI vérifie que le fichier servi est celui annoncé ; elle ne peut pas
-   savoir d’où il vient. Pour la PR de quelqu’un d’autre, comparer aussi le SHA-256 à celui
-   des tests des connecteurs.
-4. Fusionner. Le site met en ligne la page et le ZIP ensemble : le lien n’est jamais mort.
+   ils construisent le ZIP partagé et son JSON.
+2. Récupérer le ZIP, puis lancer `node scripts/add-extension.mjs <paquet.zip>`. Le script lit
+   la version dans le ZIP, l’ajoute au site et met à jour `tester-package.js` et la page de
+   test. Il n’écrit rien si le paquet n’est pas celui attendu.
+3. Comparer le SHA-256 qu’il affiche à celui du JSON. La CI vérifie ensuite que le fichier
+   servi est celui annoncé, mais elle ne peut pas savoir d’où il vient : refaire cette
+   comparaison avant de fusionner la PR de quelqu’un d’autre.
+4. Ajouter la nouveauté, ouvrir une PR vers `dev` et essayer le téléchargement sur sa
+   prévisualisation.
+5. Fusionner. Le site met en ligne la page et le ZIP ensemble : le lien n’est jamais mort.
 
-Une version est un fichier, pour toujours : une correction prend un nouveau numéro. Les
-anciennes versions restent en ligne, car un visiteur peut avoir gardé la page qui y mène. Pour
-revenir à l’une d’elles, relancer le script avec ses deux fichiers. Pour en retirer une, enlever
-son ZIP dans une PR ; il reste dans l’historique public de Git, comme tout le dépôt.
+Une version est un fichier, pour toujours : une correction prend un nouveau numéro, et la CI
+refuse un ZIP remplacé. Les anciennes versions restent en ligne, car un visiteur peut avoir
+gardé la page qui y mène. Pour revenir à l’une d’elles, relancer le script avec son ZIP, pris
+dans `public/extension/`. Pour en retirer une, enlever son ZIP dans une PR ; il reste dans
+l’historique public de Git, comme tout le dépôt.
 
 Le ZIP n’est pas copié hors ligne par la PWA. Les instructions restent consultables hors
 ligne ; le téléchargement nécessite le réseau. Ne publier ni backend, ni secrets,
