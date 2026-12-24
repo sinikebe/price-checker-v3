@@ -6,6 +6,7 @@ import { contentLine, needForm } from './basket-quantity.js';
 import { closeFromOutside, el } from './dom.js';
 import { amountLabel, contentOf, packagesFor } from './quantity.js';
 import { euros, modeName, referenceItem } from './reference-item.js';
+import { areaOf } from './stores.js';
 
 /** @typedef {import('./basket.js').Article} Article */
 /** @typedef {import('./stores.js').Store} Store */
@@ -31,7 +32,7 @@ const MOVED = 'La valeur enregistrée a changé entre-temps, dans un autre ongle
 
 /** What one price comes to for the quantity wanted: whole packages, and what is really paid.
  * @param {import('./quantity.js').Need} need @param {import('./quantity.js').Content} content @param {import('./selection.js').SeenPrice} seen */
-function packages(need, content, seen) {
+export function packages(need, content, seen) {
   const bought = packagesFor(need, content, seen);
   if (!bought) return content.disputed.has(seen.store) && seen.price !== null ? el('span', { className: 'packages', textContent: 'Non calculé\u00a0: contenu à préciser.' }) : '';
   return el('span', { className: 'packages' }, `${content.about ? 'environ ' : ''}${bought.count.toLocaleString('fr-FR')} ${bought.count > 1 ? 'contenants' : 'contenant'} (${amountLabel(bought.milli, need.unit)})\u00a0: `,
@@ -166,7 +167,7 @@ export function articleSheet(actions) {
         if (!list.contains(document.activeElement)) (line ?? (active.matches('input') ? close : buttons()[Math.min(place, list.children.length - 1)]))?.focus({ preventScroll: true });
       }
     }
-    const without = storesWithoutPrice(article, stores).map(store => `${store.name} (${modeName[store.channel]})`);
+    const without = storesWithoutPrice(article, stores).map(store => `${store.name} (${`${modeName[store.channel]} ${areaOf(store)}`.trim()})`);
     missing.hidden = !without.length;
     unseen.textContent = `Aucun prix lu chez ${without.join(', ')}. `;
     search.href = `/produits?q=${encodeURIComponent(article.name)}`;

@@ -12,7 +12,7 @@ Réécriture complète de [Price Checker V2](https://github.com/sinikebe/price-c
 
 Première ébauche :
 
-- une page d'accueil qui présente le principe, avec un chariot en bas de la fenêtre, vu comme quand on le pousse ; sa poignée fait baisser le regard sur le panier du visiteur, enregistré sur son appareil ;
+- une page d'accueil qui présente le principe, avec un chariot en bas de la fenêtre, vu comme quand on le pousse ; sa poignée fait baisser le regard sur le panier du visiteur, enregistré sur son appareil, et sur ce qu'il coûte dans chaque magasin choisi ;
 - une page de recherche de produits (`/produits`) sur les sites des magasins choisis, par l’extension : un bloc par magasin et mode, prix du contenant, prix unitaire affiché par le site et disponibilité ;
 - un volet de réglages, accessible depuis toutes les pages, où l'on cherche et choisit ses magasins, enseigne par enseigne ;
 - pendant une recherche, l'étape où en est l'extension et ce que le visiteur doit faire dans l'onglet du magasin ; un [mode manuel](docs/product-search.md#étapes-et-mode-manuel) lui laisse toutes les actions ;
@@ -47,6 +47,8 @@ Choix faits jusqu'ici :
 | `public/app/basket-store.js` | Lecture et écriture du panier sur l'appareil |
 | `public/app/basket-add.js` | Fenêtre « Ajouter au panier » de la page Produits |
 | `public/app/basket-article.js` | Fenêtre d'un article du panier |
+| `public/app/totals.js` | Prix du panier dans chaque magasin choisi et articles non comptés ; sans interface, donc testable seul |
+| `public/app/basket-totals.js` | Affichage de ces prix, à côté du chariot ou au-dessus de ses articles |
 | `public/app/basket-quantity.js` | Quantité voulue et contenu des emballages, dans la fenêtre d'un article |
 | `public/app/reference-item.js` | Une référence et ses prix, commune à la sélection et au panier |
 | `public/produits.html`, `public/app/shelves.js` | Recherche explicite dans les magasins choisis ; la requête est dans l'adresse (`?q=`) |
@@ -59,7 +61,7 @@ Choix faits jusqu'ici :
 | `public/app/freshness.js` | Ancienneté d'un prix : niveau (couleur) et texte, sans interface |
 | `public/tester-extension.html`, `public/app/extension-test.js` | Page d'installation et de test de l'extension |
 | `public/app/extension-probe.js` | Détection de l'extension et de ses capacités |
-| `public/app/tester-package.js` | Version, adresse et empreinte du ZIP de l'extension |
+| `public/app/tester-package.js` | Version, nom et empreinte du ZIP de l'extension, écrits par `scripts/add-extension.mjs` |
 | `public/app/text.js` | Comparaison de ce qui est tapé avec les noms : casse, accents, ligatures, apostrophes |
 | `public/app/dom.js` | Création d'éléments de page, partagée par les modules d'interface |
 | `public/app/header.js` | Mesure la hauteur réelle de l'en-tête, pour ce qui se place juste dessous |
@@ -91,7 +93,7 @@ Wrangler lance `scripts/build-site.mjs` avant de servir ou de déployer le site.
 utiliser un autre serveur statique, lancer `npm run build:site` puis servir `.site/`,
 pas les sources de `public/`. Le footer et les nouveautés sont lisibles même sans
 JavaScript. La version affichée est écrite dans les pages à ce moment-là : le navigateur
-n'interroge pas GitHub. Seul le lien de téléchargement de l'extension y mène.
+n'interroge pas GitHub.
 
 ## Hors ligne et mises à jour
 
@@ -116,9 +118,9 @@ npx wrangler deploy
 
 La page `/tester-extension` propose le téléchargement direct du ZIP et explique son
 installation ; elle vérifie sa connexion, sa version et sa révision. Ce test ne consulte
-aucune enseigne. Voir [la préparation d’une campagne](docs/extension-test.md). Le paquet
-et le code des connecteurs restent hors de l’historique Git public ; seul le ZIP
-installable est distribué comme fichier de Release.
+aucune enseigne. Voir [la préparation d’une campagne](docs/extension-test.md). Le code des
+connecteurs reste privé ; seul le ZIP installable est public, servi par le site depuis
+`public/extension/`.
 
 ## Versions
 

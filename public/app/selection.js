@@ -3,7 +3,7 @@
  * searches showed. Prices are only ever read while searching: nothing here asks a shop for anything.
  * No DOM and no storage here, so it can be tested on its own. */
 import { readHolds } from './quantity.js';
-import { MAX_SELECTED, record, storeId, text } from './stores.js';
+import { MAX_SELECTED, areaOf, record, storeId, text } from './stores.js';
 
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./products.js').Offer} Offer */
@@ -103,8 +103,7 @@ export function observe(selection, store, results, now = Date.now()) {
     changed = true;
     /** @type {SeenPrice} */
     const seen = { store: id, name: store.name, channel: store.channel,
-      area: store.delivery_area ? `${store.delivery_area.postcode} ${store.delivery_area.city}` : '',
-      catalogue: results.catalogue, price: offer.available ? offer.price : null, unit: offer.available ? offer.unit_price_label : '', at: results.observedAt };
+      area: areaOf(store), catalogue: results.catalogue, price: offer.available ? offer.price : null, unit: offer.available ? offer.unit_price_label : '', at: results.observedAt };
     return { ...reference, prices: [...reference.prices.filter(p => p.store !== id), seen].slice(-MAX_PRICES) };
   });
   return changed ? next : selection;

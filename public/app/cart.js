@@ -4,6 +4,7 @@
 import { BASKET_KEY, articleLabel, putBack, referenceLabel, removeArticle, removeReferenceOf, renameArticle, setHolds, setNeed } from "./basket.js";
 import { articleSheet, undoLine } from "./basket-article.js";
 import { basketReadable, changeBasket, savedBasket } from "./basket-store.js";
+import { totalsPanel } from "./basket-totals.js";
 import { el } from "./dom.js";
 import "./header.js";
 import { needLabel, typedAmount } from "./quantity.js";
@@ -15,6 +16,8 @@ import { STORAGE_KEY, parseSelection } from "./stores.js";
 const HASH = "#panier";
 /** How long the view takes to turn, in milliseconds. It does not turn for who asked for less motion. */
 const TURN = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 600;
+/** The room each side of the cart takes for the prices of the stores to stand there, in the size of the text. */
+const SIDE = 14, SIDE_HEIGHT = 20;
 const REFUSED = "Enregistrement refusé par le navigateur. Le panier n’a pas changé.";
 const GONE = "Le panier a changé dans un autre onglet. Cette action n’a rien modifié.";
 const FULL = "Rien n’a été rétabli : il n’y a plus de place dans le panier ou dans cet article.";
@@ -37,9 +40,10 @@ class Cart extends HTMLElement {
      * @type {{id: string, said: string, how: ((basket: Basket) => Basket) | null}} */
     let last = { id: "", said: "", how: null };
     const undo = undoLine("cart-undone", () => { restore(); if (undo.button.hidden) title.focus(); });
+    const totals = totalsPanel(title);
     const basket = el("div", { id: "cart-content", className: "basket", inert: true },
-      el("div", { className: "basket-head" }, title, search),
-      note, undo.element, items,
+      el("div", { className: "basket-head" }, title, search), totals.element, note, undo.element, items);
+    const bed = el("div", { className: "cart-bed" }, basket,
       // The four wire sides, standing on the edges of the cart. They fade out when the view turns down.
       ...["far", "left", "right", "near"].map(side => el("div", { className: `cart-wall ${side}`, ariaHidden: "true" })));
 
@@ -52,18 +56,28 @@ class Cart extends HTMLElement {
     // Pointer only: the handle is the control for keyboards and screen readers.
     const target = el("div", { className: "cart-target", ariaHidden: "true" });
     const cart = el("section", { className: "cart", ariaLabel: "Panier" },
-      el("div", { className: "cart-ground", ariaHidden: "true" }), el("div", { className: "cart-view" }, basket), target, handle);
+      el("div", { className: "cart-ground", ariaHidden: "true" }), el("div", { className: "cart-view" }, bed), target, handle);
 
     // The page leaves room at its end for the part of the closed cart that stays in view: the cart
     // lying back and the products standing in it or, on a short window, its handle alone.
     const measure = () => {
       if (this.hasAttribute("open")) return;
-      const tops = [handle, basket, ...basket.querySelectorAll("li, .cart-wall")]
+      const tops = [handle, bed, ...bed.querySelectorAll("li, .cart-wall")]
         .filter(part => part.getClientRects().length)
         .map(part => part.getBoundingClientRect().top);
       const peek = Math.ceil(window.innerHeight - Math.min(...tops));
       document.documentElement.style.setProperty("--cart-peek", `${peek}px`);
     };
+
+    let stores = chosenStores();
+    /** The prices of the stores stand beside the cart if they fit there, and otherwise in it, above its articles. */
+    const settle = () => {
+      if (!this.hasAttribute("open")) return;
+      const size = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      totals.place(bed.offsetLeft, bed.offsetLeft >= SIDE * size && bed.offsetHeight >= SIDE_HEIGHT * size);
+    };
+    // They only show while looking into the cart, and are only worked out then.
+    const compare = () => { if (this.hasAttribute("open")) { settle(); totals.show(articles, stores); } };
 
     let leaving = false;
     let turning = 0;
@@ -85,6 +99,7 @@ class Cart extends HTMLElement {
       basket.inert = !open;
       // What the open cart hides is out of reach as well as out of sight.
       for (const hidden of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("main, .site-footer"))) hidden.inert = open;
+      compare();
       handle.setAttribute("aria-expanded", String(open));
       action.textContent = open ? "Relever la tête" : "Regarder dans le panier";
       if (moveFocus && changed) (open ? title : handle).focus({ preventScroll: true });
@@ -159,13 +174,14 @@ class Cart extends HTMLElement {
           if (!now) return;
           opened = now.id;
           if (!last.how) last = { id: "", said: "", how: null };
-          sheet.open(now, chosenStores());
+          sheet.open(now, stores);
           tell();
         });
         return el("li", {}, button);
       }));
       if (on) [...items.querySelectorAll("button")].find(button => button.dataset.article === on)?.focus({ preventScroll: true });
       if (sheet.id) sheet.show(articles.find(a => a.id === sheet.id) ?? null);
+      compare();
       measure();
     };
     /** Says the last removal, or why something could not be done, in the cart and in the article it is about.
@@ -221,13 +237,20 @@ class Cart extends HTMLElement {
     hold(savedBasket());
     show(false);
     measure();
-    window.addEventListener("storage", event => { if (event.key === BASKET_KEY || event.key === null) reread(); });
-    window.addEventListener("pageshow", event => { if (event.persisted) reread(); });
+    window.addEventListener("storage", event => {
+      if (event.key === STORAGE_KEY || event.key === null) stores = chosenStores();
+      if (event.key === BASKET_KEY || event.key === null) reread(); else if (event.key === STORAGE_KEY) compare();
+    });
+    window.addEventListener("stores-changed", event => { if (event instanceof CustomEvent) { stores = parseSelection(JSON.stringify(event.detail)); compare(); } });
+    // The page may have stayed open for days: ages are worked out again when the visitor comes back to it.
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) compare(); });
+    window.addEventListener("pageshow", event => { if (event.persisted) { stores = chosenStores(); reread(); } });
     // The window changes, in width or in height alone, or the text of the page changes size. A change
     // of height can make the cart lie flatter: it is measured again once it has stopped moving.
-    window.addEventListener("resize", measure);
-    new ResizeObserver(measure).observe(document.documentElement);
-    basket.addEventListener("transitionend", measure);
+    const resized = () => { settle(); measure(); };
+    window.addEventListener("resize", resized);
+    new ResizeObserver(resized).observe(document.documentElement);
+    bed.addEventListener("transitionend", measure);
   }
 }
 

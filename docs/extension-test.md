@@ -4,26 +4,34 @@
 et un test de connexion. Il inclut dev et prod ; une prévisualisation s’autorise
 à la demande dans le menu de l’extension, sans reconstruire un paquet.
 
-Le dépôt des connecteurs reste privé. Seul le paquet installable est distribué
-comme fichier de Release publique de ce dépôt, jamais dans l’historique Git.
-Les artefacts de CI privée ne sont pas des liens de téléchargement publics.
+Le dépôt des connecteurs reste privé. Seul le paquet installable est public : le site le
+sert lui-même, depuis `public/extension/`. Aucun jeton, aucune Release, aucun réglage.
 
-## Mettre à jour la distribution
+## Publier une version
 
-1. Construire le ZIP partagé dans le dépôt des connecteurs avec les origines dev
-   et prod et le domaine de prévisualisation. Le JSON de schéma 2 décrit `origins`
-   et `preview_domain`, ainsi que version, révision, nom et empreinte du ZIP.
-2. Publier l’archive testée sous un tag `extension-test-<version>-shared-<révision
-   courte>`, comme préversion, sans la marquer Latest. Ne jamais remplacer un fichier
-   publié. Ces tags sont distincts des versions `suivi-version/` du site.
-3. Reporter les métadonnées publiques dans `public/app/tester-package.js`, y compris
-   URL précise, taille et SHA-256 ; mettre à jour le lien HTML disponible sans JS.
-   Le test de téléchargement vérifie sa cohérence avec les métadonnées.
-4. Télécharger sans compte, comparer le SHA-256 et tester l’archive extraite.
+1. Attendre que les tests de l’extension aient réussi sur la branche `dev` des connecteurs :
+   ils construisent le ZIP partagé et son JSON.
+2. Récupérer le ZIP, puis lancer `node scripts/add-extension.mjs <paquet.zip>`. Le script lit
+   la version dans le ZIP, l’ajoute au site et met à jour `tester-package.js` et la page de
+   test. Il n’écrit rien si le paquet n’est pas celui attendu.
+3. Comparer le SHA-256 qu’il affiche à celui du JSON. La CI vérifie ensuite que le fichier
+   servi est celui annoncé, mais elle ne peut pas savoir d’où il vient : refaire cette
+   comparaison avant de fusionner la PR de quelqu’un d’autre.
+4. Ajouter la nouveauté, ouvrir une PR vers `dev` et essayer le téléchargement sur sa
+   prévisualisation.
+5. Fusionner. Le site met en ligne la page et le ZIP ensemble : le lien n’est jamais mort.
 
-Le ZIP n’est pas préchargé par la PWA. Les instructions restent consultables hors
+Une version est un fichier, pour toujours : une correction prend un nouveau numéro, et la CI
+refuse un ZIP remplacé. Les anciennes versions restent en ligne, car un visiteur peut avoir
+gardé la page qui y mène. Pour revenir à l’une d’elles, relancer le script avec son ZIP, pris
+dans `public/extension/`. Pour en retirer une, enlever son ZIP dans une PR ; il reste dans
+l’historique public de Git, comme tout le dépôt.
+
+Le ZIP n’est pas copié hors ligne par la PWA. Les instructions restent consultables hors
 ligne ; le téléchargement nécessite le réseau. Ne publier ni backend, ni secrets,
 ni sessions ou captures privées avec ce paquet.
+
+Jusqu’à la 0.15.2, les paquets étaient publiés comme Releases GitHub ; elles restent en ligne.
 
 ## Origines et diagnostic
 
