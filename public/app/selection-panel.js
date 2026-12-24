@@ -5,6 +5,7 @@ import { articleLabel } from './basket.js';
 import { el } from './dom.js';
 import { referenceItem } from './reference-item.js';
 import { selectionLabel } from './selection.js';
+import { ignoreSecondTap } from './steps-view.js';
 
 /** @typedef {import('./selection.js').Reference} Reference */
 
@@ -52,7 +53,7 @@ export function selectionPanel(actions) {
   // The button that was used goes away: the focus moves to what comes next, never back to the top of the page.
   add.addEventListener('click', () => actions.add());
   clear.addEventListener('click', () => { actions.clear(); focus(restore); });
-  restore.addEventListener('click', () => { actions.restore(); focus(toggle); });
+  restore.addEventListener('click', e => { ignoreSecondTap(e); actions.restore(); focus(toggle); });
 
   /** @param {Reference} reference */
   const row = reference => referenceItem(reference, () => {
@@ -62,12 +63,15 @@ export function selectionPanel(actions) {
   });
 
   // What sits at the bottom of the window hides what is behind it: the results keep the focus clear of it.
-  new ResizeObserver(() => {
-    document.documentElement.style.setProperty('--selection-h', `${element.offsetHeight}px`);
-  }).observe(element);
+  const measure = () => document.documentElement.style.setProperty('--selection-h', `${element.offsetHeight}px`);
+  new ResizeObserver(measure).observe(element);
 
   return {
     element,
+    /** For what has to be brought clear of the bar right after it changed, without waiting for the next frame. */
+    measure,
+    /** Whether it stays in view, and not at the end of the page as on a low window or while an update is proposed. */
+    inView: () => getComputedStyle(element).position !== 'static',
     /** For after what was ticked went into the basket. */
     focusBasket() { focus(basket); },
     /** @param {readonly Reference[]} selection @param {boolean} restorable @param {string} message @param {number} articles What the basket holds.

@@ -60,6 +60,32 @@ export function removeReference(selection, id) {
   return selection.filter(r => r.id !== id);
 }
 
+/** What one store shows on screen. @typedef {{store: Store, result: Results}} Shown */
+
+/**
+ * The selection with everything on screen added, by the rules of ticking one by one. The same selection when it
+ * adds nothing. `left` counts the references that found no room.
+ * @param {readonly Reference[]} selection @param {readonly Shown[]} shown
+ * @returns {{selection: readonly Reference[], left: number}}
+ */
+export function tickAll(selection, shown) {
+  /** @type {Set<string>} */
+  const left = new Set();
+  for (const { store, result } of shown) for (const offer of result.items) {
+    selection = addReference(selection, store.brand, offer);
+    const id = referenceId(store.brand, offer);
+    if (!selection.some(r => r.id === id)) left.add(id);
+  }
+  return { selection, left: left.size };
+}
+
+/** The selection without what is on screen: what another search ticked stays.
+ * @param {readonly Reference[]} selection @param {readonly Shown[]} shown */
+export function untickAll(selection, shown) {
+  const ids = new Set(shown.flatMap(({ store, result }) => result.items.map(offer => referenceId(store.brand, offer))));
+  return selection.filter(r => !ids.has(r.id));
+}
+
 /**
  * The selection with the prices one store just showed: a later search that comes across a ticked reference
  * renews its price without asking the shop for more. The same selection when it changes nothing.
@@ -92,6 +118,11 @@ export function sortedPrices(reference) {
 /** @param {number} count */
 export function selectionLabel(count) {
   return count <= 0 ? 'Aucune référence sélectionnée' : count === 1 ? '1 référence sélectionnée' : `${count} références sélectionnées`;
+}
+
+/** What is said of the references that the limit kept out. @param {number} left */
+export function leftOut(left) {
+  return left <= 0 ? '' : `La sélection est limitée à ${MAX_REFERENCES} références : ${left} ${left === 1 ? 'n’a pas été ajoutée' : 'n’ont pas été ajoutées'}.`;
 }
 
 /** @param {unknown} value @returns {SeenPrice | null} */
