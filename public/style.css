@@ -391,7 +391,7 @@ pc-shelves { display: block; }
 .selection-list p { margin: 0.15rem 0; font-size: 0.95rem; }
 .selection-list button { flex: none; padding: 0.25rem 0.6rem; }
 /* A result that takes the focus is brought clear of the search above and of the selection below. */
-.gondolas :is(a, button, input), pc-shelves > p a { scroll-margin: var(--search-h, 0px) 0 var(--selection-h, 0px); }
+.gondolas :is(a, button, input), pc-shelves > p a, .tick-all { scroll-margin: var(--search-h, 0px) 0 var(--selection-h, 0px); }
 /* With the room that the steps are about to take. */
 .progress { scroll-margin-bottom: calc(var(--selection-h, 0px) + 2lh); }
 
@@ -446,6 +446,10 @@ pc-shelves { display: block; }
   border-radius: 0.5rem;
 }
 .shelves-status { margin: 0.25rem 0 0; color: var(--muted); overflow-wrap: anywhere; }
+/* At the end of the line that unfolds the detail of the search, and low enough for the room there: the results
+   do not move when it comes. As wide with either of its names, so that they do not move when it is used. */
+.tick-all { float: right; min-width: 11em; margin: 0 0 0.25rem 0.5rem; padding: 0.25rem 0.6rem; font-size: 0.9rem; }
+.gondolas { clear: right; }
 
 .gondola { margin-top: 1.75rem; }
 .gondola-sign {
@@ -558,7 +562,7 @@ body:has(.update) .selection { position: static; }
 @media (max-height: 30rem) {
   .selection { position: static; }
   .product-search { position: relative; top: auto; }
-  .gondolas :is(a, button, input), pc-shelves > p a { scroll-margin: 0; }
+  .gondolas :is(a, button, input), pc-shelves > p a, .tick-all { scroll-margin: 0; }
 }
 /* On a small window the open list takes the place of the search, so that some of the results stay in view. */
 @media (max-width: 40rem), (max-height: 40rem) {
@@ -770,6 +774,7 @@ pc-cart[open] .cart-handle-count { display: none; }
   /* Tight enough for the header to stay on one line beside a scrollbar. */
   .site-header { column-gap: 0.5rem; padding-inline: 0.5rem; }
   .settings-open { padding-inline: 0.6rem; }
+  .tick-all { padding-inline: 0.5rem; font-size: 0.85rem; }
   .cart-items li { flex-basis: 5rem; font-size: 0.8rem; }
   .cart-handle { padding: 0 2.25rem; font-size: 0.95rem; }
   /* Out of sight, but still read out with the name of the handle. */

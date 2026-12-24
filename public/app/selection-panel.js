@@ -62,12 +62,13 @@ export function selectionPanel(actions) {
   });
 
   // What sits at the bottom of the window hides what is behind it: the results keep the focus clear of it.
-  new ResizeObserver(() => {
-    document.documentElement.style.setProperty('--selection-h', `${element.offsetHeight}px`);
-  }).observe(element);
+  const measure = () => document.documentElement.style.setProperty('--selection-h', `${element.offsetHeight}px`);
+  new ResizeObserver(measure).observe(element);
 
   return {
     element,
+    /** For what has to be brought clear of the bar right after it changed, without waiting for the next frame. */
+    measure,
     /** For after what was ticked went into the basket. */
     focusBasket() { focus(basket); },
     /** @param {readonly Reference[]} selection @param {boolean} restorable @param {string} message @param {number} articles What the basket holds.
