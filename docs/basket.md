@@ -69,6 +69,43 @@ Une saisie non validée (nom, quantité ou réponse) n’écrase pas une valeur 
 un autre onglet ou une autre page. Quitter la page l’abandonne, fermer l’article le dit dans le panier et « Chercher
 cet article » attend. « Valider » ou Entrée remplace la valeur.
 
+## Prix par magasin
+
+En regardant dans le chariot, le visiteur voit ce que coûte tout le panier dans chaque magasin
+choisi, par mode. Le calcul est dans `public/app/totals.js`, l’affichage dans
+`public/app/basket-totals.js`. Ce n’est ni une commande, ni un partage du panier entre magasins.
+
+- **Un article compte pour la moins chère de ses références dans ce magasin**, avec les règles de
+  quantité ci-dessus : c’est le prix à payer qui est comparé, contenants entiers. Sans quantité voulue,
+  un contenant, petit ou grand : deux magasins peuvent alors être comparés sur des tailles différentes, et
+  l’écran le dit. À prix égal, le relevé le plus récent. Les sommes sont faites en centimes.
+- **Un contenu « environ »** donne un total « environ ».
+- **Un article non compté est nommé avec sa raison** en dépliant le magasin : aucun prix lu, prix lu pour
+  une autre adresse de livraison, indisponible, vendu dans une autre unité ou contenu à préciser. L’ancienneté
+  du plus ancien relevé qui donne cette raison est indiquée. Un article n’est écarté que si aucune de ses
+  références ne peut compter : une référence au contenu inconnu ne compte pas, même si elle pourrait être
+  moins chère.
+- **Un total incomplet ne ressemble pas à un total complet** : « 18,57 € partiel », « 4 articles
+  sur 6 », sans gras et bord en pointillé. L’ordre va du plus grand nombre d’articles au plus petit,
+  puis du moins cher au plus cher. Les magasins où rien n’a été vu sont à la fin, sans total, avec un
+  lien vers la recherche.
+- **Ce que dit un prix**, comme dans la fenêtre d’un article : un prix du catalogue Intermarché compte,
+  avec « mode à confirmer » ; un prix gardé pour un magasin qui n’est plus choisi ne compte pas ; un prix de
+  livraison ne compte que pour la commune où il a été lu, car une enseigne peut donner le même
+  identifiant à toutes ses zones. La fenêtre de l’article range alors ce magasin parmi ceux sans prix.
+- **Ancienneté** : la couleur et les mots sont ceux du plus ancien des prix comptés. Ils sont recalculés au
+  retour sur la page.
+- **Non compris** : frais de livraison, minimum de commande et offres de fidélité.
+
+Les magasins se tiennent des deux côtés du chariot, les premiers à gauche, les suivants à droite à partir de
+la même hauteur, et chaque côté défile seul. S’il n’y a pas la place (moins de 14 fois la taille du texte de
+chaque côté, soit une fenêtre de moins de 1 260 px environ, ou un chariot de moins de 20 fois cette taille en
+hauteur), ils sont dans le chariot, au-dessus des articles :
+il n’y a ainsi qu’un seul défilement et rien ne réduit le chariot. Jusqu’à quatre magasins, tous sont alors
+visibles ; à partir de cinq, les trois premiers, et un bouton montre les autres, pour que les articles restent à
+portée. Au clavier, les magasins viennent avant les articles dans les deux cas. Rien n’est affiché ni calculé
+quand le regard est relevé ou le panier vide.
+
 ## Données locales
 
 `price-checker.basket` (`localStorage`) contient `{ v: 1, articles }`. Un article a un
@@ -91,5 +128,3 @@ est ignoré seul. Un panier enregistré sans eux reste valable.
   d’avant les quantités lit le panier, mais efface quantités et réponses de tous les articles
   dès qu’il y écrit, y compris quand une recherche renouvelle un prix. Accepter la mise à jour
   recharge tous les onglets.
-
-Les totaux par magasin ne sont pas encore calculés.

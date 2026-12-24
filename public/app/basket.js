@@ -4,7 +4,7 @@
  * tested on its own. */
 import { readNeed } from './quantity.js';
 import { MAX_REFERENCES, observe, readReferences } from './selection.js';
-import { record, storeId, text } from './stores.js';
+import { areaOf, record, storeId, text } from './stores.js';
 import { normalize } from './text.js';
 
 /** @typedef {import('./selection.js').Reference} Reference */
@@ -154,11 +154,12 @@ export function observeBasket(basket, store, results) {
   return renewed ? next : basket;
 }
 
-/** The chosen stores where no reference of the article was ever seen, available or not.
+/** The chosen stores where no reference of the article was ever seen, available or not. A price for another delivery
+ * area says nothing of this one, even under the same identity.
  * @param {Article} article @param {readonly Store[]} stores */
 export function storesWithoutPrice(article, stores) {
-  const seen = new Set(article.references.flatMap(r => r.prices.map(p => p.store)));
-  return stores.filter(store => !seen.has(storeId(store)));
+  const prices = article.references.flatMap(r => r.prices);
+  return stores.filter(store => !prices.some(p => p.store === storeId(store) && p.area === areaOf(store)));
 }
 
 /** @param {Basket} basket */

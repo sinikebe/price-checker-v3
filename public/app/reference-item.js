@@ -12,7 +12,7 @@ export const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currenc
 
 /** How old a price is: a colour, and the same thing in words.
  * @param {string} at */
-function age(at) {
+export function age(at) {
   const { level, label } = freshness(at);
   const mark = el('span', { className: 'fresh', textContent: label, title: `Prix lu le ${new Date(at).toLocaleString('fr-FR')}` });
   mark.dataset.level = level;
