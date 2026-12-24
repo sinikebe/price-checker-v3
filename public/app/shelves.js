@@ -9,6 +9,8 @@ import { selectionPanel } from './selection-panel.js';
 import { BASKET_KEY, observeBasket } from './basket.js';
 import { changeBasket, savedBasket } from './basket-store.js';
 import { addToBasket } from './basket-add.js';
+import { stopLabel } from './steps.js';
+import { guidanceMode, ignoreSecondTap, stepsView } from './steps-view.js';
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./selection.js').Reference} Reference */
 /** @typedef {{status: string, result?: import('./products.js').Results}} Row */
@@ -30,6 +32,13 @@ class Shelves extends HTMLElement {
   #submit = el('button',{type:'submit',className:'primary',textContent:'Rechercher dans mes magasins'});
   #cancel = el('button',{type:'button',textContent:'Arrêter la recherche',hidden:true});
   #status = el('p',{className:'shelves-status'});
+  /** Where a running search is. It stays in the page while empty, so that its first words are read out too. */
+  #where = el('p',{});
+  #form = el('form',{className:'product-search',tabIndex:-1,ariaLabel:'Recherche de produits'});
+  // On a small window the search is not in view while a step waits: the page stays where the visitor is.
+  #steps = stepsView(()=>this.#form.focus({preventScroll:true}));
+  /** In the place of the search button while it runs. */
+  #progress = el('div',{className:'progress'},this.#where,this.#steps.doing);
   #results = el('div',{className:'gondolas'});
   /** What is on screen for each store, to redraw only the store that changes. @type {Map<string, Section>} */
   #sections = new Map();
@@ -63,12 +72,13 @@ class Shelves extends HTMLElement {
   connectedCallback() {
     if (this.firstChild) return;
     this.#input.value=(new URLSearchParams(location.search).get('q') ?? '').slice(0,100);
-    this.#status.setAttribute('role','status');
-    const form=el('form',{className:'product-search'},el('label',{htmlFor:'product-search',textContent:'Produit recherché'}),this.#input,
+    for(const status of [this.#status,this.#where])status.setAttribute('role','status');
+    const form=this.#form;
+    form.append(el('label',{htmlFor:'product-search',textContent:'Produit recherché'}),this.#input,this.#progress,
       el('div',{className:'actions'},this.#submit,this.#cancel));
-    form.addEventListener('submit',e=>{e.preventDefault();void this.#search(this.#stores);});
-    this.#cancel.addEventListener('click',()=>{
-      this.#running?.abort();this.#status.textContent=searchError('cancelled');
+    form.addEventListener('submit',e=>{e.preventDefault();void this.#search(this.#stores);if(this.#running)this.#progress.scrollIntoView({block:'nearest'});});
+    this.#cancel.addEventListener('click',e=>{
+      ignoreSecondTap(e);this.#running?.abort();this.#status.textContent=searchError('cancelled');
     });
     this.#input.addEventListener('input',()=>{
       this.#running?.abort();this.#rows.clear();this.#status.textContent='Validez pour lancer une nouvelle recherche.';this.#render();
@@ -93,12 +103,14 @@ class Shelves extends HTMLElement {
       changed(saved());this.#articles=savedBasket().length;
       if(this.#kept)this.#select(ticked());else this.#again();
     },{signal:this.#lifecycle.signal});
-    new ResizeObserver(()=>document.documentElement.style.setProperty('--search-h',`${form.offsetHeight}px`)).observe(form);
+    new ResizeObserver(()=>this.#measure()).observe(form);
     this.append(form,el('p',{},'La recherche change parfois le magasin actif du site marchand. Sur mobile, revenez ici pour les résultats ou les instructions. ',
-      el('a',{href:'/tester-extension',textContent:'Installer ou vérifier l’extension'})),this.#status,this.#results,this.#panel.element,this.#adding.element);
+      el('a',{href:'/tester-extension',textContent:'Installer ou vérifier l’extension'})),this.#status,this.#steps.log,this.#results,this.#panel.element,this.#adding.element);
     this.#render();this.#select(this.#selection);
   }
   disconnectedCallback(){this.#running?.abort();this.#lifecycle.abort();}
+  /** What the search covers at the top of the window. */
+  #measure(){document.documentElement.style.setProperty('--search-h',`${this.#form.offsetHeight}px`);}
   /** @param {Store[]} stores */
   async #search(stores) {
     if(this.#running)return;
@@ -110,7 +122,7 @@ class Shelves extends HTMLElement {
     const controller=new AbortController();this.#running=controller;
     let refused=false;
     const snapshot=[...stores];snapshot.forEach(s=>this.#rows.set(storeId(s),{status:'En attente'}));
-    this.#status.textContent='Connexion à l’extension…';this.#render();
+    this.#status.textContent='';this.#where.textContent='Connexion à l’extension…';this.#steps.log.hidden=true;this.#render();
     try {
       const {replies,invalid}=await probe(window);
       if(controller.signal.aborted)return;
@@ -118,12 +130,25 @@ class Shelves extends HTMLElement {
         this.#status.textContent=replies.length>1?'Plusieurs extensions répondent. Gardez une seule installation active.':'Extension absente ou incompatible. Vérifiez son installation et, sur une prévisualisation, l’autorisation de cette adresse.';
         snapshot.forEach(s=>this.#rows.set(storeId(s),{status:'Non recherché'}));return;
       }
+      const extension=replies[0];this.#steps.start(extension);
+      // Now, and not at the next frame: the first step may already bring its box under the search.
+      this.#measure();
       for (let i=0;i<snapshot.length;i++) {
         if(controller.signal.aborted)break;
         const store=snapshot[i],key=storeId(store);
-        this.#rows.set(key,{status:'Recherche en cours dans un onglet marchand…'});this.#status.textContent=`Magasin ${i+1} sur ${snapshot.length} · ${store.name}`;this.#render();
+        this.#rows.set(key,{status:'Recherche en cours dans un onglet marchand…'});this.#where.textContent=`Magasin ${i+1} sur ${snapshot.length} · ${store.name}`;this.#render();
+        /** @type {import('./steps.js').Guide | undefined} */
+        let guide;
+        if(extension.guidance){
+          guide={mode:guidanceMode(),onStep:(step,actions)=>{
+            if(snapshot.length>1)this.#steps.show(step,actions,'Passer ce magasin');
+            else this.#steps.show(step,{...actions,leave:()=>this.#cancel.click()},'Arrêter la recherche');
+          }};
+          this.#steps.shop(store.brand,store.channel,guide.mode,store.name);this.#sections.get(key)?.retry.before(this.#steps.step);
+        }
         try {
-          const result=await findProducts(window,replies[0],store,query,controller.signal);
+          const result=await findProducts(window,extension,store,query,controller.signal,undefined,guide);
+          this.#steps.end(`${result.items.length} référence(s)`);
           if(controller.signal.aborted)break;
           this.#rows.set(key,{status:`${result.items.length} référence(s) pour « ${query} »`,result});
           // A ticked reference found again gets its new price, without another request.
@@ -133,10 +158,11 @@ class Shelves extends HTMLElement {
           // And so does the basket: this is the only way its prices are renewed.
           if(!changeBasket(basket=>observeBasket(basket,store,result)).saved)refused=true;
         } catch(e) {
+          const reason=e instanceof Error?e.message:'failed';this.#steps.end(stopLabel(reason));
           if(controller.signal.aborted)break;
-          const reason=e instanceof Error?e.message:'failed';this.#rows.set(key,{status:searchError(reason)});
+          this.#rows.set(key,{status:searchError(reason)});
           // A blocked site stays available for human intervention; do not open more tabs over it.
-          if(reason!=='unsupported') {
+          if(reason!=='unsupported' && reason!=='skipped') {
             snapshot.slice(i+1).forEach(s=>this.#rows.set(storeId(s),{status:'Non recherché : la recherche groupée a été interrompue.'}));
             this.#status.textContent='Recherche arrêtée. Consultez le message du magasin ; vous pouvez relancer chaque magasin séparément.';return;
           }
@@ -151,7 +177,10 @@ class Shelves extends HTMLElement {
     finally {
       // Input/store changes clear the rows. Never recreate their stale results.
       if(controller.signal.aborted){for(const [key,row] of this.#rows)if(!row.result && /En attente|Recherche en cours/.test(row.status))this.#rows.set(key,{status:'Recherche annulée.'});}
-      this.#running=null;this.#render();
+      const stopping=document.activeElement===this.#cancel;
+      this.#running=null;this.#where.textContent='';this.#render();
+      // The focus does not go away with the button that stops the search, nor to one that starts another.
+      if(stopping)this.#form.focus();
     }
   }
   /** The selection with the prices of the results on screen. @param {readonly Reference[]} selection */
@@ -194,7 +223,7 @@ class Shelves extends HTMLElement {
     return el('label',{className:'offer-tick'},box,'Sélectionner');
   }
   #render() {
-    this.#submit.disabled=!!this.#running;this.#cancel.hidden=!this.#running;
+    this.#submit.disabled=this.#submit.hidden=!!this.#running;this.#cancel.hidden=!this.#running;
     if(!this.#stores.length){const button=el('button',{type:'button',className:'primary',textContent:'Choisir mes magasins'});button.dataset.openSettings='';this.#sections.clear();this.#results.replaceChildren(el('p',{},'Aucun magasin sélectionné.'),button);return;}
     /** @type {Map<string, Section>} */
     const sections=new Map();

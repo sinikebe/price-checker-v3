@@ -26,6 +26,12 @@ describe('extension connection test', () => {
     expect(Object.keys(info).sort()).toEqual(['revision', 'search', 'searchTargets', 'stores', 'targets', 'version']);
   });
 
+  it('knows whether the extension says its steps, and takes anything else for an extension without them', () => {
+    const guided = (guidance?: unknown) => parsePong({ ...pong('test'), guidance }, 'test')!.guidance;
+    expect(guided({ version: 1, modes: ['auto', 'manual'] })).toBe(true);
+    for (const other of [undefined, null, 'auto', { version: 2, modes: ['auto', 'manual'] }, { version: 1 }, { version: 1, modes: ['auto'] }, { version: 1, modes: 'auto manual' }]) expect(guided(other)).toBeUndefined();
+  });
+
   it('rejects unrelated IDs, unexpected protocols and injected labels', () => {
     expect(parsePong(pong('old'), 'new')).toBeNull();
     for (const change of [
