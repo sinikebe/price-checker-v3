@@ -97,8 +97,10 @@ confondus, avec les règles et les prix d’une coche à la main. Il n’est là
 Une fois tout coché, il devient « Tout désélectionner » et ne décoche que ce qui est affiché : les
 références cochées lors d’une recherche précédente restent. Si un magasin répond ensuite avec
 d’autres produits, il redevient « Tout sélectionner ». À la limite de 50, les premières références
-de la page sont prises et la barre de sélection indique combien n’ont pas été ajoutées.
-« Rétablir » annule l’action en une fois.
+de la page sont prises et la barre de sélection indique combien n’ont pas été ajoutées. Quand cette
+barre n’est pas fixe (fenêtre basse, mise à jour proposée, étape en attente sur mobile), c’est dit
+à côté du bouton. Le message s’efface dès que la sélection change ou qu’une autre recherche commence.
+« Rétablir » annule l’action en une fois. Un double appui sur l’un de ces deux boutons compte pour un.
 
 Une référence porte le numéro propre à l’enseigne quand elle en donne un (Auchan), avec ou
 sans EAN, pour ne pas changer de nom d’une recherche à l’autre ; sinon l’EAN du site.
