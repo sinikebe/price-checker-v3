@@ -722,7 +722,7 @@ pc-cart:not([open]) .item-name { display: -webkit-box; -webkit-box-orient: verti
 .item-need { max-width: 100%; font-size: 0.95em; line-height: 1.25; overflow-wrap: anywhere; }
 .item-quantity { font-size: 0.9rem; color: var(--muted); }
 
-/* What the basket costs in each store. In the cart, above its articles: a sheet of paper laid there. */
+/* What the basket costs in each store, then split over them. In the cart, above its articles: a sheet of paper laid there. */
 .totals { flex: none; margin: 0.75rem 0 0; padding: 0.6rem; background: var(--page); border-radius: 0.4rem; overflow-wrap: anywhere; animation: appear 0.4s; }
 @keyframes appear { from { opacity: 0; } }
 .totals h3 { margin: 0; font-size: 1.1rem; }
@@ -731,7 +731,7 @@ pc-cart:not([open]) .item-name { display: -webkit-box; -webkit-box-orient: verti
 .totals .hint { color: var(--muted); }
 .totals :is(ol, ul) { list-style: none; margin: 0; padding: 0; }
 .totals ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); align-items: start; gap: 0.5rem; }
-.totals-side > button { padding: 0.35rem 0.7rem; margin-top: 0.5rem; }
+.totals-scroll > button { padding: 0.35rem 0.7rem; margin-top: 0.5rem; }
 /* A price sign. The edge of a total that leaves something out is broken, and its price is not in bold. */
 .total { padding: 0.45rem 0.6rem; font-size: 0.9rem; line-height: 1.4; background: var(--surface); border: 1px solid var(--line); border-left: 0.3rem solid var(--accent); border-radius: 0.3rem; }
 .total[data-covers="part"] { border-left: 0.3rem dashed var(--rim); }
@@ -750,24 +750,43 @@ pc-cart:not([open]) .item-name { display: -webkit-box; -webkit-box-orient: verti
 .total-detail { margin-top: 0.4rem; border-top: 1px solid var(--line); }
 .total-detail li { padding: 0.3rem 0; border-bottom: 1px solid var(--line); }
 .total-detail li:last-child { border: 0; }
-/* Beside the cart: the signs stand on both sides, each side scrolling on its own when they are too many. */
+/* The basket split over the stores. A store left out has a dull sign. */
+.totals:not([data-beside]) .right { margin-top: 0.75rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
+.totals .split-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; margin-bottom: 0; font-size: 0.9rem; }
+.split-sum .total-price strong { font-size: 1.5rem; }
+[data-partial] .split-sum .total-price strong { font-weight: 400; }
+.totals .split-gain { margin-top: 0; font-size: 0.95rem; }
+.split-store label { display: flex; align-items: baseline; gap: 0.5rem; cursor: pointer; }
+.split-store input { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; translate: 0 0.2rem; accent-color: var(--accent); }
+.split-worth strong { color: var(--accent); font-size: 1.05rem; }
+.split-store summary::before { content: "▸"; color: var(--muted); margin-right: -0.25rem; }
+.split-store details[open] summary::before { content: "▾"; }
+.split-next { display: block; color: var(--muted); }
+.split-store[data-off] { background: none; border-left-style: dashed; }
+.split-store[data-off] :is(.total-store, .split-worth, details) { color: var(--muted); }
+.split-store[data-off] .split-worth strong { color: inherit; }
+.split-missing { font-size: 0.9rem; }
+.totals[data-beside] .split-missing { padding-inline: 0.75rem; }
+.split-missing summary { padding: 0.3rem 0; cursor: pointer; }
+/* Beside the cart: the stores on its left and the split on its right, the signs of each side scrolling on their own. */
 .totals[data-beside] {
   --side: min(22rem, var(--room) - 1rem);
   position: absolute;
   inset: 0 calc(-0.8rem - var(--side));
   display: grid;
-  grid-template: auto minmax(0, 1fr) / var(--side) minmax(0, 1fr) var(--side);
+  grid-template: minmax(0, 1fr) / var(--side) minmax(0, 1fr) var(--side);
   margin: 0;
   padding: 0;
   background: none;
   pointer-events: none;
 }
-.totals[data-beside] > * { pointer-events: auto; padding: 0.25rem 0.3rem; }
-.totals[data-beside] .terms { grid-area: 1 / 3; margin: 0; }
-.totals[data-beside] .left { grid-area: 2 / 1; }
-.totals[data-beside] .right { grid-area: 2 / 3; }
-.totals[data-beside] .totals-side { overflow-y: auto; }
+.totals[data-beside] .totals-side:not([hidden]) { display: flex; flex-direction: column; min-height: 0; pointer-events: auto; }
+.totals[data-beside] .right { grid-column: 3; }
+.totals[data-beside] .totals-side > * { padding: 0.25rem 0.3rem; }
+.totals[data-beside] .totals-scroll { min-height: 0; overflow-y: auto; }
+.totals .totals-scroll > .hint { margin-top: 0; }
 .totals[data-beside] .total { padding: 0.6rem 0.75rem; border-radius: 0.5rem; box-shadow: 0 0.2rem 0 rgb(0 0 0 / 0.1); }
+.totals[data-beside] .split-store[data-off] { box-shadow: none; }
 pc-cart:not([open]) .totals, .totals[hidden], .totals [hidden] { display: none; }
 
 /* The part of the closed cart that is in view: clicking it looks into the cart, like its handle. */

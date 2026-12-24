@@ -73,7 +73,7 @@ cet article » attend. « Valider » ou Entrée remplace la valeur.
 
 En regardant dans le chariot, le visiteur voit ce que coûte tout le panier dans chaque magasin
 choisi, par mode. Le calcul est dans `public/app/totals.js`, l’affichage dans
-`public/app/basket-totals.js`. Ce n’est ni une commande, ni un partage du panier entre magasins.
+`public/app/basket-totals.js`. Ce n’est pas une commande.
 
 - **Un article compte pour la moins chère de ses références dans ce magasin**, avec les règles de
   quantité ci-dessus : c’est le prix à payer qui est comparé, contenants entiers. Sans quantité voulue,
@@ -97,14 +97,38 @@ choisi, par mode. Le calcul est dans `public/app/totals.js`, l’affichage dans
   retour sur la page.
 - **Non compris** : frais de livraison, minimum de commande et offres de fidélité.
 
-Les magasins se tiennent des deux côtés du chariot, les premiers à gauche, les suivants à droite à partir de
-la même hauteur, et chaque côté défile seul. S’il n’y a pas la place (moins de 14 fois la taille du texte de
-chaque côté, soit une fenêtre de moins de 1 260 px environ, ou un chariot de moins de 20 fois cette taille en
-hauteur), ils sont dans le chariot, au-dessus des articles :
-il n’y a ainsi qu’un seul défilement et rien ne réduit le chariot. Jusqu’à quatre magasins, tous sont alors
-visibles ; à partir de cinq, les trois premiers, et un bouton montre les autres, pour que les articles restent à
-portée. Au clavier, les magasins viennent avant les articles dans les deux cas. Rien n’est affiché ni calculé
-quand le regard est relevé ou le panier vide.
+## Panier réparti
+
+À partir de deux magasins choisis, le même panier est aussi réparti entre eux : **chaque article est pris là où il coûte
+le moins**, avec les règles ci-dessus. Le calcul est dans `public/app/split.js` et part des prix par magasin, l’affichage
+dans `public/app/basket-split.js`. Le visiteur choisit où il veut aller : il n’y a pas de nombre maximal de magasins.
+
+- **Tous les magasins sont cochés** au départ, y compris un magasin choisi plus tard dans les réglages. En décocher un
+  recalcule la répartition ; les prix par magasin, eux, ne changent pas. L’ordre reste celui des prix par magasin, pour
+  qu’aucune case ne bouge sous le doigt. Drive et livraison d’une même enseigne ont chacun leur case.
+- **L’économie d’un magasin** est ce que ses articles coûteraient de plus dans les autres magasins cochés : c’est ce que le
+  total gagnerait à le décocher. « Indispensable pour 2 articles » compte ceux qu’aucun autre magasin coché ne peut
+  fournir ; ils n’ont pas d’économie. Un magasin décoché dit ce qu’il apporterait s’il était coché. Les économies ne
+  s’additionnent pas : décocher deux magasins peut coûter plus que la somme des deux.
+- **L’économie du panier** compare la répartition au magasin coché qui vient en premier dans les prix par magasin, sur les
+  articles qu’il a.
+- **À prix égal**, l’article va à un magasin déjà nécessaire pour un autre, sinon à celui qui en a le plus : on évite un
+  magasin de plus pour rien. Un magasin où rien n’est moins cher le dit et reste coché.
+- **En dépliant un magasin**, chaque article indique le prix du magasin coché suivant et son ancienneté, car une économie
+  peut reposer sur un vieux prix.
+- **Un article sans prix dans les magasins cochés** est nommé avec sa raison, « prix lu dans un magasin décoché » en premier.
+  Le total est alors « partiel ».
+- **Non déduits** : les frais et le minimum de commande de chaque magasin. L’écran le dit, car une répartition les multiplie.
+
+## Place des prix
+
+Les prix par magasin se tiennent à gauche du chariot et le panier réparti à droite ; chaque liste défile seule, le total
+réparti reste en vue. S’il n’y a pas la place (moins de 14 fois la taille du texte de chaque côté, soit une fenêtre de
+moins de 1 260 px environ, ou un chariot de moins de 20 fois cette taille en hauteur), ils sont dans le chariot, l’un sous
+l’autre, au-dessus des articles : il n’y a ainsi qu’un seul défilement et rien ne réduit le chariot. Un bouton y montre
+alors le reste : les magasins après les trois premiers à partir de cinq et, dans la répartition, les magasins cochés où il n’y a
+rien à prendre. Au clavier, les magasins viennent avant les articles dans les deux cas. Rien n’est affiché ni calculé quand
+le regard est relevé ou le panier vide.
 
 ## Données locales
 
@@ -115,6 +139,9 @@ de la sélection. Limite : 100 articles. Rien n’est envoyé au Worker.
 Deux champs facultatifs s’y ajoutent : `need: { amount, unit }` sur l’article et
 `holds: { g?, ml?, piece? }`, les réponses du visiteur, sur une référence. Un champ invalide
 est ignoré seul. Un panier enregistré sans eux reste valable.
+
+`price-checker.split.unticked` contient les identifiants des magasins décochés dans la répartition, et rien d’autre. Illisible
+ou absent, tous les magasins sont cochés ; si le navigateur refuse l’enregistrement, le choix vaut tant que la page reste ouverte.
 
 - **Plusieurs onglets.** Chaque action relit le panier enregistré, s’y applique, puis
   l’écrit : un onglet n’écrase pas le travail d’un autre. Les onglets ouverts se mettent

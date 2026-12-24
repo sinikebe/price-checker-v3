@@ -29,7 +29,7 @@ const WHY = /** @type {const} */ (['unseen', 'area', 'unavailable', 'unit', 'con
 /** Whether what was just found replaces what was found before in the same store: a price before any reason, then the
  * lowest cost and, at the same cost, the price read last. A reason is as old as the oldest price behind it, like a total.
  * @param {Line | Missing} now @param {Line | Missing | undefined} before */
-function better(now, before) {
+export function better(now, before) {
   if (!before) return true;
   const later = Date.parse(now.seen?.at ?? '') - Date.parse(before.seen?.at ?? '');
   if ('why' in now) return 'why' in before && (WHY.indexOf(now.why) - WHY.indexOf(before.why) || -later) > 0;

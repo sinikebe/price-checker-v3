@@ -8,6 +8,7 @@ import { totalsPanel } from "./basket-totals.js";
 import { el } from "./dom.js";
 import "./header.js";
 import { needLabel, typedAmount } from "./quantity.js";
+import { UNTICKED_KEY } from "./split.js";
 import { STORAGE_KEY, parseSelection } from "./stores.js";
 
 /** @typedef {import("./basket.js").Basket} Basket */
@@ -239,7 +240,7 @@ class Cart extends HTMLElement {
     measure();
     window.addEventListener("storage", event => {
       if (event.key === STORAGE_KEY || event.key === null) stores = chosenStores();
-      if (event.key === BASKET_KEY || event.key === null) reread(); else if (event.key === STORAGE_KEY) compare();
+      if (event.key === BASKET_KEY || event.key === null) reread(); else if (event.key === STORAGE_KEY || event.key === UNTICKED_KEY) compare();
     });
     window.addEventListener("stores-changed", event => { if (event instanceof CustomEvent) { stores = parseSelection(JSON.stringify(event.detail)); compare(); } });
     // The page may have stayed open for days: ages are worked out again when the visitor comes back to it.
