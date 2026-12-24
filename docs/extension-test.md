@@ -7,23 +7,73 @@ et un test de connexion. Il inclut dev et prod ; une prévisualisation s’autor
 Le dépôt des connecteurs reste privé. Seul le paquet installable est distribué
 comme fichier de Release publique de ce dépôt, jamais dans l’historique Git.
 Les artefacts de CI privée ne sont pas des liens de téléchargement publics.
+Le workflow `extension.yml` les publie ; il ne reconstruit rien.
 
 ## Mettre à jour la distribution
 
-1. Construire le ZIP partagé dans le dépôt des connecteurs avec les origines dev
-   et prod et le domaine de prévisualisation. Le JSON de schéma 2 décrit `origins`
-   et `preview_domain`, ainsi que version, révision, nom et empreinte du ZIP.
-2. Publier l’archive testée sous un tag `extension-test-<version>-shared-<révision
-   courte>`, comme préversion, sans la marquer Latest. Ne jamais remplacer un fichier
-   publié. Ces tags sont distincts des versions `suivi-version/` du site.
-3. Reporter les métadonnées publiques dans `public/app/tester-package.js`, y compris
-   URL précise, taille et SHA-256 ; mettre à jour le lien HTML disponible sans JS.
-   Le test de téléchargement vérifie sa cohérence avec les métadonnées.
-4. Télécharger sans compte, comparer le SHA-256 et tester l’archive extraite.
+1. Fusionner la nouvelle version de l’extension dans le dépôt des connecteurs. Ses
+   tests construisent le ZIP partagé, avec les origines dev et prod et le domaine de
+   prévisualisation, et son JSON de schéma 2 : version, révision, origines, empreinte.
+2. Ouvrir une PR vers `dev` qui reporte ces métadonnées dans
+   `public/app/tester-package.js`, y compris URL précise, taille et SHA-256, et met à
+   jour le lien HTML disponible sans JS. Le tag est `extension-test-<version>-shared-
+   <révision courte>`, distinct des versions `suivi-version/` du site. Le test de
+   téléchargement vérifie la cohérence de la page.
+3. Fusionner cette PR lance le workflow, qui attend. **Le propriétaire approuve** :
+   Actions, « Publication de l’extension », « Review deployments », « Approve and deploy ».
+4. Le workflow prend le ZIP du dernier passage des tests privés, s’il a réussi, refuse
+   tout fichier différent de celui annoncé, le publie comme préversion sans le marquer
+   Latest, puis le télécharge sans compte et compare son SHA-256.
+
+Approuver sans attendre :
+
+- la page de `dev` propose un fichier qui n’existe pas encore ; ne pas fusionner `dev`
+  dans `main` avant la publication ;
+- si l’extension change entre-temps, le fichier annoncé n’est plus le dernier testé et
+  sera refusé : annoncer alors la nouvelle version ;
+- sans réponse, GitHub abandonne la demande après 30 jours.
+
+Si une étape échoue, aucun fichier publié n’est remplacé. Après un réglage ou des tests
+corrigés, relancer tout le workflow (« Re-run all jobs »). Une correction du script ou du
+workflow passe par une PR, dont la fusion relance la publication.
+
+Une version publiée ne change jamais de fichier : une correction prend un nouveau numéro.
+Pour ne plus proposer une version, remettre la précédente dans `tester-package.js` et le
+HTML. Son ZIP reste public dans les Releases : le propriétaire supprime aussi la Release
+s’il ne doit plus être accessible.
 
 Le ZIP n’est pas préchargé par la PWA. Les instructions restent consultables hors
 ligne ; le téléchargement nécessite le réseau. Ne publier ni backend, ni secrets,
 ni sessions ou captures privées avec ce paquet.
+
+## Réglage de la publication, une seule fois
+
+À faire par le propriétaire, sur GitHub :
+
+1. **Jeton.** Photo de profil, Settings, Developer settings, Personal access tokens,
+   Fine-grained tokens, « Generate new token » :
+   - Repository access : « Only select repositories », le dépôt des connecteurs seul ;
+   - Permissions, Repository permissions : **Actions**, « Read-only », et rien d’autre ;
+   - choisir l’expiration en connaissance de cause : une fois expiré, ou après un an sans
+     servir, il faut en créer un autre. L’échec n’apparaît qu’après l’approbation.
+2. **Environnement.** Dans ce dépôt, Settings, Environments, « New environment »,
+   `extension` :
+   - cocher « Required reviewers », y mettre le propriétaire, laisser « Prevent
+     self-review » décoché ;
+   - décocher « Allow administrators to bypass configured protection rules » ;
+   - cliquer sur « Save protection rules » ;
+   - Deployment branches and tags : « Selected branches and tags », « Add deployment
+     branch or tag rule », type « Branch », `dev`. Pas « Protected branches only ».
+3. **Secrets.** Plus bas sur la même page, « Add environment secret », deux fois :
+   - `CONNECTORS_ACTIONS_TOKEN` : le jeton ;
+   - `CONNECTORS_REPOSITORY` : le dépôt des connecteurs, sous la forme `compte/dépôt`.
+
+   Ne pas les mettre dans les secrets du dépôt, lisibles sans approbation.
+
+Le workflow refuse de publier si personne ne doit approuver ou si l’environnement est
+ouvert à toutes les branches. Il ne vérifie ni qui approuve, ni la case des
+administrateurs. Le verrou ne protège pas d’un autre workflow ajouté au dépôt : voir la
+règle d’`AGENTS.md`.
 
 ## Origines et diagnostic
 

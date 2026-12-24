@@ -1,0 +1,57 @@
+name: Publication de l’extension
+# Merging the pull request that announces a package asks for its publication. See docs/extension-test.md.
+on:
+  push:
+    branches: [dev]
+    paths:
+      - public/app/tester-package.js
+      # A correction of the publication itself runs too. It stops at once when the package is already online.
+      - scripts/publish-extension.mjs
+      - .github/workflows/extension.yml
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      needed: ${{ steps.check.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Vérifier que la version est nouvelle et que l’approbation est exigée
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/publish-extension.mjs check
+  publish:
+    needs: check
+    if: needs.check.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The owner approves here. The secret of this environment is not readable before that.
+    environment: extension
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Récupérer le paquet testé et le comparer à la version annoncée
+        env:
+          GH_TOKEN: ${{ secrets.CONNECTORS_ACTIONS_TOKEN }}
+          SOURCE_REPOSITORY: ${{ secrets.CONNECTORS_REPOSITORY }}
+        run: node scripts/publish-extension.mjs fetch "$RUNNER_TEMP/extension"
+      - name: Publier, puis vérifier le fichier en ligne
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/publish-extension.mjs publish "$RUNNER_TEMP/extension"

@@ -113,10 +113,16 @@ Exception de distribution demandée pour les testeurs : le ZIP installable de
 l’extension peut être publié comme fichier de Release publique et lié depuis la
 page de test. Ne pas le versionner dans Git ni inclure de backend, secrets ou données
 de session. Cette distribution ne rend pas le dépôt des connecteurs public.
+Seul le workflow `extension.yml` publie ce ZIP, après l’approbation du propriétaire :
+voir [la procédure](docs/extension-test.md). Un agent n’approuve jamais une publication,
+ne crée pas de Release par un autre moyen et ne demande pas le jeton utilisé.
 
 Les workflows de PR doivent fonctionner sans secret ni accès à la production,
 notamment pour les contributions de forks. Ne pas exécuter le code d'une PR non
 fusionnée avec les droits d'écriture ou les secrets d'un workflow privilégié.
+Tout ajout ou changement sous `.github/workflows/`, ou dans un script qu’un workflow
+privilégié exécute (`scripts/`), demande l’accord explicite du propriétaire sur ce point précis :
+le signaler en tête de la PR.
 
 Ne jamais versionner ni inclure dans les logs, captures, issues ou PR des identifiants de connexion, cookies, jetons, secrets, adresses personnelles, paniers privés ou exports de production. Utiliser des exemples fictifs et des fixtures nettoyées. Les secrets Workers se configurent par les mécanismes prévus par Cloudflare, hors du code versionné.
 
