@@ -110,7 +110,7 @@ export function writeList(list) {
 }
 
 /** The saved list; null when there is one that this version cannot read. An unreadable item is left out alone, and so is
- * an unreadable word. @param {string | null} raw @returns {List | null} */
+ * an unreadable word, or an item whose name another one has already. @param {string | null} raw @returns {List | null} */
 export function readList(raw) {
   if (raw === null) return [];
   let value;
@@ -121,7 +121,10 @@ export function readList(raw) {
   for (const item of value.items) {
     if (items.size >= MAX_ITEMS) break;
     if (!record(item) || !text(item.id, 60) || items.has(item.id) || !text(item.name, MAX_NAME, MIN_SEARCH)) continue;
-    items.set(item.id, { id: item.id, name: item.name, words: ownWords(item.name, Array.isArray(item.words) ? item.words : []) });
+    const name = itemName(item.name);
+    // Two items of one name would be one search: the first one stays.
+    if (!name || named([...items.values()], name)) continue;
+    items.set(item.id, { id: item.id, name, words: ownWords(name, Array.isArray(item.words) ? item.words : []) });
   }
   return [...items.values()];
 }

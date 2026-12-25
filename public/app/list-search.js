@@ -62,15 +62,24 @@ export function readLabel(read, asked) {
   return read === asked ? lot : `${lot} sur ${asked}`;
 }
 
+/** Whether a store was left by the visitor, here or in the tab of the shop, or never reached: it is still to read, and
+ * nothing failed. @param {string} reason */
+export const leftToRead = reason => reason === 'cancelled' || reason === 'not_reached';
+
+/** How many stores did not read everything for another reason than a stop. @param {readonly Outcome[]} outcomes */
+export const failures = outcomes => outcomes.filter(outcome => outcome.reason && !leftToRead(outcome.reason)).length;
+
 /** What a search of the list says at its end, never more than what is known: what was read, and where some is missing.
- * @param {readonly Outcome[]} outcomes @param {boolean} stopped Whether the visitor stopped it. */
-export function listEnd(outcomes, stopped) {
+ * @param {readonly Outcome[]} outcomes */
+export function listEnd(outcomes) {
   const read = outcomes.reduce((sum, outcome) => sum + outcome.read, 0), asked = outcomes.reduce((sum, outcome) => sum + outcome.asked, 0);
-  const missing = outcomes.filter(outcome => outcome.read < outcome.asked).length;
-  if (stopped) return `Recherche arrêtée : ${readLabel(read, asked)}. Ce qui a été lu est gardé.`;
-  if (!missing) return `Recherche terminée : ${readLabel(read, asked)}.`;
-  return `Recherche terminée : ${readLabel(read, asked)}. Il en manque dans ${missing === 1 ? 'un magasin' : `${missing} magasins`} : la raison est sous ${missing === 1 ? 'son' : 'leur'} nom.`;
+  const missing = failures(outcomes), said = `${readLabel(read, asked)}.`, why = missing ? ` ${endNote(missing)}\u00a0: la raison est sous ${missing === 1 ? 'son' : 'leur'} nom.` : '';
+  if (outcomes.some(outcome => leftToRead(outcome.reason))) return `Recherche arrêtée\u00a0: ${said} Ce qui a été lu est gardé.${why}`;
+  return `Recherche terminée\u00a0: ${said}${why}`;
 }
+
+/** The same in a few words, for the bar at the bottom. @param {number} missing The stores where something failed. */
+export const endNote = missing => (missing === 1 ? 'Un magasin n’a pas tout lu' : `${missing} magasins n’ont pas tout lu`);
 
 /** The text of a step without the count that the extension puts in front of it: it counts the searches of one request, where
  * the page counts those of the whole store. Empty when the step says nothing else. @param {string} text */

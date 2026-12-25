@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parsePong } from '../public/app/extension-probe.js';
 import type { ExtensionInfo, ProbeHost, ProbeMessage } from '../public/app/extension-probe.js';
-import { listEnd, searchList, stepText } from '../public/app/list-search.js';
+import { endNote, failures, listEnd, searchList, stepText } from '../public/app/list-search.js';
 import type { Outcome, Progress } from '../public/app/list-search.js';
 import { findBatch } from '../public/app/product-search.js';
 import type { Store } from '../public/app/stores.js';
@@ -194,11 +194,19 @@ describe('the search of a list', () => {
 describe('what is said at the end', () => {
   const outcome = (read: number, asked: number, reason = ''): Outcome => ({ store: a, asked, read, reason });
   it('counts what was read, and the stores where some is missing', () => {
-    expect(listEnd([outcome(3, 3), outcome(1, 1)], false)).toBe('Recherche terminée : 4 recherches lues.');
-    expect(listEnd([outcome(1, 1)], false)).toBe('Recherche terminée : 1 recherche lue.');
-    expect(listEnd([outcome(3, 3), outcome(1, 4, 'timeout')], false)).toBe('Recherche terminée : 4 recherches lues sur 7. Il en manque dans un magasin : la raison est sous son nom.');
-    expect(listEnd([outcome(0, 3, 'challenge'), outcome(0, 3, 'timeout')], false)).toMatch(/aucune recherche lue sur 6\. Il en manque dans 2 magasins : la raison est sous leur nom\.$/);
-    expect(listEnd([outcome(1, 3, 'cancelled'), outcome(0, 3, 'not_reached')], true)).toBe('Recherche arrêtée : 1 recherche lue sur 6. Ce qui a été lu est gardé.');
+    expect(listEnd([outcome(3, 3), outcome(1, 1)])).toBe('Recherche terminée\u00a0: 4 recherches lues.');
+    expect(listEnd([outcome(1, 1)])).toBe('Recherche terminée\u00a0: 1 recherche lue.');
+    expect(listEnd([outcome(3, 3), outcome(1, 4, 'timeout')])).toBe('Recherche terminée\u00a0: 4 recherches lues sur 7. Un magasin n’a pas tout lu\u00a0: la raison est sous son nom.');
+    expect(listEnd([outcome(0, 3, 'challenge'), outcome(0, 3, 'timeout')])).toMatch(/aucune recherche lue sur 6\. 2 magasins n’ont pas tout lu\u00a0: la raison est sous leur nom\.$/);
+  });
+  it('does not take a stop for a failure: what was left is only still to read', () => {
+    const left = [outcome(1, 3, 'cancelled'), outcome(0, 3, 'not_reached')];
+    expect(listEnd(left)).toBe('Recherche arrêtée\u00a0: 1 recherche lue sur 6. Ce qui a été lu est gardé.');
+    expect(failures(left)).toBe(0);
+    expect(failures([outcome(1, 3, 'challenge'), outcome(0, 3, 'cancelled'), outcome(0, 3, 'not_reached'), outcome(3, 3)])).toBe(1);
+    expect(listEnd([outcome(1, 3, 'challenge'), outcome(0, 3, 'cancelled')])).toBe('Recherche arrêtée\u00a0: 1 recherche lue sur 6. Ce qui a été lu est gardé. Un magasin n’a pas tout lu\u00a0: la raison est sous son nom.');
+    expect(listEnd([outcome(0, 3, 'busy'), outcome(0, 3, 'not_reached')])).toMatch(/^Recherche arrêtée.*Un magasin n’a pas tout lu/);
+    expect([1, 3].map(endNote)).toEqual(['Un magasin n’a pas tout lu', '3 magasins n’ont pas tout lu']);
   });
 });
 

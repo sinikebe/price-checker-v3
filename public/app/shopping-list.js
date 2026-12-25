@@ -9,10 +9,10 @@ import { changeBasket, savedBasket } from './basket-store.js';
 import { probe } from './extension-probe.js';
 import { forgetSearches, keepResults, keptSearches } from './kept-results.js';
 import { LIST_KEY, MAX_ITEMS, MAX_WORDS, addItem, addWord, itemName, itemWord, listSearches, putBackItem, removeItem, removeWord, renameItem } from './list.js';
-import { articleOf } from './list-case.js';
+import { FROM_KEY, articleOf } from './list-case.js';
 import { listCases } from './list-cases.js';
 import { searchCount, toSearch } from './list-results.js';
-import { listEnd, readLabel, searchList, stepText } from './list-search.js';
+import { endNote, failures, listEnd, readLabel, searchList, stepText, leftToRead } from './list-search.js';
 import { changeList, savedList } from './list-store.js';
 import { searchKey, shopKey } from './price-cache.js';
 import { searchError, shopsLabel } from './product-search.js';
@@ -55,6 +55,10 @@ class ShoppingList extends HTMLElement {
   #now = '';
   /** Which face is shown: the list being written, or its results. Not known before what is kept was read once. @type {'writing' | 'results' | ''} */
   #face = '';
+  /** What the message above the list asks the visitor for, so that it goes away once it is done. @type {'' | 'item' | 'store'} */
+  #needs = '';
+  /** What the last search ended on, in a few words for the bar: the top of the page may be far. */
+  #ended = '';
   /** The last item taken out, and its place, until something else changes. @type {{item: Item, at: number} | null} */
   #gone = null;
   /** The items whose words are unfolded. @type {Set<string>} */
@@ -73,18 +77,22 @@ class ShoppingList extends HTMLElement {
   #steps = stepsView(() => this.#bar.focus({ preventScroll: true }));
   #title = el('h1', { tabIndex: -1, textContent: 'Liste de courses' });
   #turn = el('button', { type: 'button', className: 'plain' });
-  #writing = el('div', {}, el('p', { className: 'shelves-note', textContent: 'Écrivez un article par ligne, comme sur un papier. La recherche se lance ensuite dans vos magasins, l’un après l’autre : l’extension y cherche toute la liste avant de passer au suivant. Rien n’est recherché avant que vous le demandiez.' }), this.#fields);
+  #writing = el('div', {}, el('p', { className: 'shelves-note', textContent: 'Ajoutez vos articles un par un, ou collez votre liste. Rien n’est recherché avant que vous le demandiez.' }), this.#fields);
   /** The stores, one line each, folded; those whose search failed stay out of it. */
   #shopCount = el('summary', {});
   #folded = el('ul', { className: 'shops' });
   #aside = el('ul', { className: 'shops' });
   #empty = el('div', { hidden: true }, el('p', { textContent: 'Aucun magasin sélectionné.' }));
   #cases = listCases(id => this.#edit(id));
-  #results = el('div', { hidden: true }, el('details', { className: 'shops-fold' }, this.#shopCount, this.#folded), this.#aside,
-    el('p', { className: 'shelves-status', textContent: 'Touchez un article pour voir et cocher ses produits. Son prix est celui du moins cher : il ouvre sa fiche sur le site du magasin.' }), this.#cases.element);
+  #fold = el('details', { className: 'shops-fold' }, this.#shopCount, this.#folded);
+  #results = el('div', { hidden: true }, this.#fold, this.#aside,
+    el('p', { className: 'shelves-status', textContent: 'Touchez un article pour voir et cocher ses produits. Son prix est celui du moins cher\u00a0: il ouvre sa fiche sur le site du magasin.' }), this.#cases.element);
   #basket = el('a', { className: 'secondary', href: '/#panier', textContent: 'Voir le panier', hidden: true });
   #count = el('strong', {});
   #todo = el('small', {});
+  /** How the last search ended, and the way to the stores where something failed. */
+  #outcome = el('span', {});
+  #why = el('button', { type: 'button', className: 'plain', textContent: 'Voir pourquoi', hidden: true });
   /** Where a running search is. It stays in the page while empty, so that its first words are read out too. */
   #where = el('p', {});
   #which = el('p', {});
@@ -100,11 +108,23 @@ class ShoppingList extends HTMLElement {
     const add = el('form', { className: 'list-add' }, el('label', { htmlFor: this.#input.id, textContent: 'Ajouter un article' }), this.#input,
       el('button', { type: 'submit', className: 'secondary', textContent: 'Ajouter' }));
     add.addEventListener('submit', event => { event.preventDefault(); this.#add(); });
-    this.#fields.append(add, this.#undo.element, this.#items);
+    // Several lines pasted at once are as many items.
+    this.#input.addEventListener('paste', event => {
+      const pasted = event.clipboardData?.getData('text') ?? '';
+      if (!/[\r\n]/.test(pasted.trim())) return;
+      event.preventDefault(); this.#add(pasted);
+    });
+    // The field stays under the header while the list grows under it, with what was just done.
+    this.#fields.append(el('div', { className: 'list-top' }, add, this.#undo.element), this.#items);
     const choose = el('button', { type: 'button', className: 'primary', textContent: 'Choisir mes magasins' });
     choose.dataset.openSettings = '';
     this.#empty.append(choose);
-    this.#bar.append(el('p', {}, this.#count, this.#todo), this.#progress, el('div', { className: 'actions' }, this.#submit, this.#cancel, this.#basket));
+    this.#why.addEventListener('click', () => {
+      this.#face = 'results'; this.#render();
+      const failed = /** @type {HTMLElement | null} */ (this.#aside.querySelector('button') ?? this.#aside.firstElementChild);
+      failed?.scrollIntoView({ block: 'center' }); failed?.focus({ preventScroll: true });
+    });
+    this.#bar.append(el('p', {}, this.#count, this.#todo), el('p', { className: 'list-end' }, this.#outcome, this.#why), this.#progress, el('div', { className: 'actions' }, this.#submit, this.#cancel, this.#basket));
     this.#turn.addEventListener('click', () => {
       this.#face = this.#face === 'writing' ? 'results' : 'writing';
       this.#render();
@@ -115,14 +135,19 @@ class ShoppingList extends HTMLElement {
     this.#cancel.addEventListener('click', event => { ignoreSecondTap(event); this.#running?.abort(); });
     this.append(el('div', { className: 'list-head' }, this.#title, this.#turn), this.#status, this.#steps.step, this.#steps.log, this.#writing, this.#empty, this.#results, this.#bar);
     // Sent from the screen of an item to change its words.
-    const wanted = new URLSearchParams(location.search).get('modifier');
-    if (wanted !== null) queueMicrotask(() => this.#edit(wanted));
+    const address = new URL(location.href), wanted = address.searchParams.get('modifier');
+    if (wanted !== null) {
+      queueMicrotask(() => this.#edit(wanted));
+      // Used once: the address says where the list is, not what was asked of it.
+      address.searchParams.delete('modifier');
+      try { history.replaceState(history.state, '', address); } catch { /* It only stays in the address. */ }
+    }
 
     const { signal } = this.#lifecycle;
     /** @param {Store[]} stores */
     const chosen = stores => {
       if (JSON.stringify(stores) === JSON.stringify(this.#stores)) return;
-      this.#running?.abort(); this.#stores = stores; this.#reasons.clear(); this.#status.textContent = '';
+      this.#running?.abort(); this.#stores = stores; this.#reasons.clear(); this.#status.textContent = this.#ended = this.#needs = '';
       this.#render(); void this.#recall();
     };
     window.addEventListener('stores-changed', event => { if (event instanceof CustomEvent) chosen(parseSelection(JSON.stringify(event.detail))); }, { signal });
@@ -133,7 +158,7 @@ class ShoppingList extends HTMLElement {
     }, { signal });
     window.addEventListener('pagehide', () => this.#running?.abort(), { signal });
     // Back to a page the browser kept as it was: another page of this tab may have changed what is saved since.
-    window.addEventListener('pageshow', event => { if (event.persisted) { chosen(saved()); this.#show(savedList()); this.#render(); } }, { signal });
+    window.addEventListener('pageshow', event => { if (event.persisted) { chosen(saved()); this.#show(savedList()); this.#render(); this.#back(); } }, { signal });
     // The page may have stayed open until the next day, and another one may have searched in the meantime.
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { this.#render(); void this.#recall(); } }, { signal });
     this.#render(); void this.#recall(); void forgetSearches(savedBasket());
@@ -148,7 +173,8 @@ class ShoppingList extends HTMLElement {
   /** The list as it is saved now. */
   #show(/** @type {import('./list.js').List} */ list) {
     if (JSON.stringify(list) === JSON.stringify(this.#list)) return;
-    this.#list = list; this.#render(); void this.#recall();
+    if (this.#needs === 'item' && list.length) this.#status.textContent = this.#needs = '';
+    this.#list = list; this.#ended = ''; this.#render(); void this.#recall();
   }
   /** Changes the saved list. @param {(list: import('./list.js').List) => import('./list.js').List} change @returns {import('./list.js').List | null}
    * The list, or null when the browser refused to save it. */
@@ -168,25 +194,42 @@ class ShoppingList extends HTMLElement {
     (entry && !this.#running ? entry.word : this.#title).focus();
   }
 
-  #add() {
-    const raw = this.#input.value, name = itemName(raw), id = crypto.randomUUID(), list = this.#change(all => addItem(all, id, raw));
+  /** Back from the screen of an item: its case comes into view, with the focus. */
+  #back() {
+    let from = null;
+    try { from = sessionStorage.getItem(FROM_KEY); sessionStorage.removeItem(FROM_KEY); } catch { /* It opens at its top. */ }
+    if (from !== null && this.#face === 'results') this.#cases.focus(from);
+  }
+
+  /** @param {string} [raw] What was pasted, when it is several lines. */
+  #add(raw = this.#input.value) {
+    const lines = raw.split(/[\r\n]+/).map(line => line.trim()).filter(Boolean);
+    if (lines.length > 1) {
+      const before = this.#list.length, list = this.#change(all => lines.reduce((next, line) => addItem(next, crypto.randomUUID(), line), all));
+      this.#input.focus();
+      if (!list) return;
+      const added = list.length - before, left = lines.length - added;
+      this.#say([added ? `${some(added, 'article ajouté', 'articles ajoutés')} à la liste.` : 'Aucun article ajouté.',
+        left ? `${left === 1 ? 'Une ligne laissée' : `${left} lignes laissées`} de côté\u00a0: déjà dans la liste, trop courte, ou liste pleine.` : ''].filter(Boolean).join(' '));
+      return;
+    }
+    const name = itemName(raw), id = crypto.randomUUID(), list = this.#change(all => addItem(all, id, raw));
     this.#input.focus();
     if (!list) return;
     if (!list.some(item => item.id === id)) {
-      this.#say(!name ? TOO_SHORT : list.length >= MAX_ITEMS ? `La liste est limitée à ${MAX_ITEMS} articles.` : `« ${name} » est déjà dans la liste.`);
+      this.#say(!name ? TOO_SHORT : list.length >= MAX_ITEMS ? `La liste est limitée à ${MAX_ITEMS} articles.` : `«\u00a0${name}\u00a0» est déjà dans la liste.`);
       return;
     }
     this.#input.value = '';
-    this.#say(`« ${name} » ajouté à la liste.`);
-    // The new line may be under the bar of the search.
-    this.#entries.get(id)?.node.scrollIntoView({ block: 'nearest' });
+    // The page stays where it is: the field is in view, and says what was added.
+    this.#say(`«\u00a0${name}\u00a0» ajouté à la liste.`);
   }
   /** @param {string} id */
   #remove(id) {
     const at = this.#list.findIndex(item => item.id === id), item = this.#list[at];
     if (!item || !this.#change(all => removeItem(all, id))) return;
     this.#gone = { item, at };
-    this.#say(`« ${item.name} » retiré de la liste.`, true);
+    this.#say(`«\u00a0${item.name}\u00a0» retiré de la liste.`, true);
     // The button that was used went away with its line.
     this.#undo.button.focus();
   }
@@ -196,7 +239,7 @@ class ShoppingList extends HTMLElement {
     const list = this.#change(all => putBackItem(all, gone.item, gone.at));
     if (!list) return;
     const back = list.some(item => item.id === gone.item.id);
-    this.#say(back ? `« ${gone.item.name} » rétabli.` : `« ${gone.item.name} » n’a pas pu être rétabli : la liste est pleine, ou un article porte ce nom.`);
+    this.#say(back ? `«\u00a0${gone.item.name}\u00a0» rétabli.` : `«\u00a0${gone.item.name}\u00a0» n’a pas pu être rétabli\u00a0: la liste est pleine, ou un article porte ce nom.`);
     (this.#entries.get(gone.item.id)?.name ?? this.#input).focus();
   }
 
@@ -215,7 +258,7 @@ class ShoppingList extends HTMLElement {
     const said = el('p', { className: 'hint' });
     said.setAttribute('role', 'status');
     const form = el('form', { className: 'kw-add' }, word, el('button', { type: 'submit', className: 'secondary', textContent: 'Ajouter' }));
-    const fold = el('div', { className: 'kw', id: words, hidden: true }, el('p', { textContent: 'Aussi essayés pendant la recherche de cet article :' }), chips, form, said);
+    const fold = el('div', { className: 'kw', id: words, hidden: true }, el('p', { textContent: 'Aussi essayés pendant la recherche de cet article\u00a0:' }), chips, form, said);
     const node = el('li', {}, el('div', { className: 'entry-row' }, name, toggle, gone), fold);
 
     /** @param {boolean} leaving Whether the field is left: what was refused does not stay in it. */
@@ -224,12 +267,16 @@ class ShoppingList extends HTMLElement {
       if (wanted !== item.name) {
         const list = this.#change(all => renameItem(all, id, name.value)), now = list?.find(other => other.id === id);
         if (now?.name === wanted) this.#say('Nom enregistré.');
-        else if (list) this.#say(!wanted ? TOO_SHORT : now ? `« ${wanted} » est déjà dans la liste.` : 'Cet article n’est plus dans la liste.');
+        else if (list) this.#say(!wanted ? TOO_SHORT : now ? `«\u00a0${wanted}\u00a0» est déjà dans la liste.` : 'Cet article n’est plus dans la liste.');
       }
       if (leaving || wanted === item.name) name.value = item.name;
     };
     name.addEventListener('change', () => rename(true));
-    name.addEventListener('keydown', event => { if (event.key === 'Enter') rename(false); });
+    name.addEventListener('keydown', event => {
+      if (event.key === 'Enter') rename(false);
+      // The name as it was.
+      else if (event.key === 'Escape') name.value = item.name;
+    });
     toggle.addEventListener('click', () => {
       if (this.#open.has(id)) this.#open.delete(id); else this.#open.add(id);
       draw();
@@ -241,8 +288,8 @@ class ShoppingList extends HTMLElement {
       const wanted = itemWord(word.value), before = item.words.length, list = this.#change(all => addWord(all, id, word.value));
       word.focus();
       if (!list) { said.textContent = REFUSED; return; }
-      if (item.words.length > before) { word.value = ''; said.textContent = `« ${wanted} » sera aussi essayé.`; return; }
-      said.textContent = !wanted ? TOO_SHORT : before >= MAX_WORDS ? `Un article a ${MAX_WORDS} mots-clés au plus.` : `« ${wanted} » est déjà recherché pour cet article.`;
+      if (item.words.length > before) { word.value = ''; said.textContent = `«\u00a0${wanted}\u00a0» sera aussi essayé.`; return; }
+      said.textContent = !wanted ? TOO_SHORT : before >= MAX_WORDS ? `Un article a ${MAX_WORDS} mots-clés au plus.` : `«\u00a0${wanted}\u00a0» est déjà recherché pour cet article.`;
     });
     const draw = () => {
       const count = item.words.length, open = this.#open.has(id);
@@ -260,7 +307,7 @@ class ShoppingList extends HTMLElement {
         out.addEventListener('click', event => {
           ignoreSecondTap(event);
           if (!this.#change(all => removeWord(all, id, text))) return;
-          said.textContent = `« ${text} » ne sera plus essayé.`;
+          said.textContent = `«\u00a0${text}\u00a0» ne sera plus essayé.`;
           // The chip went away with its button.
           word.focus();
         });
@@ -273,44 +320,54 @@ class ShoppingList extends HTMLElement {
 
   /** Reads again what the device keeps of the searches of the list, without asking a store for anything. */
   async #recall() {
-    const asked = ++this.#asked, kept = await keptSearches([...listSearches(this.#list).values()], this.#stores);
-    // The visitor may have gone on in the meantime, and a search that runs knows more than what is saved yet.
+    const asked = ++this.#asked, first = !this.#face;
+    await this.#reread(this.#list, this.#stores);
+    // The visitor may have gone on in the meantime.
     if (asked !== this.#asked || this.#running || this.#lifecycle.signal.aborted) return;
-    // A browser that keeps nothing: what this page read is all there is.
-    if (kept) this.#kept = kept;
     // When the page opens: the results if something was read for the list, otherwise the list to write.
     this.#face ||= [...this.#kept.values()].some(shown => shown.length) ? 'results' : 'writing';
     this.#render();
+    if (first) this.#back();
   }
 
   /** @param {readonly Store[]} stores @param {boolean} all Whether it is the search of every store. */
   async #search(stores, all) {
     if (this.#running) return;
     const list = this.#list = savedList();
-    /** @param {string} text */
-    const say = text => { this.#status.textContent = text; };
-    if (!list.length) { say('Ajoutez d’abord un article à la liste.'); this.#input.focus(); return; }
-    if (!stores.length) { say('Choisissez un magasin dans les réglages.'); return; }
-    if (all && stores.length > MAX_STORES) { say(`Recherchez magasin par magasin avec les boutons ci-dessus, ou gardez au plus ${MAX_STORES} magasins pour une recherche groupée.`); return; }
+    /** @param {string} text @param {boolean} [extension] Whether the way to the extension goes with it. */
+    const say = (text, extension = false) => {
+      this.#needs = '';
+      this.#status.replaceChildren(text, ...(extension ? [' ', el('a', { href: '/tester-extension', textContent: 'Installer ou vérifier l’extension' })] : []));
+    };
+    if (!list.length) { say('Ajoutez d’abord un article à la liste.'); this.#needs = 'item'; this.#input.focus(); return; }
+    if (!stores.length) { say('Choisissez un magasin dans les réglages.'); this.#needs = 'store'; return; }
+    if (all && stores.length > MAX_STORES) {
+      // The buttons it speaks of come into view.
+      this.#face = 'results'; this.#fold.open = true; this.#render();
+      say(`Une recherche de toute la liste prend ${MAX_STORES} magasins au plus. Gardez-en moins, ou recherchez magasin par magasin avec les boutons «\u00a0Rechercher ici\u00a0» de la liste des magasins, dépliée ci-dessous.`);
+      return;
+    }
     if (!navigator.onLine) { say('Une connexion Internet est nécessaire pour consulter les magasins.'); return; }
     const controller = new AbortController(), { signal } = controller, pressed = document.activeElement;
-    this.#running = controller; this.#at = this.#now = ''; this.#face = 'results';
+    // « Relancer » gets the focus back at the end, if it is still there.
+    const inside = pressed instanceof HTMLElement && this.contains(pressed), retried = !all && inside ? storeId(stores[0]) : '';
+    this.#running = controller; this.#at = this.#now = this.#ended = ''; this.#face = 'results';
     /** @type {ReturnType<typeof probe>} */
     const stopped = new Promise(resolve => signal.addEventListener('abort', () => resolve({ replies: [], invalid: false }), { once: true }));
     say(''); this.#where.textContent = 'Connexion à l’extension…'; this.#steps.log.hidden = true; this.#render();
     // The button that was pressed is out of reach until the end.
-    if (pressed instanceof HTMLElement && this.contains(pressed)) this.#bar.focus({ preventScroll: true });
+    if (inside) this.#bar.focus({ preventScroll: true });
     let refused = false;
     try {
       // Another page may have read some of it since this one last looked.
       const [{ replies, invalid }] = await Promise.all([Promise.race([probe(window), stopped]), this.#reread(list, stores)]);
       if (signal.aborted) { say('Recherche arrêtée avant de commencer.'); return; }
       if (invalid || replies.length !== 1) {
-        say(replies.length > 1 ? 'Plusieurs extensions répondent. Gardez une seule installation active.' : 'Extension absente ou incompatible. Vérifiez son installation et, sur une prévisualisation, l’autorisation de cette adresse.');
+        say(replies.length > 1 ? 'Plusieurs extensions répondent. Gardez une seule installation active.' : 'Extension absente ou incompatible. Vérifiez son installation et, sur une prévisualisation, l’autorisation de cette adresse.', true);
         return;
       }
       const [extension] = replies, plan = toSearch(list, stores, this.#kept, extension.batch ?? 1);
-      if (!plan.length) { say('Tout a déjà été lu aujourd’hui dans ces magasins : rien n’est recherché deux fois.'); return; }
+      if (!plan.length) { say('Tout a déjà été lu aujourd’hui dans ces magasins\u00a0: rien n’est recherché deux fois.'); return; }
       this.#steps.start(extension);
       for (const { store } of plan) this.#reasons.delete(storeId(store));
       const outcomes = await searchList(window, extension, plan, signal, {
@@ -318,7 +375,7 @@ class ShoppingList extends HTMLElement {
           this.#at = storeId(store); this.#now = searchKey(query);
           const where = `Magasin ${shop} sur ${shops} · ${store.name}`;
           if (this.#where.textContent !== where) this.#where.textContent = where;
-          this.#which.textContent = `« ${query} » · recherche ${search} sur ${searches} dans ce magasin`;
+          this.#which.textContent = `«\u00a0${query}\u00a0» · recherche ${search} sur ${searches} dans ce magasin`;
           this.#render();
         },
         result: (store, query, result) => {
@@ -343,8 +400,11 @@ class ShoppingList extends HTMLElement {
         },
         end: ({ read, asked, reason }) => this.#steps.end(reason ? stopLabel(reason) : readLabel(read, asked)),
       });
-      for (const { store, reason } of outcomes) if (reason) this.#reasons.set(storeId(store), reason);
-      say(listEnd(outcomes, signal.aborted) + (refused ? ' Les prix du panier n’ont pas pu être mis à jour : enregistrement refusé par le navigateur.' : ''));
+      // A store that is not chosen any more is not missing; one that the visitor left is only still to read.
+      const mine = outcomes.filter(({ store }) => this.#stores.some(other => storeId(other) === storeId(store))), failed = failures(mine);
+      for (const { store, reason } of mine) if (reason && !leftToRead(reason)) this.#reasons.set(storeId(store), reason);
+      this.#ended = failed ? `${endNote(failed)}.` : mine.some(({ reason }) => leftToRead(reason)) ? 'Recherche arrêtée\u00a0: ce qui a été lu est gardé.' : 'Recherche terminée.';
+      say(listEnd(mine) + (refused ? ' Les prix du panier n’ont pas pu être mis à jour\u00a0: enregistrement refusé par le navigateur.' : ''));
     } catch {
       say('Connexion à l’extension interrompue. Réessayez.');
     } finally {
@@ -353,6 +413,12 @@ class ShoppingList extends HTMLElement {
       this.#render();
       // The focus does not go away with the button that stops the search, nor to one that starts another.
       if (stopping) this.#bar.focus({ preventScroll: true });
+      else if (retried && (document.activeElement === this.#bar || document.activeElement === document.body)) {
+        const again = this.#shops.get(retried)?.node.querySelector('button');
+        (again && this.contains(again) ? again : this.#bar).focus({ preventScroll: true });
+      }
+      // The stores may have changed while it ran: what is kept for those of now was not read then.
+      void this.#recall();
     }
   }
   /** What the device keeps now, before a search decides what is left to read. What this page read and could not keep stays.
@@ -396,7 +462,8 @@ class ShoppingList extends HTMLElement {
     // Nothing to show of an empty list, and nothing decided before what is kept was read.
     const face = !list.length ? 'writing' : this.#face;
     this.#writing.hidden = face !== 'writing'; this.#results.hidden = face !== 'results';
-    this.#turn.hidden = !list.length || !face;
+    const anything = [...this.#kept.values()].some(shown => shown.length);
+    this.#turn.hidden = !list.length || !face || (face === 'writing' && !anything && !running);
     this.#turn.textContent = face === 'writing' ? 'Voir les résultats' : 'Modifier la liste';
     this.#fields.disabled = running;
     for (const id of [...this.#entries.keys()]) if (!list.some(item => item.id === id)) { this.#entries.delete(id); this.#open.delete(id); }
@@ -413,7 +480,12 @@ class ShoppingList extends HTMLElement {
     const inBasket = list.filter(item => articleOf(basket, item)).length;
     this.#count.textContent = `${list.length ? some(list.length, 'article') : 'Aucun article'} · ${stores.length ? some(stores.length, 'magasin') : 'aucun magasin'}`;
     this.#todo.textContent = [inBasket ? `${inBasket} sur ${list.length} dans le panier.` : '',
-      !list.length || !stores.length || running ? '' : todo ? `${some(todo, 'recherche')} à lancer, un magasin après l’autre.` : 'Tout a été lu aujourd’hui.'].filter(Boolean).join(' ');
+      !list.length || !stores.length || running ? '' : todo ? `${some(todo, 'recherche')} à lancer${plan.length > 1 ? ', un magasin après l’autre' : ''}.` : 'Tout a été lu aujourd’hui.'].filter(Boolean).join(' ');
+    // Nothing is searched twice: the button is not what the bar puts forward once all is read.
+    this.#submit.className = todo || !list.length || !stores.length ? 'primary' : 'secondary';
+    const ended = running ? '' : this.#ended;
+    if (this.#outcome.textContent !== ended) this.#outcome.textContent = ended;
+    this.#why.hidden = !ended || !this.#reasons.size;
     this.#submit.hidden = this.#submit.disabled = running; this.#cancel.hidden = !running;
     this.#basket.hidden = !inBasket || running;
     this.#bar.toggleAttribute('data-running', running);
@@ -427,8 +499,8 @@ class ShoppingList extends HTMLElement {
     for (const store of stores) {
       const id = storeId(store), missing = left.get(id) ?? 0, reason = missing ? this.#reasons.get(id) ?? '' : '', read = total - missing;
       const state = running && this.#at === id ? 'Recherche en cours dans un onglet marchand…'
-        : [missing ? `${readLabel(read, total).replace(/^a/, 'A')} aujourd’hui.` : `Tout est lu aujourd’hui : ${some(total, 'recherche')}.`,
-          reason === 'not_reached' ? 'Non recherché : la recherche s’est arrêtée avant.' : reason ? searchError(reason) : ''].filter(Boolean).join(' ');
+        : [missing ? `${readLabel(read, total).replace(/^a/, 'A')} aujourd’hui.` : `Tout est lu aujourd’hui\u00a0: ${some(total, 'recherche')}.`,
+          reason ? searchError(reason) : ''].filter(Boolean).join(' ');
       const label = !missing ? '' : reason ? 'Relancer' : 'Rechercher ici';
       if (reason) failed++;
       (reason ? aside : folded).push(this.#drawn(this.#shops, id, JSON.stringify([store, state, label, running]), () => {
@@ -446,11 +518,11 @@ class ShoppingList extends HTMLElement {
     place(this.#folded, folded); place(this.#aside, aside);
     const done = stores.length - left.size, waiting = left.size - failed;
     const note = [failed && some(failed, 'échec'), waiting && `${waiting} à lire`].filter(Boolean).join(' · ');
-    this.#shopCount.replaceChildren(done ? `${done === stores.length ? (done === 1 ? 'Votre magasin' : `Vos ${done} magasins`) : `${some(done, 'magasin')} sur ${stores.length}`} : tout est lu aujourd’hui` : shopsLabel(stores.length, 0),
+    this.#shopCount.replaceChildren(done ? `${done === stores.length ? (done === 1 ? 'Votre magasin' : `Vos ${done} magasins`) : `${some(done, 'magasin')} sur ${stores.length}`}\u00a0: tout est lu aujourd’hui` : shopsLabel(stores.length, 0),
       ...(note ? [' ', el('small', { textContent: note })] : []));
     /** @type {HTMLElement} */ (this.#shopCount.parentElement).hidden = !stores.length;
 
-    this.#cases.show(list, stores, this.#kept, basket, this.#now);
+    this.#cases.show(list, stores, this.#kept, basket, this.#now, running);
   }
 }
 customElements.define('pc-list', ShoppingList);

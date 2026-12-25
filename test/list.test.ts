@@ -91,6 +91,9 @@ describe('the list read back from the device', () => {
       { id: 'g', name: 'Riz', words: ['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7'] }] });
     expect(readList(raw)).toEqual([{ id: 'a', name: 'Mayonnaise', words: ['mayo', 'sauce frites'] }, { id: 'e', name: 'Beurre', words: [] }, { id: 'f', name: 'Café', words: [] },
       { id: 'g', name: 'Riz', words: ['r1', 'r2', 'r3', 'r4', 'r5'] }]);
+    // The first of two items of one name stays, and a name loses the spaces around it.
+    expect(readList(JSON.stringify({ v: 1, items: [{ id: 'a', name: '  Lait  entier ', words: [' lait UHT '] }, { id: 'b', name: 'lait entier', words: ['x1'] }, { id: 'c', name: 'Lait', words: [] }, { id: 'd', name: ' LAIT ', words: [] },
+      { id: 'e', name: '  ', words: [] }] }))).toEqual([{ id: 'a', name: 'Lait entier', words: ['lait UHT'] }, { id: 'c', name: 'Lait', words: [] }]);
     const many = JSON.stringify({ v: 1, items: Array.from({ length: 150 }, (_, at) => ({ id: String(at), name: `Article ${at}`, words: [] })) });
     expect(readList(many)).toHaveLength(MAX_ITEMS);
   });

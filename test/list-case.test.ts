@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Article } from '../public/app/basket.js';
-import { articleOf, caseNote, caseOf, cheapest, itemAddress, itemOf } from '../public/app/list-case.js';
+import { removeArticle, setNeed } from '../public/app/basket.js';
+import { articleOf, caseNote, caseOf, cheapest, itemAddress, itemNothing, itemOf, withArticle } from '../public/app/list-case.js';
 import { searchKey } from '../public/app/price-cache.js';
 import type { Offer, Results } from '../public/app/products.js';
 import type { Shown } from '../public/app/selection.js';
@@ -63,17 +64,53 @@ describe('what a case says', () => {
   const stores = [u, inter];
   it('counts the products, the stores that show some and those that have not answered everything', () => {
     const read = kept(['mayonnaise', [{ store: u, result: results([offer(A, 1), offer(B, 2)]) }, { store: inter, result: results([]) }]], ['mayo', [{ store: u, result: results([offer(A, 1), offer(C, 3)]) }]]);
-    expect(caseOf(item, stores, read, [article('m', 'Mayonnaise', 2)])).toMatchObject({ products: 3, shops: 1, answered: 2, unread: 1, ticked: 2, low: { offer: { ean: A } } });
+    expect(caseOf(item, stores, read, [article('m', 'Mayonnaise', 2)])).toMatchObject({ products: 3, shops: 1, answered: 1, unread: 1, ticked: 2, low: { offer: { ean: A } } });
     expect(caseOf(item, stores, read, [])).toMatchObject({ ticked: 0 });
   });
   it('never says that there is no product while a store has something left to answer', () => {
     const none = [{ store: u, result: results([]) }], both = [...none, { store: inter, result: results([]) }];
     const say = (read: Map<string, Shown[]>) => caseNote(caseOf(item, stores, read, []), stores.length);
     expect(say(new Map())).toBe('Pas encore lu');
-    expect(say(kept(['mayonnaise', none]))).toBe('Aucun produit dans un magasin sur 2');
-    expect(say(kept(['mayonnaise', both], ['mayo', none]))).toBe('Aucun produit dans 2 magasins sur 2');
+    // One of its two searches says nothing of the other.
+    expect(say(kept(['mayonnaise', none]))).toBe('Pas encore lu');
+    expect(say(kept(['mayonnaise', both]))).toBe('Pas encore lu');
+    expect(say(kept(['mayonnaise', both], ['mayo', none]))).toBe('Aucun produit dans un magasin sur 2');
     expect(say(kept(['mayonnaise', both], ['mayo', both]))).toBe('');
-    expect(caseOf(item, stores, kept(['mayonnaise', both], ['mayo', both]), [])).toMatchObject({ products: 0, unread: 0, low: null });
+    expect(caseOf(item, stores, kept(['mayonnaise', both], ['mayo', both]), [])).toMatchObject({ products: 0, answered: 2, unread: 0, low: null });
     expect(say(kept(['mayonnaise', [{ store: u, result: results([offer(A, null)]) }]]))).toBe('Aucun en vente');
+  });
+  it('says nothing of a name that was never searched: renamed since, or read for a word only', () => {
+    const both = [{ store: u, result: results([]) }, { store: inter, result: results([]) }];
+    const renamed = { id: 'm', name: 'Mayonnaise bio', words: [] }, read = kept(['mayonnaise', both]);
+    expect(caseOf(renamed, stores, read, [])).toMatchObject({ answered: 0, unread: 2 });
+    expect(caseNote(caseOf(renamed, stores, read, []), 2)).toBe('Pas encore lu');
+    const word = kept(['mayo', both]);
+    expect(caseNote(caseOf(item, stores, word, []), 2)).toBe('Pas encore lu');
+    expect(itemNothing(caseOf(item, stores, word, []))).toMatch(/Aucun magasin n’a encore lu toutes ses recherches\.$/);
+    expect(itemNothing(caseOf(item, stores, kept(['mayo', both], ['mayonnaise', [both[0]!]]), []))).toMatch(/dans le magasin qui a tout lu\. Les autres/);
+    expect(itemNothing(caseOf(item, stores, kept(['mayo', both], ['mayonnaise', both]), []))).toMatch(/^Aucun produit trouvé pour cet article dans vos magasins\./);
+    expect(itemNothing(caseOf(item, stores, kept(['mayonnaise', [{ store: u, result: results([offer(A, 1)]) }]]), []))).toBe('');
+    for (const text of [itemNothing(caseOf(item, stores, word, [])), itemNothing(caseOf(item, stores, kept(['mayo', both], ['mayonnaise', both]), []))]) expect(text).not.toMatch(/Mayonnaise|mayo\b/);
+  });
+});
+
+describe('the article that a tick gives to an item', () => {
+  const references = article('x', 'x', 2).references;
+  it('is made under the identifier and the name of the item, with what it opens on', () => {
+    expect(withArticle([article('y', 'Lait')], item, references)).toEqual([article('y', 'Lait'), { id: 'm', name: 'Mayonnaise', search: 'Mayonnaise', references }]);
+  });
+  it('is the one it has already, by its identifier or by its name', () => {
+    const own = [article('m', 'Autre nom')], named = [article('old', 'MAYONNAISE')];
+    expect(withArticle(own, item, references)).toBe(own);
+    expect(withArticle(named, item, references)).toBe(named);
+  });
+  it('is the very one that the last untick took out, at its place', () => {
+    const made = { ...article('old', 'mayonnaise', 2), search: 'mayo bio' };
+    const basket = setNeed([article('y', 'Lait'), made, article('z', 'Café')], 'old', { amount: 500, unit: 'g' }), gone = { article: basket[1]!, at: 1 };
+    const without = removeArticle(basket, 'old');
+    expect(withArticle(without, item, references.slice(0, 1), gone)).toEqual(basket);
+    expect(withArticle(without, item, references, gone)[1]).toMatchObject({ id: 'old', name: 'mayonnaise', search: 'mayo bio', need: { amount: 500, unit: 'g' } });
+    // Without it, a new one.
+    expect(withArticle(without, item, references)[2]).toMatchObject({ id: 'm', name: 'Mayonnaise' });
   });
 });

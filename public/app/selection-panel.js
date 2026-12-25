@@ -87,7 +87,10 @@ export function selectionPanel(actions) {
       const idle = !selection.length && (!restorable || added), empty = idle && !articles && !message && !article;
       element.toggleAttribute('data-empty', empty);
       // A status is read out each time it is written: only when it says something new.
-      const label = article ? `« ${article} »\u00a0: ${selection.length ? referenceLabel(selection.length) : 'rien de coché'}` : !idle ? selectionLabel(selection.length) : articles ? `Panier : ${articleLabel(articles)}` : '';
+      // An item of the list says it with the words of its case.
+      const item = !ways.hidden, ticked = item ? `${selection.length} coché${selection.length > 1 ? 's' : ''}` : referenceLabel(selection.length);
+      const label = item ? `«\u00a0${article}\u00a0»\u00a0: ${selection.length ? ticked : 'cochez, c’est aussitôt dans le panier'}`
+        : article ? `« ${article} »\u00a0: ${selection.length ? ticked : 'rien de coché'}` : !idle ? selectionLabel(selection.length) : articles ? `Panier : ${articleLabel(articles)}` : '';
       if (count.textContent !== label) count.textContent = label;
       if (notice.textContent !== message) notice.textContent = message;
       add.hidden = clear.hidden = !selection.length || !!article;

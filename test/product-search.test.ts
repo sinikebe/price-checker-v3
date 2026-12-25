@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {findProducts,keptLabel,nothingFound,shopsLabel,shopsNote} from '../public/app/product-search.js';
+import {findProducts,keptAge,keptLabel,nothingFound,shopsLabel,shopsNote} from '../public/app/product-search.js';
 import type {ProbeHost,ProbeMessage,ExtensionInfo} from '../public/app/extension-probe.js';
 import type {Store} from '../public/app/stores.js';
 const store:Store={brand:'auchan',key:'id-1',name:'Auchan Exemple',address:'1 rue Exemple 75001 Paris',channel:'drive',identification:'store_id',services:['Drive'],distance_km:1,searched_from:'75001 Paris'};
@@ -44,6 +44,7 @@ describe('the name of the list of the stores',()=>{
  it('says how old kept results are, price by price',()=>{
   const now=Date.parse('2026-12-28T10:00:00.000Z'),old=got(2);
   expect(keptLabel([old],now)).toMatch(/lus il y a 3 jours\. Relancez/);
+  expect(keptAge([old],now)).toBe('lus il y a 3 jours');
   expect(keptLabel([got(0)],now)).toMatch(/lus il y a 3 jours\./);
   expect(keptLabel([{...old,items:[old.items[0]!,{...old.items[1]!,at:'2026-12-27T10:00:00.000Z'}]}],now)).toMatch(/lus hier pour les plus récents, il y a 3 jours pour les plus anciens\./);
  });

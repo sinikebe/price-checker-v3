@@ -17,6 +17,9 @@ recherche commence.
 - **Sur l’appareil** : `price-checker.list` (`localStorage`) contient `{ v: 1, items: [{ id, name, words }] }`. Un article ou
   un mot-clé illisible est écarté seul ; une liste illisible est mise de côté sous `price-checker.list.illisible`. Chaque
   action relit la liste enregistrée : un onglet n’écrase pas le travail d’un autre. Rien n’est envoyé au Worker.
+- **Écrire.** Le champ « Ajouter un article » reste sous l’en-tête pendant que la liste s’allonge, avec ce qui vient d’être
+  fait ; la page ne bouge pas. Plusieurs lignes collées d’un coup font autant d’articles. De deux articles enregistrés sous
+  le même nom, le premier est gardé.
 - **Retirer** un article se rétablit tant que rien d’autre n’a changé. Pendant une recherche, la liste ne se modifie pas : ce
   qui est recherché est ce qui est à l’écran.
 
@@ -36,7 +39,9 @@ Les règles sont dans `public/app/list.js`, l’enregistrement dans `public/app/
 - **Un magasin qui échoue** (refus, indisponibilité, délai dépassé, magasin passé) perd ses recherches restantes, garde sa
   raison sous son nom, et le suivant continue. Rien n’est relancé tout seul. Seuls un arrêt demandé par le visiteur, ici ou
   dans l’onglet du magasin, et une extension occupée ou arrêtée mettent fin à toute la recherche.
-- **Arrêter** est possible à tout moment : ce qui a été lu reste.
+- **Arrêter** est possible à tout moment : ce qui a été lu reste. Un arrêt n’est pas un échec : les magasins quittés ou non
+  atteints sont seulement « à lire ».
+- **À la fin**, la barre du bas le dit aussi, là où est le visiteur : « Un magasin n’a pas tout lu », avec le chemin vers lui.
 - **Pendant la recherche** : « Magasin 2 sur 5 », la recherche en cours, et les [étapes](product-search.md#étapes-et-mode-manuel)
   de l’extension quand elle les donne. À la fin : ce qui a été lu, et par magasin ce qui manque et pourquoi.
 
@@ -70,9 +75,11 @@ Une case par article, dans l’ordre de la liste, comme dans le chariot (`public
   produit sur le site du magasin, dans un nouvel onglet.
 - **Le moins cher** (`cheapest`) est le premier du tri « prix au kilo, litre ou pièce » quand un produit a un tel prix, sinon
   le prix à payer le plus bas. Jamais un produit indisponible.
-- **Jamais plus que ce qui est su.** « 3 magasins · 2 à lire » tant qu’un magasin n’a pas répondu à toutes les recherches de
-  l’article. Sans produit : « Pas encore lu », puis « Aucun produit dans 2 magasins sur 5 », et seulement quand tous ont
-  répondu à tout « Aucun produit. Ajouter un mot-clé », qui ouvre les mots-clés de l’article.
+- **Jamais plus que ce qui est su.** Un magasin n’a répondu pour un article que si toutes ses recherches y ont été lues : un
+  article renommé depuis, ou lu pour un seul mot-clé, n’a pas de réponse. Hors recherche, « 3 magasins · incomplet » tant
+  qu’il en manque. Sans produit : « Pas encore lu », puis « Aucun produit dans 2 magasins sur 5 », et seulement quand tous
+  ont répondu à tout « Aucun produit. Ajouter un mot-clé », qui ouvre les mots-clés de l’article.
+- **Retour.** Revenir de l’écran d’un article, par un lien ou par le bouton du navigateur, ramène sa case en vue avec le focus.
 - **Pendant la recherche**, les cases se remplissent sans déplacer celle qui a le focus, sinon la première en vue.
 - **Les magasins** sont repliés sur une ligne (« 4 magasins sur 5 : tout est lu aujourd’hui », échecs et magasins à lire) ;
   un magasin dont la recherche a échoué reste visible dessous, avec sa raison et « Relancer ».
@@ -86,12 +93,17 @@ magasin à l’ouverture.
   de `keptSearches` (`public/app/kept-results.js`) : pour chaque magasin, un seul résultat où chaque produit n’est qu’une
   fois, tel qu’il a été lu en dernier, avec sa date. Vues, tri et liens sont ceux de la page. `read` dit combien des
   recherches de l’article ont été lues dans un magasin : la ligne du magasin le dit quand il en manque.
-- **Autour.** « ← Liste de courses », « Article 1 sur 12 » et l’article suivant, en haut et dans la barre du bas, dans
-  l’ordre de la liste ; rien après le dernier. « Modifier » ouvre ses mots-clés dans la liste.
+- **Autour.** Une ligne « ← Liste · Article 1 sur 12 », puis ses mots-clés s’il en a, avec « Modifier ». L’article suivant est
+  dans la barre du bas, dans l’ordre de la liste ; rien après le dernier.
+- **Ses produits d’abord.** Le formulaire de recherche n’est là que sur demande (« Chercher à nouveau », dans la liste des
+  magasins) et ne colle jamais en haut ; l’ancienneté des résultats est dite avec les magasins, les notes viennent après les
+  résultats. Tant qu’aucun ordre n’a été choisi sur l’appareil, un article s’ouvre trié par prix au kilo, litre ou pièce.
+  Sans aucun produit, l’écran propose d’ajouter un mot-clé et ne nomme aucune recherche.
 - **Cocher** met aussitôt le produit dans l’article du panier de cet article : celui qui porte son identifiant, sinon celui
   qui porte son nom (`articleOf`), sinon un nouvel article créé avec son identifiant et son nom. Décocher le dernier produit
-  retire l’article du panier ; l’article reste dans la liste, et « Rétablir » le remet.
-- **Rechercher** relance ce qui est dans le champ, donc son nom ; les produits de ses autres recherches restent affichés. Une
+  retire l’article du panier ; l’article reste dans la liste. « Rétablir », ou cocher de nouveau, remet le même article à sa
+  place, avec son nom, sa quantité et sa recherche (`withArticle`).
+- **Chercher à nouveau** relance ce qui est dans le champ, donc son nom ; les produits de ses autres recherches restent affichés. Une
   autre recherche quitte l’article, comme pour un article du panier.
 - **Depuis le chariot**, un article du panier dont l’article est dans la liste s’ouvre de la même façon. Retiré de la liste
   entre-temps, il reste ouvert comme un article du panier s’il en a un.
@@ -100,5 +112,8 @@ magasin à l’ouverture.
 
 - Lu « aujourd’hui » suit l’horloge de l’appareil. Pour relire le jour même une recherche déjà lue, passer par la page Produits.
 - Si le navigateur refuse de garder les résultats, ils ne valent que tant que la page reste ouverte.
+- Une réponse déjà en route quand le visiteur passe un magasin est perdue. L’écran d’un article ne suit pas une recherche
+  faite dans un autre onglet. Un onglet resté sur la version précédente du site ne connaît pas la liste.
+- À 200 % de zoom, la barre du bas prend une grande part de la fenêtre.
 - Vérifié avec une extension simulée et des produits inventés : ni le contrat par groupes dans une extension réelle, ni un
   site d’enseigne n’ont été essayés.

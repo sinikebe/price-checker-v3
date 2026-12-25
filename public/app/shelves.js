@@ -3,15 +3,15 @@ import { el, place } from './dom.js';
 import './header.js';
 import { STORAGE_KEY, parseSelection, storeId, text } from './stores.js';
 import { probe } from './extension-probe.js';
-import { findProducts, keptLabel, searchEnd, searchError, shopsLabel, shopsNote, nothingFound, unavailable } from './product-search.js';
+import { findProducts, keptAge, keptLabel, searchEnd, searchError, shopsLabel, shopsNote, nothingFound, unavailable } from './product-search.js';
 import { SELECTION_KEY, MAX_REFERENCES, addReference, leftOut, observe, parseReferences, referenceId, removeReference, selectionLabel, tickAll, untickAll } from './selection.js';
 import { selectionPanel } from './selection-panel.js';
-import { BASKET_KEY, MAX_ARTICLES, addArticle, holdsOnly, observeBasket, removeArticle, replaceReferences, searchOf, setSearch } from './basket.js';
+import { BASKET_KEY, MAX_ARTICLES, holdsOnly, observeBasket, removeArticle, replaceReferences, searchOf, setSearch } from './basket.js';
 import { changeBasket, savedBasket } from './basket-store.js';
 import { addToBasket } from './basket-add.js';
 import { forgetSearches, keepResults, keptResults, keptSearches } from './kept-results.js';
 import { LIST_KEY, itemSearches } from './list.js';
-import { articleOf, itemAddress, itemOf } from './list-case.js';
+import { FROM_KEY, articleOf, caseOf, itemAddress, itemNothing, itemOf, withArticle } from './list-case.js';
 import { itemResults } from './list-results.js';
 import { savedList } from './list-store.js';
 import { searchKey, shopKey } from './price-cache.js';
@@ -53,13 +53,17 @@ class Shelves extends HTMLElement {
   #where = el('p',{});
   #form = el('form',{className:'product-search',tabIndex:-1,ariaLabel:'Recherche de produits'});
   // On a small window the search is not in view while a step waits: the page stays where the visitor is.
-  #steps = stepsView(()=>this.#form.focus({preventScroll:true}));
+  #steps = stepsView(()=>this.#rest());
   /** In the place of the search button while it runs. */
   #progress = el('div',{className:'progress'},this.#where,this.#steps.doing);
   /** The stores, one line each. Unfolded until the first search; those that have something to say stay out of it. */
   #count = el('summary',{});
   #folded = el('ul',{className:'shops'});
-  #fold = el('details',{className:'shops-fold',open:true},this.#count,this.#folded);
+  /** On an item of the list, the search is out of the way until it is asked for. */
+  #renew = el('button',{type:'button',className:'secondary',textContent:'Chercher à nouveau',hidden:true});
+  #fold = el('details',{className:'shops-fold',open:true},this.#count,this.#renew,this.#folded);
+  /** How old the kept results of an item are, said with the stores. */
+  #aged = '';
   #aside = el('ul',{className:'shops'});
   #shops = el('div',{},this.#fold,this.#aside);
   #empty = el('div',{hidden:true},el('p',{textContent:'Aucun magasin sélectionné.'}));
@@ -69,7 +73,9 @@ class Shelves extends HTMLElement {
   #limit = el('p',{className:'tick-limit'});
   #results = resultsView({box:product=>this.#box(product),all:this.#all,limit:this.#limit,
     view:()=>({top:Math.max(document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0,this.#form.getBoundingClientRect().bottom),
-      bottom:this.#panel.inView()?this.#panel.element.getBoundingClientRect().top:innerHeight}),rest:()=>this.#form.focus({preventScroll:true})});
+      bottom:this.#panel.inView()?this.#panel.element.getBoundingClientRect().top:innerHeight}),rest:()=>this.#rest(),
+    // An item of the list opens on its cheapest products, unless the visitor chose an order.
+    order:itemOf(savedList(),savedBasket(),new URLSearchParams(location.search).get('article') ?? '')?'unit':'shops'});
   /** What is on screen for each store, to redraw only the store that changes. @type {Map<string, Section>} */
   #sections = new Map();
   /** The article of the basket that the page is open on, or null. What is ticked is then what it holds, saved at once; what
@@ -87,6 +93,9 @@ class Shelves extends HTMLElement {
   /** The title of the page, which is the name of the item while the page is on one, and what the page says of itself under it. */
   #heading = document.querySelector('h1');
   #title = this.#heading?.textContent ?? '';
+  #tab = document.title;
+  /** The article that the last untick took out of the basket, and its place: ticking again brings the very same one back. @type {{article: import('./basket.js').Article, at: number} | null} */
+  #gone = null;
   #note = document.querySelector('.shelves-note');
   #selection = ticked();
   /** The selection before it was last emptied, reduced or ticked all at once, until something else is ticked. @type {readonly Reference[] | null} */
@@ -122,7 +131,7 @@ class Shelves extends HTMLElement {
       const before=this.#before ?? [];
       this.#select(before,null,before.length?'':`${selectionLabel(0)}.`);
       // Nothing was ticked before « Tout sélectionner »: the buttons of the bar go away.
-      if(!before.length)this.#form.focus({preventScroll:true});
+      if(!before.length)this.#rest();
     },
   });
   connectedCallback() {
@@ -138,6 +147,7 @@ class Shelves extends HTMLElement {
     form.append(el('label',{htmlFor:'product-search',textContent:'Produit recherché'}),this.#input,this.#progress,
       el('div',{className:'actions'},this.#submit,this.#cancel));
     form.addEventListener('submit',e=>{e.preventDefault();void this.#search(this.#stores);if(this.#running)this.#progress.scrollIntoView({block:'nearest'});});
+    this.#renew.addEventListener('click',()=>{this.toggleAttribute('data-search',true);this.#renew.hidden=true;this.#measure();this.#input.focus();});
     this.#cancel.addEventListener('click',e=>{
       ignoreSecondTap(e);this.#running?.abort();this.#say(searchError('cancelled'));
     });
@@ -208,6 +218,7 @@ class Shelves extends HTMLElement {
     // The visitor may have gone on in the meantime.
     if(this.#running||this.#rows.size||this.#input.value.trim()!==query||this.#stores!==stores||this.#article!==article||this.#item!==on||this.#lifecycle.signal.aborted)return;
     if(kept)this.#itemKept=kept;
+    this.#aged=item && shown?.length?keptAge(shown.map(s=>s.result)):'';
     if(!shown?.length){
       if(article||on)this.#status.textContent=`Article « ${(on ?? article)?.name} »\u00a0: `+(shown?'les résultats de sa recherche ne sont pas gardés sur cet appareil. Lancez-la une fois\u00a0: ils seront ensuite là dès que vous l’ouvrirez.'
         :'ce navigateur ne garde pas les résultats. Relancez la recherche pour les revoir.');
@@ -215,7 +226,8 @@ class Shelves extends HTMLElement {
     }
     for(const {store,result} of shown)this.#rows.set(storeId(store),(item?this.#united(store):undefined) ?? {status:`${result.items.length} référence(s) pour « ${query} »`,result});
     this.#searched=true;this.#fold.open=false;
-    this.#status.textContent=this.#about()+keptLabel(shown.map(s=>s.result));this.#render();
+    // On an item the stores say how old it is, and the bar that what is ticked is saved: nothing more to read before its products.
+    this.#status.textContent=item?'':this.#about()+keptLabel(shown.map(s=>s.result));this.#render();
     if(!arriving)return;
     const [visit]=/** @type {PerformanceNavigationTiming[]} */ (performance.getEntriesByType('navigation'));
     if(visit?.type!=='navigate')scrollTo({top:left(),behavior:'instant'});
@@ -224,9 +236,10 @@ class Shelves extends HTMLElement {
   }
   /** On an article, what the results are for: on a low window, the bar that names it is out of view. */
   #about(){
-    return this.#item?`Article « ${this.#item.name} » de votre liste\u00a0: ce que vous cochez est enregistré aussitôt dans le panier. `
-      :this.#article?`Article « ${this.#article.name} »\u00a0: vos changements sont enregistrés aussitôt. `:'';
+    return this.#article && !this.#item?`Article « ${this.#article.name} »\u00a0: vos changements sont enregistrés aussitôt. `:'';
   }
+  /** Takes the focus when what had it goes away: the search, or the title on an item whose search is out of the way. */
+  #rest(){(this.#form.getClientRects().length?this.#form:this.#heading ?? this.#form).focus({preventScroll:true});}
   /** Whether what is ticked is saved at once: the page is open on an article of the basket or on an item of the list. */
   #on(){return !!(this.#article || this.#item);}
   /** What is searched to open what the page is on. */
@@ -244,16 +257,23 @@ class Shelves extends HTMLElement {
     const said=JSON.stringify(item && [item,at,list.length,next]);
     if(this.#crumbs.dataset.said===said)return;
     this.#crumbs.dataset.said=said;this.#crumbs.hidden=this.#words.hidden=!item;
-    if(this.#heading)this.#heading.textContent=item?item.name:this.#title;
+    this.toggleAttribute('data-item',!!item);if(!item)this.removeAttribute('data-search');
+    this.#renew.hidden=!item || this.hasAttribute('data-search');
+    document.title=item?`${item.name} — Liste de courses`:this.#tab;
+    // The list brings the case of this item back into view.
+    if(item)try {sessionStorage.setItem(FROM_KEY,item.id);} catch {}
+    if(this.#heading){this.#heading.textContent=item?item.name:this.#title;this.#heading.tabIndex=-1;}
     if(this.#note instanceof HTMLElement)this.#note.hidden=!!item;
     // In the header, an item is a part of the list.
     for(const link of document.querySelectorAll('.site-header nav a')){if((link.getAttribute('href')==='/liste')===!!item)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');}
     if(!item){this.#crumbs.replaceChildren();this.#words.replaceChildren();this.#panel.links([]);return;}
-    /** @param {string} className @param {string} words */
-    const onward=(className,words)=>next?[el('a',{className,href:itemAddress(next),textContent:words,ariaLabel:`Article suivant : ${next.name}`})]:[];
-    this.#crumbs.replaceChildren(el('a',{href:'/liste',textContent:'← Liste de courses'}),el('span',{textContent:`Article ${at+1} sur ${list.length}`}),...onward('',`Suivant : ${next?.name} →`));
-    this.#words.replaceChildren('Cherché avec : ',...itemSearches(item).map(textContent=>el('b',{textContent})),el('a',{href:`/liste?modifier=${encodeURIComponent(item.id)}`,textContent:'Modifier',ariaLabel:'Modifier les mots-clés'}));
-    this.#panel.links([el('a',{className:'secondary',href:'/liste',textContent:'← Liste'}),...onward('primary','Article suivant →')]);
+    const onward=next?[el('a',{className:'primary',href:itemAddress(next),textContent:'Article suivant →',ariaLabel:`Article suivant\u00a0: ${next.name}`})]:[];
+    this.#crumbs.replaceChildren(el('a',{href:'/liste',textContent:'← Liste'}),el('span',{textContent:`Article ${at+1} sur ${list.length}`}));
+    const change=`/liste?modifier=${encodeURIComponent(item.id)}`;
+    // Its name is the title already: only the other words it is searched with, or the way to give it some.
+    this.#words.replaceChildren(...(item.words.length?['Cherché aussi avec\u00a0: ',...item.words.map(textContent=>el('b',{textContent})),el('a',{href:change,textContent:'Modifier',ariaLabel:'Modifier les mots-clés'})]
+      :[el('a',{href:change,textContent:'Ajouter un mot-clé'})]));
+    this.#panel.links([el('a',{className:'secondary',href:'/liste',textContent:'← Liste'}),...onward]);
   }
   /** The article may have changed in another tab, or on another page before coming back to this one. */
   #reread() {
@@ -275,7 +295,7 @@ class Shelves extends HTMLElement {
   }
   disconnectedCallback(){this.#running?.abort();this.#lifecycle.abort();this.#crumbs.remove();}
   /** What the search covers at the top of the window. */
-  #measure(){document.documentElement.style.setProperty('--search-h',`${this.#form.offsetHeight}px`);}
+  #measure(){document.documentElement.style.setProperty('--search-h',`${getComputedStyle(this.#form).position==='sticky'?this.#form.offsetHeight:0}px`);}
   /** @param {Store[]} stores */
   async #search(stores) {
     if(this.#running)return;
@@ -285,6 +305,8 @@ class Shelves extends HTMLElement {
     if(stores.length>20){this.#fold.open=true;this.#status.textContent='Recherchez magasin par magasin avec les boutons ci-dessous, ou gardez au plus 20 choix pour une recherche groupée.';return;}
     if(!navigator.onLine){this.#status.textContent='Une connexion Internet est nécessaire pour consulter les magasins.';return;}
     const controller=new AbortController();this.#running=controller;this.#forgetLimit();
+    // Where it is and what it asks for are said in the search: it comes back for an item.
+    this.toggleAttribute('data-search',true);this.#renew.hidden=true;this.#aged='';
     /** @type {ReturnType<typeof probe>} */
     const stopped=new Promise(resolve=>controller.signal.addEventListener('abort',()=>resolve({replies:[],invalid:false}),{once:true}));
     let refused=false,missing=0;
@@ -405,7 +427,7 @@ class Shelves extends HTMLElement {
   #drawAll() {
     const boxes=[...this.#results.element.querySelectorAll('input')],label=boxes.every(box=>box.checked)?'Tout désélectionner':'Tout sélectionner';
     // The focus does not go away with it, as when another tab changes the stores.
-    if(!boxes.length && document.activeElement===this.#all)this.#form.focus();
+    if(!boxes.length && document.activeElement===this.#all)this.#rest();
     this.#all.hidden=!boxes.length;
     if(this.#all.textContent!==label)this.#all.textContent=label;
   }
@@ -415,17 +437,21 @@ class Shelves extends HTMLElement {
    * @param {((basket: import('./basket.js').Basket) => import('./basket.js').Basket) | null} [takeBack] what undoes it in the basket */
   #select(selection,before=null,said='',takeBack=null) {
     const item=this.#item,refused='Enregistrement refusé par le navigateur. Le panier n’a pas changé.';
-    // The first tick on an item of the list makes its article, under its identifier and its name.
+    // The first tick on an item of the list makes its article, under its identifier and its name; after the last untick, it
+    // brings back the one that was taken out, as it was.
     if(item && !this.#article && selection.length){
-      const {basket,saved}=changeBasket(basket=>(articleOf(basket,item)?basket:addArticle(basket,{id:item.id,name:item.name,search:item.name,references:selection}))),article=articleOf(basket,item);
+      const gone=this.#gone,{basket,saved}=changeBasket(basket=>withArticle(basket,item,selection,gone)),article=articleOf(basket,item);
       if(!saved || !article){this.#again(saved?`Le panier est limité à ${MAX_ARTICLES} articles.`:refused);return;}
-      this.#article=article;this.#articles=basket.length;said||=`« ${article.name} » est dans le panier.`;
+      this.#article=article;this.#gone=null;this.#articles=basket.length;said||=`«\u00a0${article.name}\u00a0» est dans le panier.`;
     }
     if(this.#article && item && !selection.length){
       // And the last one takes it out: the item stays in the list.
-      const {id}=this.#article,{basket,saved}=changeBasket(basket=>removeArticle(basket,id));
+      const {id}=this.#article;
+      /** @type {{article: import('./basket.js').Article, at: number} | null} */
+      let gone=null;
+      const {basket,saved}=changeBasket(basket=>{const at=basket.findIndex(a=>a.id===id);gone=at<0?null:{article:basket[at],at};return removeArticle(basket,id);});
       if(!saved){this.#again(refused);return;}
-      this.#article=null;this.#articles=basket.length;said||='Plus rien n’est coché\u00a0: l’article est retiré du panier. Il reste dans votre liste.';
+      this.#article=null;this.#gone=gone;this.#articles=basket.length;said||='Plus rien n’est coché\u00a0: l’article est retiré du panier. Il reste dans votre liste.';
     }
     else if(this.#article){
       const {id}=this.#article;
@@ -481,7 +507,11 @@ class Shelves extends HTMLElement {
     return box;
   }
   #render() {
-    const shown=this.#shown(),nothing=this.#running?'':nothingFound(this.#input.value.trim(),this.#stores.length,this.#answers());
+    const item=this.#item,seen=item && caseOf(item,this.#stores,this.#itemKept,[]);
+    // An item names no search: some of its own may not have been made.
+    const shown=this.#shown(),nothing=this.#running?'':seen?(shown.length?itemNothing(seen):''):nothingFound(this.#input.value.trim(),this.#stores.length,this.#answers());
+    // Its words, or the way to give it some when it has no product.
+    if(item)this.#words.hidden=!item.words.length && !(seen && !seen.products && shown.length && !this.#running);
     this.#results.still(()=>{
       this.#submit.disabled=this.#submit.hidden=!!this.#running;this.#cancel.hidden=!this.#running;
       this.#drawShops();this.#results.show(shown,this.#stores,nothing);
@@ -500,7 +530,7 @@ class Shelves extends HTMLElement {
     for(const {retry} of all)retry.disabled=!!this.#running;
     place(this.#aside,all.filter(({row})=>row?.aside).map(({node})=>node));
     place(this.#folded,all.filter(({row})=>!row?.aside).map(({node})=>node));
-    const results=this.#answers(),note=shopsNote(results);
+    const results=this.#answers(),note=[shopsNote(results),this.#aged].filter(Boolean).join(' · ');
     this.#count.replaceChildren(shopsLabel(all.length,results.length),...(note?[' ',el('small',{textContent:note})]:[]));
     this.#empty.hidden=!!all.length;this.#shops.hidden=!all.length;
   }

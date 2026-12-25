@@ -33,6 +33,8 @@ class Cart extends HTMLElement {
 
     const title = el("h2", { id: "cart-title", textContent: "Votre panier", tabIndex: -1 });
     const search = el("a", { className: "primary", href: "/produits", textContent: "Rechercher des produits" });
+    // The other way to fill an empty basket.
+    const write = el("a", { className: "secondary", href: "/liste", textContent: "Écrire une liste de courses" });
     const note = el("p", { className: "basket-note" });
     const items = el("ul", { className: "cart-items" });
     // Said out loud: some screen readers stop announcing a list once its bullets are styled away.
@@ -43,7 +45,7 @@ class Cart extends HTMLElement {
     const undo = undoLine("cart-undone", () => { restore(); if (undo.button.hidden) title.focus(); });
     const totals = totalsPanel(title);
     const basket = el("div", { id: "cart-content", className: "basket", inert: true },
-      el("div", { className: "basket-head" }, title, search), totals.element, note, undo.element, items);
+      el("div", { className: "basket-head" }, title, el("span", { className: "actions" }, search, write)), totals.element, note, undo.element, items);
     const bed = el("div", { className: "cart-bed" }, basket,
       // The four wire sides, standing on the edges of the cart. They fade out when the view turns down.
       ...["far", "left", "right", "near"].map(side => el("div", { className: `cart-wall ${side}`, ariaHidden: "true" })));
@@ -158,6 +160,7 @@ class Cart extends HTMLElement {
     const hold = next => {
       articles = next;
       count.textContent = articleLabel(articles.length);
+      write.hidden = !!articles.length;
       note.textContent = articles.length ? "Touchez un article pour revoir sa recherche et changer ce qui est coché. Le bouton «\u00a0Modifier\u00a0» ouvre ses prix, sa quantité et son nom, et permet de le supprimer."
         : !basketReadable() ? "Le panier enregistré sur cet appareil ne peut pas être lu."
         : "Votre panier est vide. Cochez des produits dans la recherche, puis ajoutez-les au panier.";

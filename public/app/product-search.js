@@ -37,8 +37,12 @@ export function nothingFound(query, total, results) {
 /** What is said of results that were kept: how old they are.
  * @param {readonly import('./products.js').Results[]} results @param {number} [now] */
 export function keptLabel(results, now = Date.now()) {
+  return `Résultats gardés, ${keptAge(results, now)}. Relancez la recherche pour des prix à jour.`;
+}
+/** How old kept results are, in a few words. @param {readonly import('./products.js').Results[]} results @param {number} [now] */
+export function keptAge(results, now = Date.now()) {
   const dates = results.flatMap(r => r.items.length ? r.items.map(offer => offer.at ?? r.observedAt) : r.observedAt).sort(), [oldest, latest] = [dates[0], dates[dates.length - 1]].map(at => freshness(at, now).label);
-  return `Résultats gardés, lus ${oldest === latest ? latest : `${latest} pour les plus récents, ${oldest} pour les plus anciens`}. Relancez la recherche pour des prix à jour.`;
+  return `lus ${oldest === latest ? latest : `${latest} pour les plus récents, ${oldest} pour les plus anciens`}`;
 }
 
 /** What a search over `total` shops says at its end, when `missing` of them gave no answer.
