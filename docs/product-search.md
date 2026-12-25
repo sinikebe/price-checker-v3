@@ -93,6 +93,8 @@ même jour. Rien n’est envoyé au Worker.
 - **Un prix appartient au produit, pas à la recherche.** Toute recherche qui le retrouve le renouvelle dans toutes les
   listes où il figure, comme dans le panier. Des prix d’âges différents peuvent donc se côtoyer : chacun a sa date.
   Une lecture plus ancienne n’en remplace jamais une plus récente.
+- **Article de la liste.** Ouverte sur un article de la [liste de courses](shopping-list.md#lécran-dun-article), la page réunit les résultats
+  gardés de toutes ses recherches. Relancer la recherche ne relit que le texte du champ ; les produits de ses autres recherches restent.
 - **Relecture.** Ce qui est gardé repasse par les contrôles d’une réponse de l’extension (`readResults`). Seuls les magasins
   encore choisis sont montrés. Relancée, la recherche les remplace magasin par magasin ; celui qui échoue, ou qui n’a pas
   encore répondu quand elle s’arrête, retrouve à l’écran ses résultats précédents et le dit sous son nom.

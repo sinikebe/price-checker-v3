@@ -3,8 +3,9 @@
 La page `/liste` garde une liste d’articles écrits librement et la recherche en une fois dans les magasins choisis. Rien
 n’est demandé à une enseigne avant « Rechercher la liste dans mes magasins », et rien n’est recherché deux fois le même jour.
 
-L’affichage des résultats article par article n’est pas encore là : sous la liste, une ligne par article dit seulement combien
-de produits ont été lus, dans combien de magasins, avec un lien vers la recherche de son nom (`public/app/list-read.js`).
+La page a deux faces : la liste à écrire, et ses résultats, une case par article. « Modifier la liste » et « Voir les résultats »
+passent de l’une à l’autre. Elle s’ouvre sur les résultats si quelque chose a été lu pour la liste, et y passe dès qu’une
+recherche commence.
 
 ## La liste
 
@@ -57,13 +58,43 @@ Deux recherches qui se ressemblent pour les pages des enseignes (accents, majusc
 dans `public/app/product-search.js`) ne sont jamais dans le même groupe : « pâte » et « pâté » sont faites toutes les deux,
 l’une après l’autre. Avec une extension sans `batch`, les mêmes recherches partent une à une avec `query`, dans le même ordre.
 
-## Les résultats d’un article
+## Les cases
 
-`itemResults` (`public/app/list-results.js`) réunit ce que les recherches d’un article ont montré : pour chaque magasin, un
-seul résultat où chaque produit n’est qu’une fois, tel qu’il a été lu en dernier, avec sa date. Il se donne tel quel à
-`byProduct` et à l’affichage des résultats. `read` dit combien des recherches de l’article ont été lues dans ce magasin :
-moins que `searches`, la liste de ses produits est incomplète ; un magasin absent n’a rien lu. `keptSearches`
-(`public/app/kept-results.js`) relit pour cela ce qui est gardé de plusieurs recherches.
+Une case par article, dans l’ordre de la liste, comme dans le chariot (`public/app/list-cases.js`, règles dans
+`public/app/list-case.js`).
+
+- **Ce qu’elle dit** : le nom, le nombre de produits, le nombre de magasins qui en montrent, « ✓ 2 cochés » quand son article
+  du panier a des références, « en cours… » pendant que l’une de ses recherches est lue.
+- **Deux liens séparés.** Le haut de la case ouvre l’article. Son pied est le produit le moins cher : prix, prix au kilo, au
+  litre ou à la pièce tel que le magasin l’écrit, magasin, et son âge s’il n’a pas été lu aujourd’hui. Il ouvre la fiche du
+  produit sur le site du magasin, dans un nouvel onglet.
+- **Le moins cher** (`cheapest`) est le premier du tri « prix au kilo, litre ou pièce » quand un produit a un tel prix, sinon
+  le prix à payer le plus bas. Jamais un produit indisponible.
+- **Jamais plus que ce qui est su.** « 3 magasins · 2 à lire » tant qu’un magasin n’a pas répondu à toutes les recherches de
+  l’article. Sans produit : « Pas encore lu », puis « Aucun produit dans 2 magasins sur 5 », et seulement quand tous ont
+  répondu à tout « Aucun produit. Ajouter un mot-clé », qui ouvre les mots-clés de l’article.
+- **Pendant la recherche**, les cases se remplissent sans déplacer celle qui a le focus, sinon la première en vue.
+- **Les magasins** sont repliés sur une ligne (« 4 magasins sur 5 : tout est lu aujourd’hui », échecs et magasins à lire) ;
+  un magasin dont la recherche a échoué reste visible dessous, avec sa raison et « Relancer ».
+
+## L’écran d’un article
+
+C’est la page Produits : `/produits?q=<nom>&article=<identifiant>`, comme pour un article du panier. Rien n’est demandé à un
+magasin à l’ouverture.
+
+- **Résultats.** Ceux de toutes les recherches de l’article, réunis par `itemResults` (`public/app/list-results.js`) à partir
+  de `keptSearches` (`public/app/kept-results.js`) : pour chaque magasin, un seul résultat où chaque produit n’est qu’une
+  fois, tel qu’il a été lu en dernier, avec sa date. Vues, tri et liens sont ceux de la page. `read` dit combien des
+  recherches de l’article ont été lues dans un magasin : la ligne du magasin le dit quand il en manque.
+- **Autour.** « ← Liste de courses », « Article 1 sur 12 » et l’article suivant, en haut et dans la barre du bas, dans
+  l’ordre de la liste ; rien après le dernier. « Modifier » ouvre ses mots-clés dans la liste.
+- **Cocher** met aussitôt le produit dans l’article du panier de cet article : celui qui porte son identifiant, sinon celui
+  qui porte son nom (`articleOf`), sinon un nouvel article créé avec son identifiant et son nom. Décocher le dernier produit
+  retire l’article du panier ; l’article reste dans la liste, et « Rétablir » le remet.
+- **Rechercher** relance ce qui est dans le champ, donc son nom ; les produits de ses autres recherches restent affichés. Une
+  autre recherche quitte l’article, comme pour un article du panier.
+- **Depuis le chariot**, un article du panier dont l’article est dans la liste s’ouvre de la même façon. Retiré de la liste
+  entre-temps, il reste ouvert comme un article du panier s’il en a un.
 
 ## Limites
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parsePong } from '../public/app/extension-probe.js';
 import type { ExtensionInfo, ProbeHost, ProbeMessage } from '../public/app/extension-probe.js';
-import { listEnd, searchList } from '../public/app/list-search.js';
+import { listEnd, searchList, stepText } from '../public/app/list-search.js';
 import type { Outcome, Progress } from '../public/app/list-search.js';
 import { findBatch } from '../public/app/product-search.js';
 import type { Store } from '../public/app/stores.js';
@@ -199,5 +199,12 @@ describe('what is said at the end', () => {
     expect(listEnd([outcome(3, 3), outcome(1, 4, 'timeout')], false)).toBe('Recherche terminée : 4 recherches lues sur 7. Il en manque dans un magasin : la raison est sous son nom.');
     expect(listEnd([outcome(0, 3, 'challenge'), outcome(0, 3, 'timeout')], false)).toMatch(/aucune recherche lue sur 6\. Il en manque dans 2 magasins : la raison est sous leur nom\.$/);
     expect(listEnd([outcome(1, 3, 'cancelled'), outcome(0, 3, 'not_reached')], true)).toBe('Recherche arrêtée : 1 recherche lue sur 6. Ce qui a été lu est gardé.');
+  });
+});
+
+describe('the text of a step in a search of the list', () => {
+  it('leaves out the count of the extension, which is the one of a single request', () => {
+    expect(['Recherche 2 sur 5. Lecture des produits', 'Recherche 2 sur 5 · Ouverture du site', 'recherche 10 sur 10 : Attente', 'Recherche 2 sur 5', 'Recherche 2 sur 5.', 'Ouverture du site',
+      'Recherche de 2 produits'].map(stepText)).toEqual(['Lecture des produits', 'Ouverture du site', 'Attente', '', '', 'Ouverture du site', 'Recherche de 2 produits']);
   });
 });

@@ -25,9 +25,11 @@ export function selectionPanel(actions) {
   const clear = el('button', { type: 'button', className: 'secondary', textContent: 'Repartir de zéro' });
   const restore = el('button', { type: 'button', className: 'secondary', textContent: 'Rétablir' });
   const basket = el('a', { className: 'secondary', href: '/#panier', textContent: 'Voir le panier' });
+  /** The ways out of an item of the shopping list: back to the list, on to the next item. */
+  const ways = el('span', { className: 'ways', hidden: true });
   // Never hidden, only empty: a status has to be in the page already for its first words to be read out.
   const element = el('section', { className: 'selection', ariaLabel: 'Sélection' },
-    el('div', { className: 'selection-bar' }, count, add, toggle, clear, restore, basket), notice, list);
+    el('div', { className: 'selection-bar' }, count, add, toggle, clear, restore, basket, ways), notice, list);
 
   // The bar is always in view: giving it the focus must not move the page behind it.
   /** @param {HTMLElement | null | undefined} target */
@@ -73,6 +75,8 @@ export function selectionPanel(actions) {
     measure,
     /** Whether it stays in view, and not at the end of the page as on a low window or while an update is proposed. */
     inView: () => getComputedStyle(element).position !== 'static',
+    /** @param {readonly HTMLElement[]} links Those of an item of the list, in the place of the way to the basket; none otherwise. */
+    links(links) { ways.replaceChildren(...links); ways.hidden = !links.length; basket.hidden ||= !ways.hidden; },
     /** For after what was ticked went into the basket. */
     focusBasket() { focus(basket); },
     /** @param {readonly Reference[]} selection @param {boolean} restorable @param {string} message @param {number} articles What the basket holds.
@@ -80,17 +84,17 @@ export function selectionPanel(actions) {
      * @param {string} article The name of the article that the page is open on, if it is. */
     show(selection, restorable, message, articles, added, article) {
       shown = selection;
-      const idle = !selection.length && (!restorable || added), empty = idle && !articles && !message;
+      const idle = !selection.length && (!restorable || added), empty = idle && !articles && !message && !article;
       element.toggleAttribute('data-empty', empty);
       // A status is read out each time it is written: only when it says something new.
-      const label = article ? `« ${article} »\u00a0: ${referenceLabel(selection.length)}` : !idle ? selectionLabel(selection.length) : articles ? `Panier : ${articleLabel(articles)}` : '';
+      const label = article ? `« ${article} »\u00a0: ${selection.length ? referenceLabel(selection.length) : 'rien de coché'}` : !idle ? selectionLabel(selection.length) : articles ? `Panier : ${articleLabel(articles)}` : '';
       if (count.textContent !== label) count.textContent = label;
       if (notice.textContent !== message) notice.textContent = message;
       add.hidden = clear.hidden = !selection.length || !!article;
       toggle.hidden = !selection.length;
       restore.hidden = !restorable;
       restore.textContent = added ? 'Annuler l’ajout' : 'Rétablir';
-      basket.hidden = !article && (!!selection.length || !articles);
+      basket.hidden = !ways.hidden || (!article && (!!selection.length || !articles));
       if (selection.length) draw(); else unfold(false);
     },
   };

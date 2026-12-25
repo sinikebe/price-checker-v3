@@ -71,3 +71,7 @@ export function listEnd(outcomes, stopped) {
   if (!missing) return `Recherche terminée : ${readLabel(read, asked)}.`;
   return `Recherche terminée : ${readLabel(read, asked)}. Il en manque dans ${missing === 1 ? 'un magasin' : `${missing} magasins`} : la raison est sous ${missing === 1 ? 'son' : 'leur'} nom.`;
 }
+
+/** The text of a step without the count that the extension puts in front of it: it counts the searches of one request, where
+ * the page counts those of the whole store. Empty when the step says nothing else. @param {string} text */
+export const stepText = text => text.replace(/^\s*recherche\s+\d+\s+sur\s+\d+\s*[.:·,;–—-]*\s*/i, '');

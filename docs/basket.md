@@ -13,6 +13,9 @@ naît de la sélection faite dans la recherche ; aucun rapprochement n’est aut
   contacter une enseigne. Cocher ou décocher change aussitôt l’article, « Rétablir » l’annule ; la dernière référence ne se
   décoche pas. Ce qui était coché pour un nouvel article attend, à part. Lancer une autre recherche quitte l’article.
   Cette recherche est la dernière qui l’a rempli ou, si elle n’est pas connue, son nom.
+- **Depuis la liste de courses.** Un article de la [liste](shopping-list.md#lécran-dun-article) s’ouvre sur les résultats de toutes ses
+  recherches. Y cocher un produit crée son article du panier, sous l’identifiant et le nom de l’article de la liste, ou complète
+  celui qui porte déjà ce nom ; décocher le dernier retire l’article du panier, sans le retirer de la liste.
 - **Modifier.** Le bouton « Modifier » de la case ouvre l’article : nom, quantité voulue, références avec
   leurs prix, retrait d’une référence, suppression de l’article.
   Retirer la dernière référence supprime l’article. La dernière suppression se rétablit,
