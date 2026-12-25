@@ -61,7 +61,7 @@ class ShoppingList extends HTMLElement {
   #ended = '';
   /** The last item taken out, and its place, until something else changes. @type {{item: Item, at: number} | null} */
   #gone = null;
-  /** The items that the last paste added, until something else changes: they go away together. @type {string[] | null} */
+  /** The items that the last paste added, until something else changes: they go away together. @type {Item[] | null} */
   #pasted = null;
   /** The items whose words are unfolded. @type {Set<string>} */
   #open = new Set();
@@ -224,7 +224,7 @@ class ShoppingList extends HTMLElement {
       const known = new Set(this.#list.map(item => item.id)), list = this.#change(all => lines.reduce((next, line) => addItem(next, crypto.randomUUID(), line), all));
       this.#input.focus();
       if (!list) return;
-      const added = list.filter(item => !known.has(item.id)).map(item => item.id), left = lines.length - added.length;
+      const added = list.filter(item => !known.has(item.id)), left = lines.length - added.length;
       this.#gone = null; this.#pasted = added.length ? added : null;
       this.#say([added.length ? `${some(added.length, 'article ajouté', 'articles ajoutés')} à la liste.` : 'Aucun article ajouté.',
         left ? `${left === 1 ? 'Une ligne laissée' : `${left} lignes laissées`} de côté\u00a0: déjà dans la liste, trop courte, ou liste pleine.` : ''].filter(Boolean).join(' '), !!added.length);
@@ -253,8 +253,10 @@ class ShoppingList extends HTMLElement {
   #putBack() {
     const gone = this.#gone, pasted = this.#pasted;
     if (pasted) {
-      // The whole paste goes away at once.
-      if (this.#change(all => pasted.reduce((next, id) => removeItem(next, id), all))) this.#say('Ajout annulé.');
+      // The whole paste goes away at once, but not what was changed since, here or in another tab.
+      const same = (/** @type {Item} */ item) => pasted.some(({ id, name }) => id === item.id && name === item.name) && !item.words.length;
+      const list = this.#change(all => all.filter(item => !same(item)));
+      if (list) this.#say(list.some(item => pasted.some(({ id }) => id === item.id)) ? 'Ajout annulé, sauf ce qui a été modifié depuis.' : 'Ajout annulé.');
       this.#input.focus();
       return;
     }

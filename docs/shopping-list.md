@@ -19,7 +19,7 @@ recherche commence.
   action relit la liste enregistrée : un onglet n’écrase pas le travail d’un autre. Rien n’est envoyé au Worker.
 - **Écrire.** Le champ « Ajouter un article » reste sous l’en-tête pendant que la liste s’allonge, avec ce qui vient d’être
   fait ; la page ne bouge pas. Plusieurs lignes collées d’un coup font autant d’articles, sans leur puce, leur case ni
-  leur numéro, et « Annuler l’ajout » les retire ensemble. De deux articles enregistrés sous
+  leur numéro, et « Annuler l’ajout » les retire ensemble, sauf ceux modifiés depuis. De deux articles enregistrés sous
   le même nom, le premier est gardé.
 - **Retirer** un article se rétablit tant que rien d’autre n’a changé. Pendant une recherche, la liste ne se modifie pas : ce
   qui est recherché est ce qui est à l’écran.
