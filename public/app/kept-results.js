@@ -3,13 +3,12 @@
  * them again without asking a shop for anything. Too large for the storage of the basket, which they must never fill: they
  * have their own. They are only a copy, that the page does without when it cannot have it. */
 import { searchesOf } from './basket.js';
-import { fromEntries, searchKey, shopKey, toEntries } from './price-cache.js';
-import { holds } from './selection.js';
+import { fromEntries, replaces, searchKey, shopKey, toEntries, unused } from './price-cache.js';
 
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./selection.js').Shown} Shown */
 
-/** A copy in another shape is made again rather than converted: raise the version, and empty what the older one kept. */
+/** A copy in another shape is made again rather than converted: raising the version empties what the older one kept. */
 const DATABASE = 'price-checker', VERSION = 1;
 /** Under [search, shop], and under [shop, product]. */
 const LISTS = 'lists', PRICES = 'prices';
@@ -25,7 +24,11 @@ let opening = null;
 function database() {
   opening ??= new Promise((resolve, reject) => {
     const request = indexedDB.open(DATABASE, VERSION);
-    request.onupgradeneeded = () => { for (const name of [LISTS, PRICES]) request.result.createObjectStore(name); };
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      for (const name of [...db.objectStoreNames]) db.deleteObjectStore(name);
+      for (const name of [LISTS, PRICES]) db.createObjectStore(name);
+    };
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const db = request.result;
@@ -50,12 +53,9 @@ async function run(mode, work) {
   return given;
 }
 
-/** Saves an entry, unless a later one is there: another tab may have searched since.
- * @param {IDBObjectStore} entries @param {string[]} key @param {{at: string}} entry @param {boolean} add Whether to save it even
- * if there was none. */
+/** @param {IDBObjectStore} entries @param {string[]} key @param {{at: string}} entry @param {boolean} add */
 async function renew(entries, key, entry, add) {
-  const known = await answer(entries.get(key));
-  if (known ? !holds(String(known.at), entry.at, Date.now()) : add) entries.put(entry, key);
+  if (replaces(await answer(entries.get(key)), entry, add)) entries.put(entry, key);
 }
 
 /** Leaves out the searches that no article opens on any more, then the prices that are in no list. For when a page opens:
@@ -65,12 +65,12 @@ export async function forgetSearches(basket) {
   const wanted = searchesOf(basket);
   try {
     await run('readwrite', async (lists, prices) => {
-      const keys = /** @type {[string, string][]} */ (await answer(lists.getAllKeys())), left = keys.filter(([search]) => wanted.has(search));
-      if (left.length === keys.length) return;
-      for (const key of keys) if (!left.includes(key)) lists.delete(key);
-      const used = new Set(), kept = /** @type {import('./price-cache.js').List[]} */ (await answer(lists.getAll()));
-      kept.forEach(({ products }, at) => { for (const product of products) used.add(JSON.stringify([left[at][1], product])); });
-      for (const key of await answer(prices.getAllKeys())) if (!used.has(JSON.stringify(key))) prices.delete(key);
+      const [keys, kept, priced] = await Promise.all([answer(lists.getAllKeys()), answer(lists.getAll()), answer(prices.getAllKeys())]);
+      // Both come in the order of the keys.
+      const all = /** @type {[string, string][]} */ (keys).map(([search, shop], at) => ({ search, shop, products: kept[at]?.products }));
+      const old = unused(all, /** @type {[string, string][]} */ (priced), wanted);
+      for (const { search, shop } of old.lists) lists.delete([search, shop]);
+      for (const key of old.prices) prices.delete(key);
     });
   } catch { /* They only take some room. */ }
 }
@@ -91,14 +91,18 @@ export async function keepResults(query, shown, basket) {
   } catch { /* Refused by the browser. */ }
 }
 
-/** What is kept of a search for these stores. @param {string} query @param {readonly Store[]} stores @returns {Promise<Shown[]>} */
+/** What is kept of a search for these stores; null when the browser keeps nothing for this site.
+ * @param {string} query @param {readonly Store[]} stores @returns {Promise<Shown[] | null>} */
 export async function keptResults(query, stores) {
   try {
     const found = await run('readonly', (lists, prices) => Promise.all(stores.map(async store => {
-      const shop = shopKey(store), list = await answer(lists.get([searchKey(query), shop]));
-      const result = list && fromEntries(store, list, await Promise.all(list.products.map((/** @type {string} */ product) => answer(prices.get([shop, product])))));
-      return result ? [{ store, result }] : [];
+      // What cannot be read of one store says nothing of the others.
+      try {
+        const shop = shopKey(store), list = await answer(lists.get([searchKey(query), shop]));
+        const result = list && fromEntries(store, list, await Promise.all(list.products.map((/** @type {string} */ product) => answer(prices.get([shop, product])))));
+        return result ? [{ store, result }] : [];
+      } catch { return []; }
     })));
     return found.flat();
-  } catch { return []; }
+  } catch { return null; }
 }

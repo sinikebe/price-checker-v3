@@ -82,12 +82,14 @@ place du panier. Rien n’est envoyé au Worker.
 
 - **Deux sortes d’entrées**, décrites dans `public/app/price-cache.js`. Une **liste** par recherche et par magasin :
   les produits dans l’ordre du site, liste partielle ou non, date. Un **prix** par produit et par magasin : l’offre
-  affichée et sa date. « Magasin » veut dire enseigne, mode, identifiant et commune livrée.
+  affichée et sa date. « Magasin » veut dire enseigne, mode, identifiant et commune livrée. Une recherche garde
+  ses accents : « pâté » et « pâte » ne donnent pas les mêmes produits.
 - **Un prix appartient au produit, pas à la recherche.** Toute recherche qui le retrouve le renouvelle dans toutes les
   listes où il figure, comme dans le panier. Des prix d’âges différents peuvent donc se côtoyer : chacun a sa date.
   Une lecture plus ancienne n’en remplace jamais une plus récente.
 - **Relecture.** Ce qui est gardé repasse par les contrôles d’une réponse de l’extension (`readResults`). Seuls les magasins
-  encore choisis sont montrés.
+  encore choisis sont montrés. Relancée, la recherche les remplace magasin par magasin ; celui qui échoue, ou qui n’a pas
+  encore répondu quand elle s’arrête, retrouve à l’écran ses résultats précédents et le dit sous son nom.
 - **Oubli.** À l’ouverture de la page Produits, les recherches dont aucun article ne vient plus sont effacées, puis les prix
   qui ne sont dans aucune liste. Jusque-là, « Rétablir » les retrouve.
 - **C’est une copie.** Refusée ou effacée par le navigateur, elle manque sans bloquer : la page propose de lancer la
@@ -98,9 +100,10 @@ compléter celui de l’appareil sans refaire la page :
 
 - la page ne connaît que « garder ce que des magasins viennent de montrer » et « retrouver une recherche pour ces
   magasins » (`public/app/kept-results.js`), et attend la réponse sans la supposer locale ;
-- les entrées ne disent rien du visiteur : ni article, ni panier, ni adresse cherchée, ni distance ;
+- les entrées ne disent rien du visiteur : ni article, ni panier, ni adresse cherchée, ni distance. Les envoyer dirait
+  pourtant ce qu’il cherche et où : ce sera à décider avec le serveur ;
 - un prix a son produit, son magasin et sa date : un serveur peut en garder plusieurs dates par produit, et former un
-  historique, là où l’appareil garde la dernière ;
+  historique, là où l’appareil garde la dernière. La date est celle de l’appareil : un serveur devra la vérifier ;
 - ce qui revient d’un cache est contrôlé comme une réponse de l’extension, d’où qu’il vienne.
 
 ## Étapes et mode manuel

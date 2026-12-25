@@ -730,7 +730,7 @@ pc-cart:not([open]) .cart-items li:nth-child(n + 9) { display: none; }
   border-radius: inherit;
 }
 .cart-item:hover .item-name { text-decoration: underline; }
-.item-edit { align-self: end; justify-self: center; margin: 0 0.4rem 0.5rem; padding: 0.25rem 0.6rem; font-size: 0.9em; }
+.item-edit { align-self: end; justify-self: center; margin: 0 0.4rem 0.5rem; padding: 0.25rem 0.6rem; }
 /* While the cart is pushed, nothing in it can be used. */
 pc-cart:not([open]) .item-edit { display: none; }
 .cart-item .item-name { max-width: 100%; overflow-wrap: anywhere; }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromEntries, searchKey, shopKey, toEntries } from '../public/app/price-cache.js';
+import { fromEntries, replaces, searchKey, shopKey, toEntries, unused } from '../public/app/price-cache.js';
 import { searchesOf } from '../public/app/basket.js';
 import type { Offer, Results } from '../public/app/products.js';
 import type { Store } from '../public/app/stores.js';
@@ -54,8 +54,23 @@ describe('what a cache keeps of a search', () => {
   it('does not pass for complete when a price is missing', () => {
     expect(back(results([offer(A), offer(B)]), prices => { prices.delete(`ean:0${A}`); })).toMatchObject({ partial: true, items: [{ ean: B }] });
   });
-  it('knows a search however it was typed, and only wants those that an article opens on', () => {
-    expect(searchKey('  Crème   FRAÎCHE ')).toBe(searchKey('creme fraiche'));
+  it('knows a search however it was typed, but not without its accents, which change what the shops find', () => {
+    expect(searchKey('  Crème   FRAÎCHE ')).toBe(searchKey('cre\u0300me frai\u0302che'));
+    expect(searchKey('pâté')).not.toBe(searchKey('pâte'));
+  });
+  it('replaces an entry with a later one only, whatever a wrong clock wrote', () => {
+    const now = Date.parse('2026-12-21T00:00:00.000Z'), next = '2027-01-01T00:00:00.000Z';
+    expect([[early, late], [late, early], [late, late], [next, late], ['?', late]].map(([known, at]) => replaces({ at: known }, { at: at! }, false, now))).toEqual([true, false, false, true, true]);
+    expect([true, false].map(add => replaces(undefined, { at: late }, add, now))).toEqual([true, false]);
+  });
+  it('has no use for a search that nobody wants, nor for a price that is in no other list', () => {
+    const list = (search: string, shop: string, ...products: string[]) => ({ search, shop, products });
+    const lists = [list('lait', 'u', 'a', 'b'), list('mayo', 'u', 'b', 'c'), list('mayo', 'i', 'a')], prices: [string, string][] = [['i', 'a'], ['u', 'a'], ['u', 'b'], ['u', 'c'], ['u', 'd']];
+    expect(unused(lists, prices, new Set(['mayo']))).toEqual({ lists: [lists[0]], prices: [['u', 'a'], ['u', 'd']] });
+    expect(unused(lists, prices, new Set(['mayo', 'lait']))).toEqual({ lists: [], prices: [['u', 'd']] });
+    expect(unused([{ search: 'mayo', shop: 'u', products: 7 }], prices, new Set(['mayo'])).prices).toHaveLength(5);
+  });
+  it('only wants the searches that an article opens on', () => {
     expect(searchesOf([{ id: '1', name: 'Sauce du dimanche', search: 'Mayonnaise', references: [] }, { id: '2', name: 'Lait', references: [] }])).toEqual(new Set(['mayonnaise', 'lait']));
   });
 });

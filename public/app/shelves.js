@@ -27,6 +27,13 @@ function saved() { try {return parseSelection(localStorage.getItem(STORAGE_KEY))
 const LAST = 'Un article garde au moins une référence. Cochez-en d’abord une autre, ou supprimez l’article dans le panier.';
 /** @returns {readonly Reference[]} */
 function ticked() { try {return parseReferences(sessionStorage.getItem(SELECTION_KEY));} catch {return [];} }
+/** Where the page of an article was left: its address and how far down. */
+const PLACE = 'price-checker.place';
+/** How far down this page was left, or where it is. */
+function left() {
+  try {const [href,y]=JSON.parse(sessionStorage.getItem(PLACE) ?? '');if(href===location.href && Number.isFinite(y))return Number(y);} catch {}
+  return scrollY;
+}
 class Shelves extends HTMLElement {
   #stores = saved();
   /** @type {Map<string, Row>} */
@@ -104,7 +111,7 @@ class Shelves extends HTMLElement {
   connectedCallback() {
     if (this.firstChild) return;
     const asked=new URLSearchParams(location.search),article=savedBasket().find(a=>a.id===asked.get('article'));
-    if(article){this.#article=article;this.#selection=article.references;this.#said='Cocher ou décocher change cet article du panier.';}
+    if(article){this.#article=article;this.#selection=article.references;}
     this.#input.value=(article?searchOf(article):asked.get('q') ?? '').slice(0,100);
     for(const status of [this.#status,this.#where,this.#limit])status.setAttribute('role','status');
     const form=this.#form;
@@ -147,7 +154,11 @@ class Shelves extends HTMLElement {
       if(e.key===STORAGE_KEY||e.key===null)changed(saved());
       if(e.key===BASKET_KEY||e.key===null){this.#articles=savedBasket().length;if(this.#article)this.#reread();else this.#again('');}
     },{signal:this.#lifecycle.signal});
-    window.addEventListener('pagehide',()=>this.#running?.abort(),{signal:this.#lifecycle.signal});
+    window.addEventListener('pagehide',()=>{
+      this.#running?.abort();
+      // The results come back after the browser put the page where it was: too short by then to go that far.
+      if(this.#article)try {sessionStorage.setItem(PLACE,JSON.stringify([location.href,scrollY]));} catch {}
+    },{signal:this.#lifecycle.signal});
     // Back to a page the browser kept as it was: another page of this tab may have changed what is saved since.
     window.addEventListener('pageshow',e=>{
       if(!e.persisted)return;
@@ -165,20 +176,28 @@ class Shelves extends HTMLElement {
     this.#render();this.#again();void this.#recall(!!article);void forgetSearches(savedBasket());
   }
   /** Shows what is kept of the search in the field, without asking a store for anything.
-   * @param {boolean} [arriving] On an article just opened: its results come into view, unless the browser puts the page back where it was. */
+   * @param {boolean} [arriving] On an article just opened: its results come into view, or the page goes back where it was. */
   async #recall(arriving=false) {
     const query=this.#input.value.trim(),stores=this.#stores,article=this.#article;
-    if(!text(query,100,2)||!stores.length)return;
-    const shown=await keptResults(query,stores);
+    if(!stores.length)return;
+    const shown=text(query,100,2)?await keptResults(query,stores):[];
     // The visitor may have gone on in the meantime.
     if(this.#running||this.#rows.size||this.#input.value.trim()!==query||this.#stores!==stores||this.#article!==article||this.#lifecycle.signal.aborted)return;
-    if(!shown.length){if(article)this.#status.textContent='Les résultats de cette recherche ne sont pas gardés sur cet appareil. Lancez-la une fois\u00a0: ils seront ensuite là dès que vous ouvrirez cet article.';return;}
+    if(!shown?.length){
+      if(article)this.#status.textContent=`Article « ${article.name} »\u00a0: `+(shown?'les résultats de sa recherche ne sont pas gardés sur cet appareil. Lancez-la une fois\u00a0: ils seront ensuite là dès que vous l’ouvrirez.'
+        :'ce navigateur ne garde pas les résultats. Relancez la recherche pour les revoir.');
+      return;
+    }
     for(const {store,result} of shown)this.#rows.set(storeId(store),{status:`${result.items.length} référence(s) pour « ${query} »`,result});
     this.#searched=true;this.#fold.open=false;
-    this.#status.textContent=keptLabel(shown.map(s=>s.result));this.#render();
+    this.#status.textContent=this.#about()+keptLabel(shown.map(s=>s.result));this.#render();
+    if(!arriving)return;
     const [visit]=/** @type {PerformanceNavigationTiming[]} */ (performance.getEntriesByType('navigation'));
-    if(arriving && visit?.type==='navigate' && !scrollY){this.#measure();this.#status.scrollIntoView({behavior:'instant'});}
+    if(visit?.type!=='navigate')scrollTo({top:left(),behavior:'instant'});
+    else if(!scrollY){this.#measure();this.#status.scrollIntoView({behavior:'instant'});}
   }
+  /** On an article, what the results are for: on a low window, the bar that names it is out of view. */
+  #about(){return this.#article?`Article « ${this.#article.name} »\u00a0: vos changements sont enregistrés aussitôt. `:'';}
   /** The article may have changed in another tab, or on another page before coming back to this one. */
   #reread() {
     const article=savedBasket().find(a=>a.id===this.#article?.id);
@@ -190,7 +209,7 @@ class Shelves extends HTMLElement {
   }
   /** What is ticked is for a new article again. @param {string} why */
   #leave(why) {
-    this.#article=null;
+    this.#status.textContent=this.#status.textContent?.replace(this.#about(),'') ?? '';this.#article=null;
     const url=new URL(location.href);url.searchParams.delete('article');
     try {history.replaceState(history.state,'',url);} catch {}
     this.#select(ticked(),null,why);
@@ -207,15 +226,11 @@ class Shelves extends HTMLElement {
     if(stores.length>20){this.#fold.open=true;this.#status.textContent='Recherchez magasin par magasin avec les boutons ci-dessous, ou gardez au plus 20 choix pour une recherche groupée.';return;}
     if(!navigator.onLine){this.#status.textContent='Une connexion Internet est nécessaire pour consulter les magasins.';return;}
     const controller=new AbortController();this.#running=controller;this.#forgetLimit();
-    if(this.#article){
-      const {id,name}=this.#article;
-      if(searchKey(query)!==searchKey(searchOf(this.#article)))this.#leave(`Autre recherche\u00a0: ce que vous cochez ne va plus dans « ${name} ».`);
-      // It opens on this search even if it gets another name.
-      else this.#article=changeBasket(basket=>setSearch(basket,id,query)).basket.find(a=>a.id===id)??this.#article;
-    }
     let refused=false,missing=0;
     // Without the extension nothing is searched: what was on screen comes back.
     const prior=new Map(this.#rows),untouched=()=>snapshot.forEach(s=>{const id=storeId(s),row=prior.get(id);this.#rows.set(id,row?.result?row:{status:'Non recherché'});});
+    /** A store that gives nothing new keeps what it had on screen. @param {string} id @param {Row} row */
+    const without=(id,row)=>{const result=prior.get(id)?.result;this.#rows.set(id,result?{...row,status:`${row.status} Ses résultats précédents restent affichés.`,result}:row);};
     // A store whose search failed keeps its place and its height while it is searched again: nothing slides under the finger.
     const snapshot=[...stores],kept=new Map(snapshot.map(s=>{
       const id=storeId(s),aside=this.#rows.get(id)?.aside;
@@ -235,6 +250,12 @@ class Shelves extends HTMLElement {
         untouched();return;
       }
       const extension=replies[0];still(()=>this.#steps.start(extension));
+      if(this.#article){
+        const {id,name}=this.#article;
+        if(searchKey(query)!==searchKey(searchOf(this.#article)))this.#leave(`Autre recherche\u00a0: ce que vous cochez ne va plus dans « ${name} ».`);
+        // It opens on this search even if it gets another name.
+        else this.#article=changeBasket(basket=>setSearch(basket,id,query)).basket.find(a=>a.id===id)??this.#article;
+      }
       // Now, and not at the next frame: the first step may already bring its box under the search.
       this.#measure();
       // The results take the place of the list of the stores, that the visitor may open again.
@@ -280,23 +301,23 @@ class Shelves extends HTMLElement {
         } catch(e) {
           const reason=e instanceof Error?e.message:'failed';still(()=>this.#steps.end(stopLabel(reason)));
           if(controller.signal.aborted)break;
-          this.#rows.set(key,{status:searchError(reason),aside:true});missing++;
+          without(key,{status:searchError(reason),aside:true});missing++;
           // A blocked site stays available for human intervention; do not open more tabs over it.
           if(!unavailable(reason) && reason!=='unsupported' && reason!=='skipped') {
-            snapshot.slice(i+1).forEach(s=>this.#rows.set(storeId(s),{status:'Non recherché : la recherche groupée a été interrompue.'}));
+            snapshot.slice(i+1).forEach(s=>without(storeId(s),{status:'Non recherché : la recherche groupée a été interrompue.'}));
             this.#say(`Recherche arrêtée. Consultez le message sous « ${store.name} » ; vous pouvez relancer chaque magasin séparément.`);return;
           }
         }
         this.#render();
       }
-      if(!controller.signal.aborted)this.#say(searchEnd(snapshot.length,missing)+(refused?' Ceux du panier n’ont pas pu être mis à jour : enregistrement refusé par le navigateur.':''));
+      if(!controller.signal.aborted)this.#say(this.#about()+searchEnd(snapshot.length,missing)+(refused?' Ceux du panier n’ont pas pu être mis à jour : enregistrement refusé par le navigateur.':''));
     } catch { if(!controller.signal.aborted){
       this.#say('Connexion à l’extension interrompue. Réessayez.');
       untouched();
     } }
     finally {
       // Input/store changes clear the rows. Never recreate their stale results.
-      if(controller.signal.aborted){for(const [key,row] of this.#rows)if(!row.result && /En attente|Recherche en cours/.test(row.status))this.#rows.set(key,{status:'Recherche annulée.'});}
+      if(controller.signal.aborted){for(const [key,row] of this.#rows)if(!row.result && /En attente|Recherche en cours/.test(row.status))without(key,{status:'Recherche annulée.'});}
       const stopping=document.activeElement===this.#cancel;
       this.#results.still(()=>{this.#running=null;this.#where.textContent='';this.#render();});
       // The focus does not go away with the button that stops the search, nor to one that starts another.
@@ -333,7 +354,7 @@ class Shelves extends HTMLElement {
       const {basket,saved}=changeBasket(basket=>replaceReferences(basket,id,selection)),article=basket.find(a=>a.id===id);
       if(!article){this.#leave('Cet article n’est plus dans le panier.');return;}
       if(!saved){this.#again('Enregistrement refusé par le navigateur. L’article n’a pas changé.');return;}
-      this.#article=article;selection=article.references;
+      this.#article=article;selection=article.references;said||='Article mis à jour dans le panier.';
     }
     this.#selection=selection;this.#before=before;this.#takeBack=takeBack;this.#limit.textContent='';this.#again(said);
   }

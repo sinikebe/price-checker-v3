@@ -158,7 +158,7 @@ class Cart extends HTMLElement {
     const hold = next => {
       articles = next;
       count.textContent = articleLabel(articles.length);
-      note.textContent = articles.length ? "Touchez un article pour revoir sa recherche et changer ce qui est coché. «\u00a0Modifier\u00a0»\u00a0: ses prix, sa quantité, son nom ou sa suppression."
+      note.textContent = articles.length ? "Touchez un article pour revoir sa recherche et changer ce qui est coché. Le bouton «\u00a0Modifier\u00a0» ouvre ses prix, sa quantité et son nom, et permet de le supprimer."
         : !basketReadable() ? "Le panier enregistré sur cet appareil ne peut pas être lu."
         : "Votre panier est vide. Cochez des produits dans la recherche, puis ajoutez-les au panier.";
       const active = items.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement) : null;
