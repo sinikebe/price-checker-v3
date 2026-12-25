@@ -62,7 +62,7 @@ Une extension dont le `pong` contient `search.batch = { max: 10 }` reçoit les r
 
 Deux recherches qui se ressemblent pour les pages des enseignes (accents, majuscules, ponctuation, « œ » et « oe » : `shopLook`
 dans `public/app/product-search.js`) ne sont jamais dans le même groupe : « pâte » et « pâté » sont faites toutes les deux,
-l’une après l’autre. Avec une extension sans `batch`, les mêmes recherches partent une à une avec `query`, dans le même ordre.
+l’une après l’autre. Avec une extension sans `batch`, les mêmes recherches partent une à une avec `query`, dans l’ordre de la liste.
 
 ## Les cases
 
@@ -117,5 +117,5 @@ magasin à l’ouverture.
 - Une réponse déjà en route quand le visiteur passe un magasin est perdue. L’écran d’un article ne suit pas une recherche
   faite dans un autre onglet. Un onglet resté sur la version précédente du site ne connaît pas la liste.
 - À 200 % de zoom, la barre du bas prend une grande part de la fenêtre.
-- Vérifié avec une extension simulée et des produits inventés : ni le contrat par groupes dans une extension réelle, ni un
-  site d’enseigne n’ont été essayés.
+- Vérifié avec des produits inventés : une extension simulée, puis l’extension 0.17.0 et ses groupes sur des magasins
+  simulés. Aucun site d’enseigne n’a été essayé.
