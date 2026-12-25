@@ -22,6 +22,9 @@ naît de la sélection faite dans la recherche ; aucun rapprochement n’est aut
   prix compte sans limite d’âge, sa couleur dit son ancienneté
   ([règles](product-search.md#références-cochées)). L’article indique les magasins
   choisis où aucune de ses références n’a été vue.
+- **Vérifier.** Partout où un prix est écrit, un lien ouvre la page du produit chez ce magasin, dans un nouvel onglet :
+  c’est le visiteur qui y va, pas le panier. L’adresse vient de la recherche et n’est gardée que si elle est sur le site de
+  l’enseigne. Un prix lu avant que ces adresses soient gardées a son lien à la recherche suivante.
 
 Une référence peut être dans deux articles : chacun garde la sienne.
 

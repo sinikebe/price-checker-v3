@@ -20,6 +20,8 @@ export function text(v, max, min = 1) {
 }
 /** @param {Pick<Store, 'brand' | 'channel' | 'key'>} store */
 export function storeId(store) { return JSON.stringify([store.brand, store.channel, store.key]); }
+/** The retailer of a store, from what names it; empty when it cannot be read. @param {string} id */
+export function brandOf(id) { try { const [brand] = JSON.parse(id); return typeof brand === 'string' ? brand : ''; } catch { return ''; } }
 /** Where a store delivers, as it is kept with its prices; empty when it does not say. @param {Store} store */
 export function areaOf({ delivery_area: area }) { return area ? `${area.postcode} ${area.city}` : ''; }
 /** Validate and copy only public fields used by the app. No merchant-specific extraction here.

@@ -4,7 +4,7 @@
 import { boughtList, fill, missingList, price, storeName } from './basket-lines.js';
 import { el } from './dom.js';
 import { freshness } from './freshness.js';
-import { age, modeName } from './reference-item.js';
+import { age, modeName, shopLink } from './reference-item.js';
 import { ignoreSecondTap } from './steps-view.js';
 import { UNTICKED_KEY, parseUnticked, splitBasket } from './split.js';
 import { areaOf, storeId } from './stores.js';
@@ -80,7 +80,7 @@ function entry(id, tick) {
       const { cents, content, reference, seen } = next.line;
       // Another reference may be another size: it is named.
       const other = reference.id === picks[at]?.line.reference.id ? '' : `, pour ${[reference.name, reference.quantity].filter(Boolean).join(', ')}`;
-      return el('span', { className: 'split-next' }, `${content?.about ? 'environ ' : ''}${price(cents)} chez ${called(next.total, totals)}${seen.catalogue ? ' (mode à confirmer)' : ''}${other} `, age(seen.at));
+      return el('span', { className: 'split-next' }, `${content?.about ? 'environ ' : ''}${price(cents)} chez `, shopLink(seen, reference.name, called(next.total, totals)), `${seen.catalogue ? ' (mode à confirmer)' : ''}${other} `, age(seen.at));
     }));
   };
   details.addEventListener('toggle', draw);

@@ -101,12 +101,12 @@ describe('ticking everything on screen', () => {
 
 describe('the prices seen while searching', () => {
   const picked = addReference([], 'intermarche', offer());
-  it('keeps one price per store, with its store, mode and date', () => {
+  it('keeps one price per store, with its store, mode, page and date', () => {
     let seen = observe(picked, inter, results([offer()]));
-    seen = observe(seen, u, results([offer({ price: 1.1, unit_price_label: '2,34 €/kg' })]));
+    seen = observe(seen, u, results([offer({ price: 1.1, unit_price_label: '2,34 €/kg', url: 'https://www.coursesu.com/p' })]));
     expect(seen[0]?.prices).toEqual([
-      { store: storeId(inter), name: 'Magasin i1', channel: 'drive', area: '', catalogue: false, price: 1.25, unit: '2,66 €/kg', at: '2026-12-22T10:00:00.000Z' },
-      { store: storeId(u), name: 'Magasin u1', channel: 'drive', area: '', catalogue: false, price: 1.1, unit: '2,34 €/kg', at: '2026-12-22T10:00:00.000Z' },
+      { store: storeId(inter), name: 'Magasin i1', channel: 'drive', area: '', catalogue: false, price: 1.25, unit: '2,66 €/kg', url: 'https://www.intermarche.com/p', at: '2026-12-22T10:00:00.000Z' },
+      { store: storeId(u), name: 'Magasin u1', channel: 'drive', area: '', catalogue: false, price: 1.1, unit: '2,34 €/kg', url: 'https://www.coursesu.com/p', at: '2026-12-22T10:00:00.000Z' },
     ]);
     expect(sortedPrices(seen[0]!).map(p => p.price)).toEqual([1.1, 1.25]);
   });
@@ -163,6 +163,14 @@ describe('reading the selection back', () => {
   const selection = observe(addReference([], 'intermarche', offer()), inter, results([offer()]));
   it('restores what was saved', () => {
     expect(parseReferences(JSON.stringify(selection))).toEqual(selection);
+  });
+  it('keeps a price without its page when that is missing, or is not on the site of the retailer', () => {
+    const [reference] = selection, [{ url, ...price }] = reference!.prices as [NonNullable<typeof reference>['prices'][number]];
+    expect(url).toBe('https://www.intermarche.com/p');
+    for (const other of [undefined, 7, '', 'javascript:alert(1)', 'http://www.intermarche.com/p', 'blob:https://www.intermarche.com/p', 'https://www.intermarche.com.evil.test/p', 'https://x@www.intermarche.com/p', 'https://www.coursesu.com/p', `${url}?${'x'.repeat(2000)}`, `${url}/${'é'.repeat(1900)}`]) {
+      expect(parseReferences(JSON.stringify([{ ...reference, prices: [{ ...price, url: other }] }]))[0]?.prices, String(other)).toEqual([price]);
+    }
+    expect(parseReferences(JSON.stringify([{ ...reference, prices: [{ ...price, store: 'i1', url }] }]))[0]?.prices[0]).not.toHaveProperty('url');
   });
   it('drops what it cannot read, field by field, and copies nothing else', () => {
     for (const raw of [null, 'oops', '{}', '[null, 1, {"id":"x"}]']) expect(parseReferences(raw)).toEqual([]);

@@ -62,7 +62,7 @@ Décision du 25 décembre 2026 : les résultats se lisent **par produit** et non
   même dans les deux vues.
 - **Noms.** Un magasin porte le nom de son enseigne, avec le mode si elle a deux modes choisis, et son propre nom si
   elle a deux magasins du même mode. Le nom entier et l’adresse sont dans l’infobulle.
-- **Un prix est un lien** vers la fiche du produit chez ce magasin, dans un nouvel onglet.
+- **Un prix est un lien** souligné vers la fiche du produit chez ce magasin, dans un nouvel onglet.
 - **Liste des magasins.** Ouverte à l’arrivée, elle se replie à la première recherche et compte les magasins qui ont
   répondu, ceux qui n’ont aucun produit et les listes partielles ; chacun y garde son état, la date de lecture et
   son bouton. Un magasin où il y a quelque chose à faire, ou dont la recherche a échoué, est visible en dessous sans déplier.
