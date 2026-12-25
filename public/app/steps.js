@@ -59,6 +59,8 @@ export function follow(win, envelope, timeout, fail, guide) {
   };
   return {
     stop: () => win.clearTimeout(timer),
+    /** A part of the answer came: the rest has the whole time again. */
+    again: () => { if (!waiting && !leaving) limit(timeout); },
     /** @param {Record<string, unknown>} m @returns {boolean} Whether there is nothing else to do with this message. */
     receive(m) {
       // The visitor left this shop: its last word only says that the extension is free again.

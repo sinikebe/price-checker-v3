@@ -71,12 +71,23 @@ export function searchError(reason) {
   if (reason === 'challenge') return 'Le site demande une vérification humaine ou refuse l’accès. Regardez son onglet : terminez la vérification s’il en propose une, puis relancez la recherche. Sinon, réessayez plus tard.';
   return 'Recherche interrompue. Vérifiez l’onglet marchand (cookies, connexion ou contrôle du site), puis réessayez ici.';
 }
-/** @param {import('./extension-probe.js').ProbeHost} win @param {import('./extension-probe.js').ExtensionInfo} extension
- * @param {import('./stores.js').Store} store @param {string} query @param {AbortSignal} signal @param {number} [timeout] @param {import('./steps.js').Guide} [guide] @returns {Promise<import('./products.js').Results>} */
-export function findProducts(win, extension, store, query, signal, timeout = 120000, guide) {
+/** What a search looks like to the pages of the shops, which take no notice of accents, case or punctuation. The extension
+ * refuses two searches that look the same in one request: they are asked for one after the other. A search stays named by
+ * `searchKey`, and « pâte » and « pâté » are both made. @param {string} query */
+export function shopLook(query) {
+  const look = query.replace(/œ/gi, 'oe').replace(/æ/gi, 'ae').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return look || query.replace(/\s+/g, ' ').trim();
+}
+/** One request for one store: its steps, its time limit, the way to cancel it and the checks of every message. What it asks
+ * and what answers it are the caller's.
+ * @param {import('./extension-probe.js').ProbeHost} win @param {import('./extension-probe.js').ExtensionInfo} extension
+ * @param {import('./stores.js').Store} store @param {Record<string, unknown>} asked @param {AbortSignal} signal @param {number} timeout
+ * @param {import('./steps.js').Guide | undefined} guide
+ * @param {(m: Record<string, unknown>, again: () => void) => boolean} read Given what is neither a step nor a refusal: whether the answer
+ * is complete. `again` gives the rest its whole time. What it throws ends the request. @returns {Promise<void>} */
+function request(win, extension, store, asked, signal, timeout, guide, read) {
   const target = searchTarget(extension,store);
   if (!target) return Promise.reject(new Error('unsupported'));
-  if (!text(query,100,2)) return Promise.reject(new Error('invalid_request'));
   if (signal.aborted) return Promise.reject(new Error('cancelled'));
   const envelope = {source:'pc-app',id:'search-'+crypto.randomUUID(),connector_id:'basket_browser',revision:extension.revision};
   return new Promise((resolve,reject) => {
@@ -95,13 +106,45 @@ export function findProducts(win, extension, store, query, signal, timeout = 120
       if (event.source !== win || event.origin !== win.location.origin || !record(m) || m.source !== 'pc-ext' || m.id !== envelope.id || m.connector_id !== envelope.connector_id || m.revision !== extension.revision || finished) return;
       if (steps.receive(m)) return;
       if (m.type === 'aborted') {fail(typeof m.reason === 'string' ? m.reason : 'failed');return;}
-      if (m.type !== 'search-results') return;
-      try {const result=parseResults(m,store);finished=true;cleanup();resolve(result);} catch(e) {fail(e instanceof Error ? e.message : 'invalid_response');}
+      // After a part that cannot be trusted, the extension is still at work on the others.
+      try {if(read(m,steps.again)){finished=true;cleanup();resolve();}} catch(e) {fail(e instanceof Error ? e.message : 'invalid_response',m.type === 'search-part');}
     };
     const steps=follow(win,envelope,timeout,fail,guide);
     win.addEventListener('message',receive);signal.addEventListener('abort',cancel,{once:true});
     const selection = target.selection === 'session' ? {storeHint:'session'} : {storeHint:store.key,channel:store.channel,
       store:{name:store.name,address:store.address,...(store.delivery_area ? {delivery_area:store.delivery_area} : {})}};
-    try {win.postMessage({...envelope,type:'search',adapter:store.brand,query:query.trim(),...selection,...(guide ? {guidance:guide.mode} : {})},win.location.origin);} catch {fail('extension_stopped');}
+    try {win.postMessage({...envelope,type:'search',adapter:store.brand,...asked,...selection,...(guide ? {guidance:guide.mode} : {})},win.location.origin);} catch {fail('extension_stopped');}
+  });
+}
+/** @param {import('./extension-probe.js').ProbeHost} win @param {import('./extension-probe.js').ExtensionInfo} extension
+ * @param {import('./stores.js').Store} store @param {string} query @param {AbortSignal} signal @param {number} [timeout] @param {import('./steps.js').Guide} [guide] @returns {Promise<import('./products.js').Results>} */
+export function findProducts(win, extension, store, query, signal, timeout = 120000, guide) {
+  if (!text(query,100,2)) return Promise.reject(new Error(searchTarget(extension,store) ? 'invalid_request' : 'unsupported'));
+  /** @type {import('./products.js').Results | undefined} */
+  let result;
+  return request(win,extension,store,{query:query.trim()},signal,timeout,guide,m => {
+    if (m.type !== 'search-results') return false;
+    result=parseResults(m,store);return true;
+  }).then(() => /** @type {import('./products.js').Results} */ (result));
+}
+/** Several searches in one store, with one request, for an extension that says it takes them (`batch`). Each answer is given as
+ * soon as it comes, with the place of its search; the time limit starts again then. What was given stays good when the rest fails.
+ * An answer for a search that was not asked, or that was given already, is left out. Two searches that look the same to a shop
+ * are not sent together.
+ * @param {import('./extension-probe.js').ProbeHost} win @param {import('./extension-probe.js').ExtensionInfo} extension
+ * @param {import('./stores.js').Store} store @param {readonly string[]} queries @param {AbortSignal} signal
+ * @param {(index: number, result: import('./products.js').Results) => void} part @param {number} [timeout] @param {import('./steps.js').Guide} [guide]
+ * @returns {Promise<void>} Once every search was answered. */
+export function findBatch(win, extension, store, queries, signal, part, timeout = 120000, guide) {
+  const asked = queries.map(query => query.trim());
+  if (!searchTarget(extension,store) || !extension.batch) return Promise.reject(new Error('unsupported'));
+  if (!asked.length || asked.length > extension.batch || new Set(asked.map(shopLook)).size < asked.length || !asked.every(query => text(query,100,2))) return Promise.reject(new Error('invalid_request'));
+  const given = new Set();
+  return request(win,extension,store,{queries:asked},signal,timeout,guide,(m,again) => {
+    if (m.type === 'search-done') { if (given.size < asked.length) throw new Error('invalid_response'); return true; }
+    if (m.type !== 'search-part' || typeof m.index !== 'number' || !Number.isSafeInteger(m.index) || m.index < 0 || m.index >= asked.length || given.has(m.index)) return false;
+    const result = parseResults(m,store);
+    given.add(m.index);again();part(m.index,result);
+    return false;
   });
 }
