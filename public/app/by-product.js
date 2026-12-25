@@ -67,3 +67,18 @@ export function shopNames(stores) {
     return [storeId(store), { name, mode: brand.length > 1 }];
   }));
 }
+
+/**
+ * The names of the stores for the narrow columns of the table. A long one keeps its retailer and its end, which is what most
+ * often tells two stores of a retailer apart. It stays whole when that would make it the name of another.
+ * @param {readonly Store[]} stores @returns {Map<string, string>}
+ */
+export function columnNames(stores) {
+  const names = shopNames(stores), short = stores.map(store => {
+    const name = names.get(storeId(store))?.name ?? store.name, retailer = BRANDS.find(b => b.id === store.brand)?.name ?? store.brand;
+    const cut = `${retailer} … ${name.match(/[\s-](\S.{0,15})$/)?.[1] ?? name.split(/[\s-]/).at(-1)}`;
+    return { store, name, cut: name.length > 24 && cut.length < name.length - 4 ? cut : name };
+  });
+  return new Map(short.map(({ store, name, cut }) =>
+    [storeId(store), short.some(s => s.store !== store && s.store.channel === store.channel && s.cut === cut) ? name : cut]));
+}

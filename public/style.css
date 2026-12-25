@@ -342,8 +342,6 @@ main.aisle { max-width: 52rem; }
 
 /* Products page: the stores one line each, then the products they show. */
 main.shelves-page { max-width: 64rem; }
-/* The page keeps in place what the visitor looks at while the stores answer: two of them doing it would undo each other. */
-body:has(pc-shelves) { overflow-anchor: none; }
 /* What stays at the top of the window. */
 pc-shelves { display: block; --over: calc(var(--header-h) + var(--search-h, 0px) - 2px); }
 /* As tall with « Arrêter » as with the search button, so that the page does not move when one replaces the other. */
@@ -528,9 +526,7 @@ pc-shelves { display: block; --over: calc(var(--header-h) + var(--search-h, 0px)
 .prices table { width: 100%; min-width: calc(8.2rem + var(--shops) * 5.5rem); table-layout: fixed; border-collapse: separate; border-spacing: 0; line-height: 1.3; }
 .prices :is(th, td) { padding: 0.45rem 0.2rem; text-align: center; overflow-wrap: anywhere; }
 .prices :is(th:first-child) { position: sticky; left: 0; z-index: 1; width: 8.2rem; padding-inline: 0.5rem 0.3rem; text-align: left; font-weight: 400; background: var(--surface); }
-.prices thead :is(th, th:first-child) { font-size: 0.85rem; font-weight: 700; color: var(--on-accent); background: var(--accent); }
-/* A long name keeps room for the rows. The whole of it is in the list of the stores. */
-.prices thead span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; line-height: 1.2; }
+.prices thead :is(th, th:first-child) { font-size: 0.85rem; line-height: 1.2; font-weight: 700; color: var(--on-accent); background: var(--accent); }
 .prices thead small { display: block; font-size: 0.8rem; font-weight: 400; }
 .prices tbody :is(th, td) { border-bottom: 1px solid var(--line); }
 .prices tbody tr:last-child > * { border-bottom: 0; }

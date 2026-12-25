@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byProduct, compare, shopNames } from '../public/app/by-product.js';
+import { byProduct, columnNames, compare, shopNames } from '../public/app/by-product.js';
 import type { Offer } from '../public/app/products.js';
 import { storeId, type Store } from '../public/app/stores.js';
 
@@ -28,6 +28,8 @@ describe('the results product by product', () => {
     const twin = { name: 'Mayonnaise', ean_options: [A] };
     const { shared, alone } = byProduct([shows(u, offer(A, 1, { name: 'Mayonnaise' })), shows(drive, own('C1', 1, twin)), shows(delivery, own('C1', 1.2, twin))]);
     expect(shared.map(p => [p.id, p.sales.length])).toEqual([['auchan:C1', 2]]);
+    // The reference of the retailer is enough, even if two of its stores write the name differently.
+    expect(byProduct([shows(drive, own('C1', 1)), shows(delivery, own('C1', 1, { name: 'Autre nom' }))]).shared).toHaveLength(1);
     expect(alone.map(s => s.store.key)).toEqual(['u1']);
   });
   it('does not merge two products that two stores of a retailer gave the same number of their own', () => {
@@ -74,5 +76,17 @@ describe('the short names of the stores', () => {
     expect(short(store('coursesu', '1', { name: 'U Exemple' }), store('coursesu', '2', { name: 'U Exemple' }))).toEqual(['U Exemple, 1 rue Exemple 75001 Paris + mode', 'U Exemple, 2 rue Exemple 75001 Paris + mode']);
     const area = (key: string, postcode: string) => store('auchan', key, { name: 'Auchan Livraison', channel: 'delivery', identification: 'delivery_area', delivery_area: { city: 'Lyon', postcode } });
     expect(short(area('z1', '69001'), area('z2', '69002'))).toEqual(['Auchan Livraison 69001 Lyon + mode', 'Auchan Livraison 69002 Lyon + mode']);
+  });
+  it('are cut in the columns of the table, but never into the name of another store', () => {
+    const cut = (...names: string[]) => [...columnNames(names.map((name, i) => store('intermarche', `i${i}`, { name }))).values()];
+    expect(cut('Intermarché SUPER Saint-Exemple Nord', 'Intermarché SUPER Saint-Exemple Sud')).toEqual(['Intermarché … Exemple Nord', 'Intermarché … Exemple Sud']);
+    // The same end: both stay whole.
+    const two = ['Intermarché SUPER Saint-Exemple Nord', 'Intermarché HYPER Saint-Exemple Nord'];
+    expect(cut(...two)).toEqual(two);
+    // Nothing is left out of these.
+    expect(cut('Intermarché SUPER Exemple', 'Intermarché Exemple Nord')).toEqual(['Intermarché SUPER Exemple', 'Intermarché Exemple Nord']);
+    expect(cut('Intermarché de Montexemplesurgaronne', 'Intermarché Exemple')).toEqual(['Intermarché de Montexemplesurgaronne', 'Intermarché Exemple']);
+    expect(cut('Intermarché SUPER de Montexemplesurgaronne', 'Intermarché Exemple')).toEqual(['Intermarché … Montexemplesurgaronne', 'Intermarché Exemple']);
+    expect([...columnNames([u, drive]).values()]).toEqual(['U', 'Auchan']);
   });
 });

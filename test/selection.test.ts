@@ -88,6 +88,11 @@ describe('ticking everything on screen', () => {
     // The one that just fits, and what is ticked already, are not left out.
     expect(tickAll([], onScreen([auchan, many(MAX_REFERENCES)])).left).toBe(0);
     expect(tickAll(selection, onScreen([auchan, many(5)]))).toEqual({ selection, left: 0 });
+    // Two products that two stores gave the same number are one reference.
+    const same = (name: string) => [offer({ ean: '2000000000015', name })];
+    const twice = onScreen([store('coursesu', 'u1'), same('Rôti de porc')], [store('coursesu', 'u2'), same('Tarte aux pommes')]);
+    expect(twice).toHaveLength(2);
+    expect(tickAll(selection, twice).left).toBe(1);
   });
   it('says how many were left out', () => {
     expect([0, 1, 12].map(leftOut)).toEqual(['', 'La sélection est limitée à 50 références : 1 n’a pas été ajoutée.', 'La sélection est limitée à 50 références : 12 n’ont pas été ajoutées.']);

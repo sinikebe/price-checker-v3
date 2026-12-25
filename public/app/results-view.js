@@ -1,7 +1,7 @@
 // @ts-check
 /* The results on screen. What several stores sell is compared, on shelves or in a table; what only one of them
  * shows is listed under its name. */
-import { byProduct, compare, shopNames } from './by-product.js';
+import { byProduct, compare, columnNames, shopNames } from './by-product.js';
 import { el, place } from './dom.js';
 import { euros, modeName } from './reference-item.js';
 import { BRANDS } from './retailers.js';
@@ -36,7 +36,7 @@ const price = ({ offer }) => offer.available && offer.price !== null
  */
 export function resultsView({ box, all, limit, view: free, rest }) {
   let view = savedView(), changing = false;
-  /** @type {() => void} */
+  /** Draws the results again after the visitor pressed a button above them. @type {(pressed: HTMLElement) => void} */
   let again = () => {};
   /** What is on screen for each product, kept as long as the same stores show it. @type {Map<string, {sales: Product['sales'], node: HTMLElement}>} */
   let nodes = new Map();
@@ -53,7 +53,7 @@ export function resultsView({ box, all, limit, view: free, rest }) {
       view = chosen;
       for (const other of choices.children) other.setAttribute('aria-pressed', String(other === button));
       try { localStorage.setItem(VIEW_KEY, view); } catch { /* It lasts as long as the page. */ }
-      again();
+      again(button);
     });
     return button;
   };
@@ -116,9 +116,9 @@ export function resultsView({ box, all, limit, view: free, rest }) {
     return el('li', { className: 'shelf' }, label(product), list);
   };
 
-  /** @param {readonly Store[]} columns @param {ReturnType<typeof shopNames>} names */
+  /** @param {readonly Store[]} columns @param {ReturnType<typeof columnNames>} names */
   const header = (columns, names) => el('tr', {}, el('th', { scope: 'col', textContent: 'Produit' }), ...columns.map(store =>
-    el('th', { scope: 'col', title: fullName(store) }, el('span', { textContent: names.get(storeId(store))?.name ?? store.name }), ' ', el('small', { textContent: modeName[store.channel] }))));
+    el('th', { scope: 'col', title: fullName(store) }, names.get(storeId(store)) ?? store.name, ' ', el('small', { textContent: modeName[store.channel] }))));
 
   /** @param {Product} product @param {readonly Store[]} columns */
   const row = (product, columns) => {
@@ -147,21 +147,32 @@ export function resultsView({ box, all, limit, view: free, rest }) {
 
   /** What shows a product, in the order of the page. */
   const shown = () => [.../** @type {NodeListOf<HTMLElement>} */ (element.querySelectorAll('[data-product]'))];
-  /** The products that the visitor has before them, to keep in place: the one that has the focus, or else all those entirely in
-   * view, or else the one most in view. None as long as what is above the results is in view: they may grow under it.
+  /** The products that the visitor has before them, to keep in place: the one that has the focus if most of it is in view, or
+   * else all those entirely in view, or else the one most in view. None as long as what is above the results is in view: they
+   * may grow under it.
    * @param {HTMLElement | null | undefined} on */
   const inView = on => {
     const { top, bottom } = free();
     /** @param {Element} node */
     const visible = node => Math.min(area(node).bottom, bottom) - Math.max(area(node).top, from(node, top));
-    if (on && visible(on) > 0) return [on];
+    if (on && visible(on) * 2 > Math.min(area(on).height, bottom - from(on, top))) return [on];
     if (area(element).top > top + 48) return [];
     const near = shown().filter(node => visible(node) > 0), whole = near.filter(node => visible(node) > area(node).height - 2);
     return whole.length ? whole : near.sort((a, b) => visible(b) - visible(a)).slice(0, 1);
   };
 
+  let frames = 0;
+  /** The browser keeps the page in place by itself, but around what it chose, which may be what moves. It leaves the change being
+   * made to this page, and takes over again once that is laid out. */
+  const takeOver = () => {
+    document.body.style.overflowAnchor = 'none';
+    cancelAnimationFrame(frames);
+    frames = requestAnimationFrame(() => { frames = requestAnimationFrame(() => { document.body.style.overflowAnchor = ''; }); });
+  };
+
   return {
     element,
+    takeOver,
     /** The products in the order of the page. @type {readonly Product[]} */
     products: [],
     /**
@@ -169,7 +180,7 @@ export function resultsView({ box, all, limit, view: free, rest }) {
      * @param {string} nothing What to say when no store found anything.
      */
     show(answers, stores, nothing) {
-      again = () => this.still(() => this.show(answers, stores, nothing));
+      again = pressed => this.still(() => this.show(answers, stores, nothing), pressed);
       const { shared, alone } = byProduct(answers), names = shopNames(stores);
       this.products = [...shared, ...alone.flatMap(({ products }) => products)];
       /** @type {typeof nodes} */
@@ -189,7 +200,8 @@ export function resultsView({ box, all, limit, view: free, rest }) {
       shelves.hidden = inTable; table.hidden = legend.hidden = !inTable;
       place(shelves, inTable ? [] : shared.map(keep('shelf', product => shelf(product, names))));
       table.style.setProperty('--shops', String(columns.length));
-      copy.replaceChildren(header(columns, names)); head.replaceChildren(header(columns, names));
+      const short = columnNames(stores);
+      copy.replaceChildren(header(columns, short)); head.replaceChildren(header(columns, short));
       place(rows, inTable ? shared.map(keep(`row ${columns.map(storeId)}`, product => row(product, columns))) : []);
 
       single.hidden = !alone.length;
@@ -219,18 +231,19 @@ export function resultsView({ box, all, limit, view: free, rest }) {
     /**
      * Makes a change without moving what the visitor has before them nor taking the focus from it: a product may go up the
      * page when another store has it too. When they do not all move together, most of them stay.
-     * @param {() => void} change
+     * @param {() => void} change @param {HTMLElement} [fixed] What stays in any case, whatever the products do.
      */
-    still(change) {
+    still(change, fixed) {
       if (changing) { change(); return; }
       changing = true;
       try {
         const held = document.activeElement, inside = held instanceof HTMLElement && element.contains(held) ? held : null;
         const on = /** @type {HTMLElement | null | undefined} */ (inside?.closest('[data-product]')), key = on?.dataset.product;
-        const before = inView(on).map(node => /** @type {const} */ ([node.dataset.product, area(node).top]));
+        const before = (fixed ? [fixed] : inView(on)).map(node => ({ node, id: node.dataset.product, top: area(node).top }));
+        if (before.length) takeOver();
         change();
         const now = new Map(shown().map(node => [node.dataset.product, node]));
-        const moves = before.flatMap(([key, top]) => { const node = now.get(key); return node?.getClientRects().length ? [Math.round(area(node).top - top)] : []; });
+        const moves = before.flatMap(({ node, id, top }) => { const there = id ? now.get(id) : node; return there?.getClientRects().length ? [Math.round(area(there).top - top)] : []; });
         /** @param {number} move */
         const like = move => moves.filter(m => m === move).length;
         const move = moves.reduce((most, m) => like(m) > like(most) ? m : most, moves[0] ?? 0);
