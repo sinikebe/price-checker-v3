@@ -61,28 +61,28 @@ export function removeReference(selection, id) {
 }
 
 /** What one store shows on screen. @typedef {{store: Store, result: Results}} Shown */
+/** @typedef {import('./by-product.js').Product} Product */
 
 /**
- * The selection with everything on screen added, by the rules of ticking one by one. The same selection when it
- * adds nothing. `left` counts the references that found no room.
- * @param {readonly Reference[]} selection @param {readonly Shown[]} shown
+ * The selection with everything on screen added, in the order of the page and by the rules of ticking one by one.
+ * The same selection when it adds nothing. `left` counts the references that found no room.
+ * @param {readonly Reference[]} selection @param {readonly Product[]} products
  * @returns {{selection: readonly Reference[], left: number}}
  */
-export function tickAll(selection, shown) {
+export function tickAll(selection, products) {
   /** @type {Set<string>} */
   const left = new Set();
-  for (const { store, result } of shown) for (const offer of result.items) {
+  for (const { id, sales: [{ store, offer }] } of products) {
     selection = addReference(selection, store.brand, offer);
-    const id = referenceId(store.brand, offer);
     if (!selection.some(r => r.id === id)) left.add(id);
   }
   return { selection, left: left.size };
 }
 
 /** The selection without what is on screen: what another search ticked stays.
- * @param {readonly Reference[]} selection @param {readonly Shown[]} shown */
-export function untickAll(selection, shown) {
-  const ids = new Set(shown.flatMap(({ store, result }) => result.items.map(offer => referenceId(store.brand, offer))));
+ * @param {readonly Reference[]} selection @param {readonly Product[]} products */
+export function untickAll(selection, products) {
+  const ids = new Set(products.map(p => p.id));
   return selection.filter(r => !ids.has(r.id));
 }
 

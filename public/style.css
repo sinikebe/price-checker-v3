@@ -11,6 +11,7 @@
   --rim: #8d9c9a;
   --board-top: #c5d0ce;
   --board-shade: #d3dad8;
+  --best: #d3ebe3;
   --wire: rgb(110 130 128 / 0.5);
   --fresh-today: #1b7f4b;
   --fresh-week: #a67c00;
@@ -37,6 +38,7 @@
     --rim: #6f8482;
     --board-top: #93a7a5;
     --board-shade: #0f1d1c;
+    --best: #1d4a43;
     --wire: rgb(150 175 172 / 0.4);
     --fresh-today: #4fc98a;
     --fresh-week: #e2c044;
@@ -338,17 +340,10 @@ main.aisle { max-width: 52rem; }
   border-radius: 0.3rem;
 }
 
-/* Products page: facing the shelves. One gondola per department, its name on the sign above; the
-   products stand on its shelves, each with its label clipped on the shelf edge. */
+/* Products page: the stores one line each, then the products they show. */
 main.shelves-page { max-width: 64rem; }
-pc-shelves { display: block; }
-.offer-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
-.offer-list li { padding: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; overflow-wrap: anywhere; }
-.offer-list a { font-weight: 700; }
-.offer-list p { margin: .5rem 0; }
-.offer-list li:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.offer-tick { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; padding: 0.35rem 0; cursor: pointer; }
-.offer-tick input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--accent); }
+/* What stays at the top of the window. */
+pc-shelves { display: block; --over: calc(var(--header-h) + var(--search-h, 0px) - 2px); }
 /* As tall with « Arrêter » as with the search button, so that the page does not move when one replaces the other. */
 .product-search .actions { margin-top: .75rem; min-height: calc(1lh + 0.9rem + 2px); }
 /* In the place of the search button while a search runs. Before and after, it is empty and takes no room. */
@@ -391,7 +386,9 @@ pc-shelves { display: block; }
 .selection-list p { margin: 0.15rem 0; font-size: 0.95rem; }
 .selection-list button { flex: none; padding: 0.25rem 0.6rem; }
 /* A result that takes the focus is brought clear of the search above and of the selection below. */
-.gondolas :is(a, button, input), pc-shelves > p a, .tick-all, .tick-limit { scroll-margin: var(--search-h, 0px) 0 var(--selection-h, 0px); }
+.gondolas :is(a, button, input, summary, li), pc-shelves > p a, .tick-limit { scroll-margin: var(--search-h, 0px) 0 var(--selection-h, 0px); }
+/* And of the names of the stores, which stay above the rows. */
+.gondolas .prices :is(a, input) { scroll-margin-top: calc(var(--search-h, 0px) + var(--names-h, 0px)); }
 /* With the room that the steps are about to take. */
 .progress { scroll-margin-bottom: calc(var(--selection-h, 0px) + 2lh); }
 
@@ -446,105 +443,114 @@ pc-shelves { display: block; }
   border-radius: 0.5rem;
 }
 .shelves-status, .tick-limit { margin: 0.25rem 0 0; color: var(--muted); overflow-wrap: anywhere; }
-/* At the end of the line that unfolds the detail of the search, and low enough for the room there: the results
-   do not move when it comes. As wide with either of its names, so that they do not move when it is used. */
-.tick-all { float: right; min-width: min(11em, 100%); margin: 0 0 0.25rem 0.5rem; padding: 0.25rem 0.6rem; font-size: 0.9rem; }
-.gondolas { clear: right; }
 
-.gondola { margin-top: 1.75rem; }
-.gondola-sign {
-  margin: 0;
-  padding: 0.45rem 1rem;
-  font-size: 1.1rem;
-  text-align: center;
-  color: var(--on-accent);
-  background: var(--accent);
-  border-radius: 0.5rem 0.5rem 0 0;
-}
+.shops { list-style: none; margin: 0; padding: 0; }
+.shops li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; padding: 0.6rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.shops li > div:first-child { flex: 1 1 10rem; min-width: 0; }
+.shops p { margin: 0.1rem 0 0; font-size: 0.95rem; }
+.shops .hint { color: var(--muted); }
+.shops button { flex: none; }
+.shops button:disabled { cursor: default; opacity: 0.6; }
+.shops .step { flex: 1 0 100%; }
+.shops-fold { margin-top: 0.75rem; padding: 0 0.9rem; background: var(--surface); border-radius: 0.6rem; }
+.shops-fold summary { padding: 0.6rem 0; font-weight: 600; cursor: pointer; }
+.shops-fold small { display: inline-block; font-size: 0.85rem; font-weight: 400; color: var(--muted); }
+.shops-fold + .shops { padding: 0 0.9rem; }
+.shops-fold + .shops > :first-child { border-top: 0; }
 
-/* Each row of the grid is one shelf. Every product draws the board of its whole row, from one upright
-   to the other, at the height its picture stands on: a row that is not full still has its board, and a
-   row is as tall as its longest label needs. The board is seen slightly from above and lit at the
-   front, with its shadow under it. Its colours are opaque, so the boards of one row can overlap. */
-.shelf {
-  --stand: 4.75rem;
-  --depth: 1rem;
-  --board: 0.5rem;
-  --board-h: calc(var(--depth) + var(--board) + 1rem);
-  --board-paint: linear-gradient(to bottom,
-    var(--rim), var(--board-top) var(--depth),
-    var(--rim) 0 calc(var(--depth) + var(--board)),
-    var(--board-shade) 0, var(--surface));
-  position: relative;
-  isolation: isolate;
-  list-style: none;
+.results h2 { margin: 1.5rem 0 0.75rem; }
+.results ul { list-style: none; margin: 0; padding: 0; }
+.results small { font-size: 0.85rem; }
+.results [hidden] { display: none; }
+.results input { flex: none; width: 1.35rem; height: 1.35rem; margin: 0; accent-color: var(--accent); }
+.results label { display: flex; align-items: center; gap: 0.7rem; min-width: 0; cursor: pointer; overflow-wrap: anywhere; }
+/* The name of a product and what it is under it, or its price and the price of a unit. */
+.results label > span, .price, .price-sign { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.results label small, .price small { color: var(--muted); }
+.price, .price-sign { color: var(--text); text-decoration: none; }
+:is(.price, .price-sign):hover strong { text-decoration: underline; }
+.results .away { font-size: 0.85rem; color: var(--muted); }
+.results-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; min-height: 2.9rem; margin-top: 1rem; }
+.results-tools:not(:has(> :not([hidden]))) { display: none; }
+.view-choice { display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.6rem; }
+.view-choice button { padding: 0.35rem 0.8rem; font-weight: 600; color: var(--accent); background: none; border: 0; border-radius: 0.4rem; }
+.view-choice button[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); }
+.tick-all { margin-left: auto; }
+.results-notes { margin: 0.6rem 0 0; font-size: 0.9rem; color: var(--muted); }
+.results-notes p { margin: 0.2rem 0 0; }
+/* For the ears only. */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* One shelf per product: it stands on the board, and each store has its price sign clipped on the edge. The board is seen
+   slightly from above and lit at the front, with its shadow under it. */
+.shelves { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19.5rem), 1fr)); align-items: start; gap: 1.25rem; }
+.shelf { background: var(--surface); border: solid var(--rim); border-width: 0 0.45rem 0.65rem; border-radius: 0.25rem 0.25rem 0 0; }
+.shelf label { min-height: 4.5rem; margin: 0.75rem 0.9rem 0; padding: 0.5rem 0.9rem; background: var(--page); border: 1px solid var(--rim); border-bottom: 0; border-radius: 0.4rem 0.4rem 0 0; }
+.shelf label strong { font-size: 1.05rem; }
+.shelf:has(input:checked) label { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.shelf ul {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(var(--facing, 6.75rem), 1fr));
-  margin: 0;
-  padding: 0 0.4rem;
-  border-inline: 0.45rem solid var(--rim);
-  border-bottom: 0.8rem solid var(--rim);
-  background: var(--surface);
+  grid-template-columns: repeat(auto-fit, minmax(5.6rem, 1fr));
+  gap: 0.4rem;
+  padding: 0.8rem 0.4rem 0.75rem;
+  background: linear-gradient(to bottom,
+    var(--rim), var(--board-top) 0.75rem,
+    var(--rim) 0 1.15rem,
+    var(--board-shade) 0, var(--surface) 1.6rem) no-repeat;
 }
-
-.product { display: flex; flex-direction: column; min-width: 0; padding: 0 0.2rem 0.45rem; }
-/* Placed where the product starts, then moved down to where its picture stands; as wide as the shelf. */
-.product::before {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  z-index: -1;
-  height: var(--board-h);
-  margin-top: calc(var(--stand) - var(--depth));
-  background: var(--board-paint);
-}
-.product-icon {
-  flex: none;
-  height: var(--stand);
-  display: flex;
-  align-items: flex-end;
+.price-sign {
+  height: 100%;
+  min-height: 6.4rem;
+  align-items: center;
   justify-content: center;
-  /* Standing on the board, a little behind its front edge. */
-  padding-bottom: 0.4rem;
-  font-size: 3rem;
-  line-height: 1;
-  filter: drop-shadow(0 0.15rem 0.1rem rgb(0 0 0 / 0.3));
-}
-/* The label is clipped on the edge of the board and hangs below. */
-.product-label {
-  flex: 1;
-  min-height: 3.6rem;
-  margin-top: 0.2rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 0.2rem 0.25rem;
+  padding: 0.35rem 0.1rem;
+  font-size: 0.85rem;
   text-align: center;
+  overflow-wrap: anywhere;
   background: var(--page);
   border: 1px solid var(--line);
   border-radius: 0.25rem;
-  box-shadow: 0 0.1rem 0.15rem rgb(0 0 0 / 0.15);
+  box-shadow: 0 0.1rem 0.2rem rgb(0 0 0 / 0.15);
 }
-.product-text { overflow-wrap: anywhere; font-size: 0.85rem; line-height: 1.2; }
-.product-pack { font-size: 0.8rem; color: var(--muted); }
+.price-sign strong:not(.away) { font-size: 1.25rem; }
+.price-sign small { font-size: inherit; }
+.price-sign .rank { font-weight: 600; }
+.price-sign[data-rank="best"] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
 
-/* Nothing found: one bare shelf, with a word above it. */
-.shelf-empty {
-  grid-template-columns: 1fr;
-  justify-items: center;
-  gap: 0.75rem;
-  padding: 1.5rem 1rem calc(var(--board-h) + 2rem);
-  text-align: center;
+/* One row per product, one column per store. The columns have the same widths in the copy of the header. */
+.prices { display: grid; border: 1px solid var(--line); border-radius: 0.5rem; }
+.prices > div { grid-area: 1 / 1; min-width: 0; }
+/* Placed, for the words it holds that are only read out to scroll with it. */
+.prices-frame { position: relative; isolation: isolate; overflow-x: auto; border-radius: inherit; }
+.prices-over { position: sticky; top: var(--over); z-index: 2; align-self: start; overflow: hidden; border-radius: 0.45rem 0.45rem 0 0; pointer-events: none; }
+.prices table { width: 100%; min-width: calc(8.2rem + var(--shops) * 5.5rem); table-layout: fixed; border-collapse: separate; border-spacing: 0; line-height: 1.3; }
+.prices :is(th, td) { padding: 0.45rem 0.2rem; text-align: center; overflow-wrap: anywhere; }
+.prices :is(th:first-child) { position: sticky; left: 0; z-index: 1; width: 8.2rem; padding-inline: 0.5rem 0.3rem; text-align: left; font-weight: 400; background: var(--surface); }
+.prices thead :is(th, th:first-child) { font-size: 0.85rem; line-height: 1.2; font-weight: 700; color: var(--on-accent); background: var(--accent); }
+.prices thead small { display: block; font-size: 0.8rem; font-weight: 400; }
+.prices tbody :is(th, td) { border-bottom: 1px solid var(--line); }
+.prices tbody tr:last-child > * { border-bottom: 0; }
+.prices tbody th strong { font-size: 0.95rem; }
+.prices label { gap: 0.4rem; min-height: 3.5rem; }
+.prices .price { align-items: center; }
+.prices .price strong:not(.away) { font-size: 1.05rem; font-weight: 500; }
+.prices td[data-rank="best"] { background: var(--best); }
+.prices td[data-rank="best"] .price strong { font-weight: 700; }
+.prices tr:has(input:checked) th { box-shadow: inset 0.25rem 0 var(--accent); }
+@media (min-width: 48rem) {
+  .prices table { min-width: calc(17rem + var(--shops) * 5.5rem); }
+  .prices :is(th:first-child) { width: 17rem; padding-left: 0.9rem; }
+  .prices label { gap: 0.7rem; }
 }
-.shelf-empty::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 1.75rem;
-  z-index: -1;
-  height: var(--board-h);
-  background: var(--board-paint);
-}
-.shelf-empty p { margin: 0; }
+
+/* What a single store shows, in its own list. */
+.alone { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19.5rem), 1fr)); align-items: start; gap: 1rem 1.25rem; }
+.alone summary { padding: 0.4rem 0.9rem; font-weight: 700; color: var(--on-accent); background: var(--accent); border-radius: 0.5rem; cursor: pointer; overflow-wrap: anywhere; }
+.alone summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.alone li { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; padding-right: 0.9rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.5rem; }
+.alone label { flex: 1; min-height: 4rem; padding: 0.4rem 0 0.4rem 0.9rem; }
+.alone .price { flex: 0 1 auto; max-width: 45%; align-items: flex-end; text-align: right; }
+.alone li:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 
 /* The cart, seen from behind its handle. It lies back at the bottom of the window; its handle turns the
    view down onto its content. The page leaves room at its end for the part that stays in view. */
@@ -562,12 +568,16 @@ body:has(.update) .selection { position: static; }
 @media (max-height: 30rem) {
   .selection { position: static; }
   .product-search { position: relative; top: auto; }
-  .gondolas :is(a, button, input), pc-shelves > p a, .tick-all, .tick-limit { scroll-margin: 0; }
+  .gondolas :is(a, button, input, summary, li), pc-shelves > p a, .tick-limit { scroll-margin: 0; }
+  pc-shelves { --over: calc(var(--header-h) - 2px); }
+  .gondolas .prices :is(a, input) { scroll-margin-top: var(--names-h, 0px); }
 }
 /* On a small window the open list takes the place of the search, so that some of the results stay in view. */
 @media (max-width: 40rem), (max-height: 40rem) {
   pc-shelves:has(.selection-list:not([hidden])) .product-search { position: relative; top: auto; }
-  pc-shelves:has(.selection-list:not([hidden])) :is(.gondolas :is(a, button, input), .tick-all, .tick-limit) { scroll-margin-top: 0; }
+  pc-shelves:has(.selection-list:not([hidden])) :is(.gondolas :is(a, button, input, summary, li), .tick-limit) { scroll-margin-top: 0; }
+  pc-shelves:has(.selection-list:not([hidden])) { --over: calc(var(--header-h) - 2px); }
+  pc-shelves:has(.selection-list:not([hidden])) .gondolas .prices :is(a, input) { scroll-margin-top: var(--names-h, 0px); }
   /* What the visitor has to do comes before what they ticked. */
   pc-shelves:has(.step[data-waiting]) .selection { position: static; }
   .selection-bar { gap: 0.4rem 0.5rem; }
@@ -577,6 +587,7 @@ body:has(.update) .selection { position: static; }
   .selection-list { max-height: 28dvh; }
   /* What the visitor has to do takes the place of the search too. */
   pc-shelves:has(.step[data-waiting]) .product-search { position: relative; top: auto; }
+  pc-shelves:has(.step[data-waiting]) { --over: calc(var(--header-h) - 2px); }
   .gondolas .step { scroll-margin-top: 0.75rem; }
 }
 
