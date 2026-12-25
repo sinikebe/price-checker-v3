@@ -18,8 +18,8 @@ import { guidanceMode, ignoreSecondTap, stepsView } from './steps-view.js';
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./selection.js').Reference} Reference */
 /** `aside` is for a store that stays in view: it waits for the visitor, or its search failed. `height` is what it took on
- * screen before it was searched again.
- * @typedef {{status: string, result?: import('./products.js').Results, aside?: boolean, height?: number}} Row */
+ * screen before it was searched again. `prior` is for a result of before, that the last search did not renew.
+ * @typedef {{status: string, result?: import('./products.js').Results, prior?: boolean, aside?: boolean, height?: number}} Row */
 /** @typedef {{store: Store, row: Row | undefined, node: HTMLElement, retry: HTMLButtonElement}} Section */
 /** @returns {Store[]} */
 function saved() { try {return parseSelection(localStorage.getItem(STORAGE_KEY));} catch {return [];} }
@@ -226,11 +226,13 @@ class Shelves extends HTMLElement {
     if(stores.length>20){this.#fold.open=true;this.#status.textContent='Recherchez magasin par magasin avec les boutons ci-dessous, ou gardez au plus 20 choix pour une recherche groupée.';return;}
     if(!navigator.onLine){this.#status.textContent='Une connexion Internet est nécessaire pour consulter les magasins.';return;}
     const controller=new AbortController();this.#running=controller;this.#forgetLimit();
+    /** @type {ReturnType<typeof probe>} */
+    const stopped=new Promise(resolve=>controller.signal.addEventListener('abort',()=>resolve({replies:[],invalid:false}),{once:true}));
     let refused=false,missing=0;
     // Without the extension nothing is searched: what was on screen comes back.
     const prior=new Map(this.#rows),untouched=()=>snapshot.forEach(s=>{const id=storeId(s),row=prior.get(id);this.#rows.set(id,row?.result?row:{status:'Non recherché'});});
     /** A store that gives nothing new keeps what it had on screen. @param {string} id @param {Row} row */
-    const without=(id,row)=>{const result=prior.get(id)?.result;this.#rows.set(id,result?{...row,status:`${row.status} Ses résultats précédents restent affichés.`,result}:row);};
+    const without=(id,row)=>{const result=prior.get(id)?.result;this.#rows.set(id,result?{...row,status:`${row.status} Ses résultats précédents restent affichés.`,result,prior:true}:row);};
     // A store whose search failed keeps its place and its height while it is searched again: nothing slides under the finger.
     const snapshot=[...stores],kept=new Map(snapshot.map(s=>{
       const id=storeId(s),aside=this.#rows.get(id)?.aside;
@@ -243,7 +245,8 @@ class Shelves extends HTMLElement {
     const still=change=>this.#results.still(change,fixed);
     still(()=>{this.#status.textContent='';this.#where.textContent='Connexion à l’extension…';this.#steps.log.hidden=true;this.#render();});
     try {
-      const {replies,invalid}=await probe(window);
+      // Stopped before the extension answers, what was on screen comes back at once.
+      const {replies,invalid}=await Promise.race([probe(window),stopped]);
       if(controller.signal.aborted)return;
       if(invalid||replies.length!==1){
         this.#say(replies.length>1?'Plusieurs extensions répondent. Gardez une seule installation active.':'Extension absente ou incompatible. Vérifiez son installation et, sur une prévisualisation, l’autorisation de cette adresse.');
@@ -310,7 +313,7 @@ class Shelves extends HTMLElement {
         }
         this.#render();
       }
-      if(!controller.signal.aborted)this.#say(this.#about()+searchEnd(snapshot.length,missing)+(refused?' Ceux du panier n’ont pas pu être mis à jour : enregistrement refusé par le navigateur.':''));
+      if(!controller.signal.aborted)this.#say(searchEnd(snapshot.length,missing)+(refused?' Ceux du panier n’ont pas pu être mis à jour : enregistrement refusé par le navigateur.':''));
     } catch { if(!controller.signal.aborted){
       this.#say('Connexion à l’extension interrompue. Réessayez.');
       untouched();
@@ -325,11 +328,13 @@ class Shelves extends HTMLElement {
     }
   }
   /** What a search says when there may be results on screen. @param {string} text */
-  #say(text){this.#results.still(()=>{this.#status.textContent=text;});}
+  #say(text){this.#results.still(()=>{this.#status.textContent=this.#about()+text;});}
   /** The stores whose results are on screen, with these results. */
   #shown() {
     return this.#stores.flatMap(store=>{const result=this.#rows.get(storeId(store))?.result;return result?[{store,result}]:[];});
   }
+  /** What the stores that answered the last search gave. */
+  #answers(){return this.#stores.flatMap(store=>{const row=this.#rows.get(storeId(store));return row?.result && !row.prior?[row.result]:[];});}
   /** The selection with the prices of the results on screen. @param {readonly Reference[]} selection */
   #observed(selection) {
     for(const {store,result} of this.#shown())selection=observe(selection,store,result);
@@ -402,7 +407,7 @@ class Shelves extends HTMLElement {
     return box;
   }
   #render() {
-    const shown=this.#shown(),nothing=this.#running?'':nothingFound(this.#input.value.trim(),this.#stores.length,shown.map(s=>s.result));
+    const shown=this.#shown(),nothing=this.#running?'':nothingFound(this.#input.value.trim(),this.#stores.length,this.#answers());
     this.#results.still(()=>{
       this.#submit.disabled=this.#submit.hidden=!!this.#running;this.#cancel.hidden=!this.#running;
       this.#drawShops();this.#results.show(shown,this.#stores,nothing);
@@ -421,7 +426,7 @@ class Shelves extends HTMLElement {
     for(const {retry} of all)retry.disabled=!!this.#running;
     place(this.#aside,all.filter(({row})=>row?.aside).map(({node})=>node));
     place(this.#folded,all.filter(({row})=>!row?.aside).map(({node})=>node));
-    const results=this.#shown().map(s=>s.result),note=shopsNote(results);
+    const results=this.#answers(),note=shopsNote(results);
     this.#count.replaceChildren(shopsLabel(all.length,results.length),...(note?[' ',el('small',{textContent:note})]:[]));
     this.#empty.hidden=!!all.length;this.#shops.hidden=!all.length;
   }
