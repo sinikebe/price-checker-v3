@@ -3,15 +3,17 @@
  * searches showed. Prices are only ever read while searching: nothing here asks a shop for anything.
  * No DOM and no storage here, so it can be tested on its own. */
 import { readHolds } from './quantity.js';
-import { MAX_SELECTED, areaOf, record, storeId, text } from './stores.js';
+import { productPage } from './retailers.js';
+import { MAX_SELECTED, areaOf, brandOf, record, storeId, text } from './stores.js';
 
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./products.js').Offer} Offer */
 /** @typedef {import('./products.js').Results} Results */
 /** The last price one store showed for a reference, with what it holds for: `area` is the delivery destination,
- * `catalogue` a price of the store whose mode was not confirmed. `price` is null when the product was unavailable.
+ * `catalogue` a price of the store whose mode was not confirmed. `price` is null when the product was unavailable. `url` is the
+ * page of the product there, that older prices do not have.
  * @typedef {{store: string, name: string, channel: import('./retailers.js').Channel, area: string, catalogue: boolean,
- *   price: number | null, unit: string, at: string}} SeenPrice */
+ *   price: number | null, unit: string, url?: string, at: string}} SeenPrice */
 /** `quantity` is the text of the packaging; `holds`, in the basket, what the visitor said a package holds.
  * @typedef {{id: string, name: string, brand: string, quantity: string, holds?: import('./quantity.js').Holds, prices: SeenPrice[]}} Reference */
 
@@ -107,7 +109,7 @@ export function observe(selection, store, results, now = Date.now()) {
     changed = true;
     /** @type {SeenPrice} */
     const seen = { store: id, name: store.name, channel: store.channel,
-      area: areaOf(store), catalogue: results.catalogue, price: offer.available ? offer.price : null, unit: offer.available ? offer.unit_price_label : '', at };
+      area: areaOf(store), catalogue: results.catalogue, price: offer.available ? offer.price : null, unit: offer.available ? offer.unit_price_label : '', url: offer.url, at };
     return { ...reference, prices: [...reference.prices.filter(p => p.store !== id), seen].slice(-MAX_PRICES) };
   });
   return changed ? next : selection;
@@ -134,7 +136,8 @@ function parsePrice(value) {
   if (!record(value) || !text(value.store, 2500) || !text(value.name, 250) || (value.channel !== 'drive' && value.channel !== 'delivery') ||
       !text(value.area, 120, 0) || typeof value.catalogue !== 'boolean' || !text(value.unit, 100, 0) || !text(value.at, 40) || Number.isNaN(Date.parse(value.at)) ||
       (value.price !== null && (typeof value.price !== 'number' || !Number.isFinite(value.price) || value.price <= 0 || value.price >= 10000))) return null;
-  return { store: value.store, name: value.name, channel: value.channel, area: value.area, catalogue: value.catalogue, price: value.price, unit: value.unit, at: value.at };
+  const url = productPage(brandOf(value.store), value.url);
+  return { store: value.store, name: value.name, channel: value.channel, area: value.area, catalogue: value.catalogue, price: value.price, unit: value.unit, ...(url && { url }), at: value.at };
 }
 
 /** The saved selection. Anything unreadable, malformed or repeated is dropped, never thrown.

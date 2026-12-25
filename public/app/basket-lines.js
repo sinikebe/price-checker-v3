@@ -3,7 +3,7 @@
 import { articleAddress } from './basket.js';
 import { packages } from './basket-article.js';
 import { el } from './dom.js';
-import { age, euros, modeName } from './reference-item.js';
+import { age, euros, modeName, shopLink } from './reference-item.js';
 import { areaOf } from './stores.js';
 
 /** @typedef {import('./totals.js').Line} Line */
@@ -35,7 +35,7 @@ export const storeName = ({ store, catalogue }) => el('span', { className: 'tota
  * @param {(line: Line, at: number) => Node | string} [more] What else to say of each. */
 export const boughtList = (lines, more = () => '') => el('ul', {}, ...lines.map((line, at) => {
   const { article, reference, seen, content } = line;
-  return el('li', {}, el('strong', { textContent: article.name }), ` · ${[reference.name, reference.quantity].filter(Boolean).join(', ')}\u00a0: `,
+  return el('li', {}, el('strong', { textContent: article.name }), ' · ', shopLink(seen, reference.name, [reference.name, reference.quantity].filter(Boolean).join(', ')), '\u00a0: ',
     el(article.need ? 'span' : 'strong', { textContent: price(Math.round((seen.price ?? 0) * 100)) }), ' ', age(seen.at), ...(article.need && content ? [packages(article.need, content, seen)] : []), more(line, at));
 }));
 

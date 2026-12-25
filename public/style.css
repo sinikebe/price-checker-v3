@@ -384,6 +384,7 @@ pc-shelves { display: block; --over: calc(var(--header-h) + var(--search-h, 0px)
 }
 .selection-list li > div { flex: 1 1 10rem; min-width: 0; }
 .selection-list p { margin: 0.15rem 0; font-size: 0.95rem; }
+.selection-list .shop-link { display: inline-block; padding: 0.15rem 0; }
 .selection-list button { flex: none; padding: 0.25rem 0.6rem; }
 /* A result that takes the focus is brought clear of the search above and of the selection below. */
 .gondolas :is(a, button, input, summary, li), pc-shelves > p a, .tick-limit { scroll-margin: var(--search-h, 0px) 0 var(--selection-h, 0px); }
@@ -470,7 +471,9 @@ pc-shelves { display: block; --over: calc(var(--header-h) + var(--search-h, 0px)
 .results label > span, .price, .price-sign { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
 .results label small, .price small { color: var(--muted); }
 .price, .price-sign { color: var(--text); text-decoration: none; }
-:is(.price, .price-sign):hover strong { text-decoration: underline; }
+/* What opens the page of the product at the store looks like it. */
+:is(.price, .price-sign) strong { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+:is(.price, .price-sign):hover strong { text-decoration-thickness: 2px; }
 .results .fresh { font-size: 0.85rem; }
 .results .away { font-size: 0.85rem; color: var(--muted); }
 .results-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; min-height: 2.9rem; margin-top: 1rem; }

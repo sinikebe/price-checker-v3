@@ -8,6 +8,17 @@ export const BRANDS = [
   { id: 'intermarche', name: 'Intermarché', origin: 'https://www.intermarche.com' },
   { id: 'coursesu', name: 'U', origin: 'https://www.coursesu.com' },
 ];
+/** The address of a product's page on the site of its retailer; empty for any other address.
+ * @param {string} brand @param {unknown} raw */
+export function productPage(brand, raw) {
+  const origin = BRANDS.find(b => b.id === brand)?.origin;
+  if (typeof raw !== 'string') return '';
+  try {
+    const url = new URL(raw);
+    // A blob: address has the origin of the page that made it.
+    return url.protocol === 'https:' && url.origin === origin && !url.username && !url.password && !url.hash && url.href.length <= 2000 ? url.href : '';
+  } catch { return ''; }
+}
 /** @typedef {'drive' | 'delivery'} Channel */
 /** @typedef {{adapter: string, channel: Channel, city: boolean}} LocatorTarget */
 /** @param {unknown} value @returns {LocatorTarget[]} */

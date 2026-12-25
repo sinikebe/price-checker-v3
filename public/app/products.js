@@ -1,6 +1,6 @@
 // @ts-check
 // Public offer contract only. Extraction and merchant navigation belong to the extension.
-import { BRANDS } from './retailers.js';
+import { productPage } from './retailers.js';
 import { record, text } from './stores.js';
 /** @typedef {import('./stores.js').Store} Store */
 /** `at` is when it was read, if it was not with the rest of the results: a later search showed it too.
@@ -48,22 +48,18 @@ export function readResults(value, store) {
  * date a price on its own. @returns {Pick<Results, 'items' | 'partial' | 'skipped'>} */
 function parseOffers(value, store, kept) {
   if (!Array.isArray(value.items) || value.items.length > 100 || typeof value.partial !== 'boolean' || !Number.isSafeInteger(value.skipped) || Number(value.skipped) < 0) throw new Error('invalid_response');
-  const origin = BRANDS.find(b => b.id === store.brand)?.origin;
   /** @type {Map<string, Offer>} */
   const items = new Map(); const conflicts = new Set(); let skipped = Number(value.skipped);
   for (const item of value.items) {
     if (!record(item)) { skipped++; continue; }
-    let url;
-    try { url = new URL(String(item.url)); } catch { skipped++; continue; }
-    const ean = validEan(item.ean) ? item.ean : '';
+    const url = productPage(store.brand, item.url), ean = validEan(item.ean) ? item.ean : '';
     const reference = store.brand === 'auchan' && typeof item.reference === 'string' && /^C\d{1,15}$/.test(item.reference) ? item.reference : '';
     const options = item.ean_options === undefined ? [] : item.ean_options;
-    if (url.origin !== origin || url.username || url.password || url.hash || !text(item.url,2000) ||
-        !text(item.name,250) || !text(item.brand,150,0) || !text(item.quantity,100,0) || !text(item.unit_price_label,100,0) ||
+    if (!url || !text(item.name,250) || !text(item.brand,150,0) || !text(item.quantity,100,0) || !text(item.unit_price_label,100,0) ||
         (!ean && !reference) || !Array.isArray(options) || options.length > 30 || !options.every(validEan) || (ean && options.length) ||
         typeof item.available !== 'boolean' || (item.price !== null && (typeof item.price !== 'number' || !Number.isFinite(item.price) || item.price <= 0 || item.price >= 10000)) ||
         (item.available && item.price === null) || (kept !== undefined && item.at !== undefined && !date(item.at))) { skipped++; continue; }
-    const row = {ean,reference,ean_options:[...new Set(/** @type {string[]} */ (options))],name:item.name,brand:item.brand,quantity:item.quantity,url:url.href,
+    const row = {ean,reference,ean_options:[...new Set(/** @type {string[]} */ (options))],name:item.name,brand:item.brand,quantity:item.quantity,url,
       price:item.available ? /** @type {number} */ (item.price) : null,available:item.available,unit_price_label:item.unit_price_label,
       ...(kept !== undefined && item.at !== undefined && item.at !== kept && {at:/** @type {string} */ (item.at)})};
     const key = ean ? ean.padStart(14,'0') : reference, prior = items.get(key);
