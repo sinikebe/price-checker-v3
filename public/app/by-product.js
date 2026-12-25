@@ -1,6 +1,7 @@
 // @ts-check
 /* The results of the stores put together product by product: a product that several stores show is there once,
  * with what each of them asks for it. No DOM here, so it can be tested on its own. */
+import { UNITS, unitPrice } from './quantity.js';
 import { BRANDS } from './retailers.js';
 import { referenceId } from './selection.js';
 import { areaOf, storeId } from './stores.js';
@@ -43,6 +44,32 @@ export function byProduct(shown) {
     shared: all.filter(p => p.sales.length > 1).sort((a, b) => b.sales.length - a.sales.length || a.place - b.place),
     alone: shown.map(({ store }) => ({ store, products: all.filter(p => p.sales.length === 1 && p.sales[0].store === store) })).filter(s => s.products.length),
   };
+}
+
+/**
+ * The products from the lowest price for a kilogram, a litre or a piece to the highest, each by the store that asks the least.
+ * The three are never compared with one another: `units` says in which order they follow, the one of the most products first.
+ * `by` tells which one places a product. The `without` last ones have no such price and keep the order they had.
+ * @param {readonly Product[]} products
+ * @returns {{products: Product[], units: import('./quantity.js').Unit[], by: Map<string, import('./quantity.js').Unit>, without: number}}
+ */
+export function byUnitPrice(products) {
+  const all = products.map(product => {
+    /** @type {Map<import('./quantity.js').Unit, number>} */
+    const lowest = new Map();
+    for (const { offer } of product.sales) {
+      const by = offer.available ? unitPrice(offer.unit_price_label) : null;
+      if (by) lowest.set(by.unit, Math.min(lowest.get(by.unit) ?? Infinity, by.price / by.per));
+    }
+    return { product, lowest };
+  });
+  /** @param {import('./quantity.js').Unit} unit */
+  const count = unit => all.filter(({ lowest }) => lowest.has(unit)).length;
+  const order = [...UNITS].sort((a, b) => count(b) - count(a));
+  const groups = order.map(unit => ({ unit, own: all.filter(({ lowest }) => order.find(u => lowest.has(u)) === unit).sort((a, b) => (a.lowest.get(unit) ?? 0) - (b.lowest.get(unit) ?? 0)) })).filter(({ own }) => own.length);
+  const last = all.filter(({ lowest }) => !lowest.size);
+  return { products: [...groups.flatMap(({ own }) => own), ...last].map(({ product }) => product), units: groups.map(({ unit }) => unit),
+    by: new Map(groups.flatMap(({ unit, own }) => own.map(({ product }) => [product.key, unit]))), without: last.length };
 }
 
 /** What each store asks for a product, cheapest first, then the stores where it is unavailable.

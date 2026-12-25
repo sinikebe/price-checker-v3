@@ -482,6 +482,16 @@ pc-shelves { display: block; --over: calc(var(--header-h) + var(--search-h, 0px)
 .view-choice button { padding: 0.35rem 0.8rem; font-weight: 600; color: var(--accent); background: none; border: 0; border-radius: 0.4rem; }
 .view-choice button[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); }
 .tick-all { margin-left: auto; }
+.results-order { display: flex; align-items: center; gap: 0.5rem; }
+.results-order label { display: block; font-weight: 600; }
+.results-order select { min-height: 2.75rem; padding: 0.4rem 0.5rem; font: inherit; color: var(--text); background: var(--page); border: 1px solid var(--muted); border-radius: 0.5rem; }
+.results-order select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (min-width: 48rem) {
+  .tick-all { margin-left: 0; }
+  .results-order { margin-left: auto; }
+}
+/* What a product is sorted by, and not another unit that one of its shops writes. */
+:is([data-by="g"] small[data-unit="g"], [data-by="ml"] small[data-unit="ml"], [data-by="piece"] small[data-unit="piece"]) { font-weight: 700; color: inherit; }
 .results-notes { margin: 0.6rem 0 0; font-size: 0.9rem; color: var(--muted); }
 .results-notes p { margin: 0.2rem 0 0; }
 /* For the ears only. */

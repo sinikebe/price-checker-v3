@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byProduct, columnNames, compare, shopNames } from '../public/app/by-product.js';
+import { byProduct, byUnitPrice, columnNames, compare, shopNames } from '../public/app/by-product.js';
 import type { Offer } from '../public/app/products.js';
 import { storeId, type Store } from '../public/app/stores.js';
 
@@ -13,6 +13,35 @@ const A = '3560070937059', B = '3665468403601', C = '3017620422003', D = '963850
 const u = store('coursesu', 'u1'), inter = store('intermarche', 'i1'), carrefour = store('carrefour', 'c1');
 const drive = store('auchan', 'a1'), delivery = store('auchan', 'a2', { channel: 'delivery' });
 const names = (products: { sales: { offer: Offer }[] }[]) => products.map(p => p.sales[0]!.offer.name);
+
+describe('the products by the price of a kilogram, a litre or a piece', () => {
+  const E = '4006381333931';
+  /** @param labels By product, what each store writes. */
+  const sorted = (...labels: [string, ...(string | null)[]][]) => {
+    const { shared, alone } = byProduct([u, inter].map((shop, at) => shows(shop, ...labels.flatMap(([ean, ...own]) => own[at] === undefined ? [] : [offer(ean, own[at] === null ? null : 1, { unit_price_label: own[at] ?? '1 €/kg' })]))));
+    const { products, units, by, without } = byUnitPrice([...shared, ...alone.flatMap(s => s.products)]);
+    expect(products.map(p => by.has(p.key))).toEqual(products.map((_, at) => at < products.length - without));
+    return [names(products).map(name => name.split(' ')[1]), units, without];
+  };
+  it('puts the cheapest first, whatever sells it and by the store that asks the least', () => {
+    expect(sorted([A, '9,50 €/kg', '4,00 €/kg'], [B, '3,20 €/kg'], [C, '12 €/kg', '11 €/kg'])).toEqual([[B, A, C], ['g'], 0]);
+  });
+  it('compares what is written for 100 g or 1 cl with the rest', () => {
+    expect(sorted([A, '0,90 €/100 g'], [B, '8,50 €/kg'], [C, '9,10 €/kg'])).toEqual([[B, A, C], ['g'], 0]);
+    expect(sorted([A, '0,02 €/cl'], [B, '1,50 €/L'], [C, '1,20 € / 1 L'])).toEqual([[C, B, A], ['ml'], 0]);
+    expect(sorted([A, '6 € / le kg'], [B, '5 € le kilo'], [C, '1 €/100g'])).toEqual([[B, A, C], ['g'], 0]);
+  });
+  it('never compares a kilogram with a litre or a piece: the unit of the most products comes first', () => {
+    expect(sorted([A, '0,20 €/pièce'], [B, '5 €/kg'], [C, '3 €/kg'], [D, '1 €/l'])).toEqual([[C, B, D, A], ['g', 'ml', 'piece'], 0]);
+    // One store writes a price for a piece, another for a kilogram.
+    expect(sorted([A, '0,20 €/pièce', '6 €/kg'], [B, '5 €/kg'], [C, '3 €/kg'])).toEqual([[C, B, A], ['g'], 0]);
+  });
+  it('leaves at the end, as they were, those that no available offer gives a price for', () => {
+    expect(sorted([A, ''], [B, null], [C, '7 €/kg'], [E, '0,90 €/1100 g'])).toEqual([[C, A, B, E], ['g'], 3]);
+    expect(sorted([A, ''], [B, ''])).toEqual([[A, B], [], 2]);
+    expect(sorted()).toEqual([[], [], 0]);
+  });
+});
 
 describe('the results product by product', () => {
   it('shows a product of several stores once, whatever the length of its EAN, and lists the others under their store', () => {

@@ -62,6 +62,11 @@ Décision du 25 décembre 2026 : les résultats se lisent **par produit** et non
   même dans les deux vues.
 - **Noms.** Un magasin porte le nom de son enseigne, avec le mode si elle a deux modes choisis, et son propre nom si
   elle a deux magasins du même mode. Le nom entier et l’adresse sont dans l’infobulle.
+- **Trier.** Deux ordres, le choix est gardé sur l’appareil. « Ordre des magasins » est celui décrit ci-dessus. « Prix au kilo,
+  litre ou pièce » met tous les produits à la suite, du moins cher au plus cher, qu’ils soient vendus par un ou plusieurs
+  magasins ; un produit compte pour son prix le plus bas. Ce prix est celui qu’écrit le magasin, jamais un calcul. Un prix
+  au kilo ne se compare pas à un prix au litre ou à la pièce : ces groupes se suivent, celui du plus de produits d’abord. Un
+  produit sans un tel prix, ou indisponible, est à la fin et la page dit combien il y en a.
 - **Un prix est un lien** souligné vers la fiche du produit chez ce magasin, dans un nouvel onglet.
 - **Liste des magasins.** Ouverte à l’arrivée, elle se replie à la première recherche et compte les magasins qui ont
   répondu, ceux qui n’ont aucun produit et les listes partielles ; chacun y garde son état, la date de lecture et
