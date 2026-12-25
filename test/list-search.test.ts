@@ -213,6 +213,7 @@ describe('what is said at the end', () => {
 describe('the text of a step in a search of the list', () => {
   it('leaves out the count of the extension, which is the one of a single request', () => {
     expect(['Recherche 2 sur 5. Lecture des produits', 'Recherche 2 sur 5 · Ouverture du site', 'recherche 10 sur 10 : Attente', 'Recherche 2 sur 5', 'Recherche 2 sur 5.', 'Ouverture du site',
-      'Recherche de 2 produits'].map(stepText)).toEqual(['Lecture des produits', 'Ouverture du site', 'Attente', '', '', 'Ouverture du site', 'Recherche de 2 produits']);
+      'Recherche de 2 produits', 'Recherche 1 sur 2 : dans la barre du magasin, cherchez ce produit.', 'Recherche 2 sur 2 : écrivez l’adresse.'].map(stepText)).toEqual(['Lecture des produits', 'Ouverture du site', 'Attente', '', '', 'Ouverture du site', 'Recherche de 2 produits',
+      'Dans la barre du magasin, cherchez ce produit.', 'Écrivez l’adresse.']);
   });
 });

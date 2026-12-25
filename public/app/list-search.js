@@ -82,5 +82,5 @@ export function listEnd(outcomes) {
 export const endNote = missing => (missing === 1 ? 'Un magasin n’a pas tout lu' : `${missing} magasins n’ont pas tout lu`);
 
 /** The text of a step without the count that the extension puts in front of it: it counts the searches of one request, where
- * the page counts those of the whole store. Empty when the step says nothing else. @param {string} text */
-export const stepText = text => text.replace(/^\s*recherche\s+\d+\s+sur\s+\d+\s*[.:·,;–—-]*\s*/i, '');
+ * the page counts those of the whole store. What is left starts with a capital letter. Empty when the step says nothing else. @param {string} text */
+export const stepText = text => text.replace(/^\s*recherche\s+\d+\s+sur\s+\d+\s*[.:·,;–—-]*\s*(.?)/isu, (_, first) => first.toUpperCase());

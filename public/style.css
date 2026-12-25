@@ -707,9 +707,10 @@ pc-shelves[data-item] .results h2 { margin: 0.75rem 0 0.5rem; }
 .list-go .list-end { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; }
 .list-go .list-end:has(> span:empty) { display: none; }
 .list-go .list-end .plain { text-decoration: underline; }
-/* Three lines, whatever is said in them: the bar keeps its height while the search goes on. */
-.list-go .progress { flex: 1 1 100%; min-width: 0; height: 3lh; overflow: hidden; }
-.list-go .progress p:not([hidden]) { display: block; height: 1lh; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* One line each and two for the step, whatever is said in them: the bar keeps its height while the search goes on. */
+.list-go .progress { flex: 1 1 100%; min-width: 0; height: 4lh; overflow: hidden; }
+.list-go .progress p:not([hidden], :last-child) { display: block; height: 1lh; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.list-go .progress p:last-child:not([hidden]) { display: -webkit-box; max-height: 2lh; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .list-go:not([data-running]) .progress { position: absolute; width: 0; height: 0; overflow: hidden; }
 .list-go .progress p:first-child { font-weight: 600; color: var(--text); }
 /* What takes the focus above it is brought clear of it. */
