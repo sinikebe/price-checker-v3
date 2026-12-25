@@ -30,12 +30,12 @@ const price = ({ offer }) => offer.available && offer.price !== null
   : [el('strong', { className: 'away', textContent: 'Indisponible' }), ' ', el('small', {})];
 
 /**
- * @param {{box: (product: Product) => HTMLInputElement, all: HTMLElement, limit: HTMLElement, covered: () => number, rest: () => void}} page
- * `box` makes the box that ticks a product, `all` and `limit` go above the results, `covered` is how far down the window
- * is covered, and `rest` takes the focus when what had it goes away.
+ * @param {{box: (product: Product) => HTMLInputElement, all: HTMLElement, limit: HTMLElement, view: () => {top: number, bottom: number}, rest: () => void}} page
+ * `box` makes the box that ticks a product, `all` and `limit` go above the results, `view` is the part of the window that
+ * nothing covers, and `rest` takes the focus when what had it goes away.
  */
-export function resultsView({ box, all, limit, covered, rest }) {
-  let view = savedView();
+export function resultsView({ box, all, limit, view: free, rest }) {
+  let view = savedView(), changing = false;
   /** @type {() => void} */
   let again = () => {};
   /** What is on screen for each product, kept as long as the same stores show it. @type {Map<string, {sales: Product['sales'], node: HTMLElement}>} */
@@ -67,14 +67,9 @@ export function resultsView({ box, all, limit, covered, rest }) {
   // sideways: a copy of it, laid over it, follows that frame.
   const copy = el('thead', {}), head = el('thead', {}), rows = el('tbody', {});
   const over = el('div', { className: 'prices-over', ariaHidden: 'true' }, el('table', {}, copy));
-  const frame = el('div', { className: 'prices-frame' }, el('table', {}, head, rows));
+  const frame = el('div', { className: 'prices-frame', ariaLabel: 'Tableau des prix' }, el('table', {}, head, rows));
+  frame.setAttribute('role', 'group');
   frame.addEventListener('scroll', () => { over.scrollLeft = frame.scrollLeft; });
-  // From the keyboard, a price comes out from behind the names of the products or from beyond the edge.
-  frame.addEventListener('focusin', ({ target }) => {
-    if (!(target instanceof HTMLAnchorElement) || !target.matches(':focus-visible')) return;
-    const { left, right } = target.getBoundingClientRect(), from = target.closest('tr')?.cells[0].getBoundingClientRect().right ?? 0, to = frame.getBoundingClientRect().right;
-    if (right > to) frame.scrollLeft += right - to; else if (left < from) frame.scrollLeft += left - from;
-  });
   const table = el('div', { className: 'prices' }, over, frame);
   new ResizeObserver(() => table.style.setProperty('--names-h', `${over.offsetHeight}px`)).observe(over);
   const legend = el('p', { className: 'results-notes', textContent: 'Fond vert : le prix le plus bas. – : absent des résultats de ce magasin.' });
@@ -84,12 +79,27 @@ export function resultsView({ box, all, limit, covered, rest }) {
   shelves.setAttribute('role', 'list');
   const element = el('div', { className: 'results' }, el('div', { className: 'results-tools' }, choices, all), limit, notes, several, single, none);
 
+  /** @param {Element} node */
+  const area = node => node.getBoundingClientRect();
+  /** From where a product is in view: in the table, the names of the stores cover it too. @param {Element} node @param {number} top */
+  const from = (node, top) => table.contains(node) ? Math.max(top, area(over).bottom) : top;
+  // From the keyboard, what takes the focus comes out from behind what covers it, whatever the browser does of it.
+  element.addEventListener('focusin', ({ target }) => {
+    if (changing || !(target instanceof HTMLElement) || !target.matches(':focus-visible')) return;
+    const { top, bottom, left, right } = area(target), window = free(), first = from(target, window.top);
+    if (top < first) scrollBy({ top: top - first, behavior: 'instant' });
+    else if (bottom > window.bottom) scrollBy({ top: Math.min(bottom - window.bottom, top - first), behavior: 'instant' });
+    const names = target.closest('tr')?.cells[0];
+    if (!names || names.contains(target)) return;
+    if (right > area(frame).right) frame.scrollLeft += right - area(frame).right; else if (left < area(names).right) frame.scrollLeft += left - area(names).right;
+  });
+
   /** @param {Product} product */
   const label = product => {
-    const { offer } = product.sales[0], input = boxes.get(product.id) ?? box(product);
-    boxes.set(product.id, input);
+    const { offer } = product.sales[0], input = boxes.get(product.key) ?? box(product);
+    boxes.set(product.key, input);
     return el('label', {}, input, el('span', {}, el('strong', { textContent: offer.name }), ' ',
-      el('small', { textContent: [offer.brand, offer.quantity.replaceAll(' ', '\u00a0')].filter(Boolean).join(' · '), title: offer.ean ? `EAN ${offer.ean}` : `Référence ${offer.reference}` })));
+      el('small', { textContent: [offer.brand, offer.quantity.length > 12 ? offer.quantity : offer.quantity.replaceAll(' ', '\u00a0')].filter(Boolean).join(' · '), title: offer.ean ? `EAN ${offer.ean}` : [`Référence ${offer.reference}`, offer.ean_options.length ? `EAN possibles : ${offer.ean_options.join(', ')}` : ''].filter(Boolean).join(' · ') })));
   };
 
   /** @param {Product} product @param {ReturnType<typeof shopNames>} names */
@@ -108,7 +118,7 @@ export function resultsView({ box, all, limit, covered, rest }) {
 
   /** @param {readonly Store[]} columns @param {ReturnType<typeof shopNames>} names */
   const header = (columns, names) => el('tr', {}, el('th', { scope: 'col', textContent: 'Produit' }), ...columns.map(store =>
-    el('th', { scope: 'col', title: fullName(store) }, names.get(storeId(store))?.name ?? store.name, ' ', el('small', { textContent: modeName[store.channel] }))));
+    el('th', { scope: 'col', title: fullName(store) }, el('span', { textContent: names.get(storeId(store))?.name ?? store.name }), ' ', el('small', { textContent: modeName[store.channel] }))));
 
   /** @param {Product} product @param {readonly Store[]} columns */
   const row = (product, columns) => {
@@ -135,35 +145,47 @@ export function resultsView({ box, all, limit, covered, rest }) {
     return made;
   };
 
-  /** @param {string} id */
-  const find = id => [.../** @type {NodeListOf<HTMLElement>} */ (element.querySelectorAll('[data-product]'))].find(node => node.dataset.product === id);
+  /** What shows a product, in the order of the page. */
+  const shown = () => [.../** @type {NodeListOf<HTMLElement>} */ (element.querySelectorAll('[data-product]'))];
+  /** The products that the visitor has before them, to keep in place: the one that has the focus, or else all those entirely in
+   * view, or else the one most in view. None as long as what is above the results is in view: they may grow under it.
+   * @param {HTMLElement | null | undefined} on */
+  const inView = on => {
+    const { top, bottom } = free();
+    /** @param {Element} node */
+    const visible = node => Math.min(area(node).bottom, bottom) - Math.max(area(node).top, from(node, top));
+    if (on && visible(on) > 0) return [on];
+    if (area(element).top > top + 48) return [];
+    const near = shown().filter(node => visible(node) > 0), whole = near.filter(node => visible(node) > area(node).height - 2);
+    return whole.length ? whole : near.sort((a, b) => visible(b) - visible(a)).slice(0, 1);
+  };
 
   return {
     element,
     /** The products in the order of the page. @type {readonly Product[]} */
     products: [],
     /**
-     * @param {readonly import('./selection.js').Shown[]} shown @param {readonly Store[]} stores All of them, for their names.
+     * @param {readonly import('./selection.js').Shown[]} answers @param {readonly Store[]} stores All of them, for their names.
      * @param {string} nothing What to say when no store found anything.
      */
-    show(shown, stores, nothing) {
-      again = () => this.still(() => this.show(shown, stores, nothing));
-      const { shared, alone } = byProduct(shown), names = shopNames(stores);
+    show(answers, stores, nothing) {
+      again = () => this.still(() => this.show(answers, stores, nothing));
+      const { shared, alone } = byProduct(answers), names = shopNames(stores);
       this.products = [...shared, ...alone.flatMap(({ products }) => products)];
       /** @type {typeof nodes} */
       const next = new Map();
       /** @param {string} kind @param {(product: Product) => HTMLElement} make @returns {(product: Product) => HTMLElement} */
       const keep = (kind, make) => product => {
-        const key = `${kind} ${product.id}`, old = nodes.get(key);
+        const key = `${kind} ${product.key}`, old = nodes.get(key);
         const same = old && old.sales.length === product.sales.length && old.sales.every(({ offer }, i) => offer === product.sales[i].offer);
         const node = same ? old.node : make(product);
-        node.dataset.product = product.id;
+        node.dataset.product = product.key;
         next.set(key, { sales: product.sales, node });
         return node;
       };
 
       choices.hidden = several.hidden = !shared.length;
-      const inTable = view === 'table', columns = shown.map(s => s.store).filter(store => shared.some(p => p.sales.some(s => s.store === store)));
+      const inTable = view === 'table', columns = answers.map(s => s.store).filter(store => shared.some(p => p.sales.some(s => s.store === store)));
       shelves.hidden = inTable; table.hidden = legend.hidden = !inTable;
       place(shelves, inTable ? [] : shared.map(keep('shelf', product => shelf(product, names))));
       table.style.setProperty('--shops', String(columns.length));
@@ -171,7 +193,7 @@ export function resultsView({ box, all, limit, covered, rest }) {
       place(rows, inTable ? shared.map(keep(`row ${columns.map(storeId)}`, product => row(product, columns))) : []);
 
       single.hidden = !alone.length;
-      title.textContent = shown.length > 1 ? 'Dans un seul magasin' : 'Résultats';
+      title.textContent = answers.length > 1 ? 'Dans un seul magasin' : 'Résultats';
       place(lists, alone.map(({ store, products }) => {
         const { node, title, list } = fold(store);
         title.textContent = `${names.get(storeId(store))?.name ?? store.name} · ${modeName[store.channel]} (${products.length})`;
@@ -180,39 +202,43 @@ export function resultsView({ box, all, limit, covered, rest }) {
         return node;
       }));
       nodes = next;
-      const ids = new Set(this.products.map(p => p.id));
-      for (const id of [...boxes.keys()]) if (!ids.has(id)) boxes.delete(id);
+      const keys = new Set(this.products.map(p => p.key));
+      for (const key of [...boxes.keys()]) if (!keys.has(key)) boxes.delete(key);
 
       /** @param {string} id */
       const retailer = id => BRANDS.find(b => b.id === id)?.name ?? id;
-      const numbered = new Set(shown.length > 1 ? shown.filter(s => s.result.items.some(offer => !offer.ean)).map(s => retailer(s.store.brand)) : []);
-      const loose = new Set(shown.filter(s => s.result.catalogue && s.result.items.length).map(s => retailer(s.store.brand)));
+      const numbered = new Set(answers.length > 1 ? answers.filter(s => s.result.items.some(offer => offer.reference)).map(s => retailer(s.store.brand)) : []);
+      const loose = new Set(answers.filter(s => s.result.catalogue && s.result.items.length).map(s => retailer(s.store.brand)));
       notes.replaceChildren(...(this.products.length ? [
         'Touchez un prix pour voir le produit sur le site du magasin.',
         ...[...loose].map(name => `${name} : prix du catalogue, mode de commande et créneau à confirmer.`),
-        ...[...numbered].map(name => `${name} ne donne pas le code-barres : ses produits ne sont rapprochés qu’entre magasins ${name}.`),
+        ...[...numbered].map(name => `${name} a ses propres numéros de produits : ils ne sont rapprochés qu’entre magasins ${name}.`),
       ] : []).map(textContent => el('p', { textContent })));
       none.textContent = this.products.length ? '' : nothing;
     },
     /**
-     * Makes a change without moving what the visitor is looking at nor taking the focus from it: a product may go up the
-     * page when another store has it too.
+     * Makes a change without moving what the visitor has before them nor taking the focus from it: a product may go up the
+     * page when another store has it too. When they do not all move together, most of them stay.
      * @param {() => void} change
      */
     still(change) {
-      const line = covered(), held = document.activeElement, inside = held instanceof HTMLElement && element.contains(held) ? held : null;
-      const on = /** @type {HTMLElement | null | undefined} */ (inside?.closest('[data-product]'))?.dataset.product ?? '';
-      // As long as the top of the results is in view, they may grow under it.
-      const seen = element.getBoundingClientRect().top >= line ? undefined
-        : [.../** @type {NodeListOf<HTMLElement>} */ (element.querySelectorAll('[data-product]'))].find(node => node.getBoundingClientRect().bottom > line);
-      const id = seen?.dataset.product, top = seen?.getBoundingClientRect().top ?? 0;
-      change();
-      const now = id === undefined ? undefined : find(id);
-      if (now) scrollBy({ top: now.getBoundingClientRect().top - top, behavior: 'instant' });
-      if (inside && (!inside.isConnected || document.activeElement !== inside)) {
-        const target = inside.isConnected ? inside : find(on)?.querySelector('input');
+      if (changing) { change(); return; }
+      changing = true;
+      try {
+        const held = document.activeElement, inside = held instanceof HTMLElement && element.contains(held) ? held : null;
+        const on = /** @type {HTMLElement | null | undefined} */ (inside?.closest('[data-product]')), key = on?.dataset.product;
+        const before = inView(on).map(node => /** @type {const} */ ([node.dataset.product, area(node).top]));
+        change();
+        const now = new Map(shown().map(node => [node.dataset.product, node]));
+        const moves = before.flatMap(([key, top]) => { const node = now.get(key); return node?.getClientRects().length ? [Math.round(area(node).top - top)] : []; });
+        /** @param {number} move */
+        const like = move => moves.filter(m => m === move).length;
+        const move = moves.reduce((most, m) => like(m) > like(most) ? m : most, moves[0] ?? 0);
+        if (move) scrollBy({ top: move, behavior: 'instant' });
+        if (!inside || (document.activeElement === inside && inside.getClientRects().length)) return;
+        const target = inside.getClientRects().length ? inside : now.get(key)?.querySelector('input');
         if (target) target.focus({ preventScroll: true }); else rest();
-      }
+      } finally { changing = false; }
     },
   };
 }

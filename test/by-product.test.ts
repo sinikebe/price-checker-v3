@@ -30,6 +30,15 @@ describe('the results product by product', () => {
     expect(shared.map(p => [p.id, p.sales.length])).toEqual([['auchan:C1', 2]]);
     expect(alone.map(s => s.store.key)).toEqual(['u1']);
   });
+  it('does not merge two products that two stores of a retailer gave the same number of their own', () => {
+    const two = store('coursesu', 'u2'), number = '2000000000015';
+    const { shared, alone } = byProduct([shows(u, offer(number, 9, { name: 'Rôti de porc' })), shows(two, offer(number, 3, { name: 'Tarte aux pommes' }))]);
+    expect(shared).toEqual([]);
+    // One tick still keeps both, as the selection knows them by their number alone.
+    expect(new Set(alone.flatMap(s => s.products.map(p => p.id))).size).toBe(1);
+    expect(new Set(alone.flatMap(s => s.products.map(p => p.key))).size).toBe(2);
+    expect(byProduct([shows(u, offer(number, 9, { name: 'Rôti de porc' })), shows(two, offer(number, 8, { name: 'Rôti de Porc' }))]).shared).toHaveLength(1);
+  });
   it('takes one offer per store for a product that it names twice: the last, as a tick does', () => {
     const { shared, alone } = byProduct([shows(drive, own('C1', 1), own('C1', 2, { ean: A }))]);
     expect(shared).toEqual([]);
@@ -41,7 +50,7 @@ describe('the results product by product', () => {
 });
 
 describe('comparing the prices of a product', () => {
-  const rank = (...prices: (number | null)[]) => compare({ id: A, sales: prices.map((price, i) => ({ store: store('coursesu', `u${i}`), offer: offer(A, price) })) }).map(s => [s.cents, s.rank, s.more]);
+  const rank = (...prices: (number | null)[]) => compare({ id: A, key: A, sales: prices.map((price, i) => ({ store: store('coursesu', `u${i}`), offer: offer(A, price) })) }).map(s => [s.cents, s.rank, s.more]);
   it('sorts them, with what each costs above the lowest, to the cent', () => {
     expect(rank(2.35, 2.49, null, 2.29)).toEqual([[229, 'best', 0], [235, 'more', 6], [249, 'more', 20], [null, '', 0]]);
   });

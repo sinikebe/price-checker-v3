@@ -15,6 +15,24 @@ export function shopsLabel(total, answered) {
   return `${answered} magasin${answered > 1 ? 's' : ''} sur ${total} ${answered > 1 ? 'ont' : 'a'} répondu`;
 }
 
+/** What the results on screen say at a glance: a list may be empty, or hold only a part of what the shop sells.
+ * @param {readonly import('./products.js').Results[]} results */
+export function shopsNote(results) {
+  const empty = results.filter(r => !r.items.length).length, partial = results.filter(r => r.partial && r.items.length).length;
+  return [empty && `${empty} sans produit`, partial && `${partial} liste${partial > 1 ? 's' : ''} partielle${partial > 1 ? 's' : ''}`].filter(Boolean).join(' · ');
+}
+
+/** What is said when no shop shows a product, never more than what is known: some may not have answered, or may have
+ * given products that could not be read.
+ * @param {string} query @param {number} total @param {readonly import('./products.js').Results[]} results Of those that answered. */
+export function nothingFound(query, total, results) {
+  if (!results.length || results.some(r => r.items.length)) return '';
+  const skipped = results.reduce((sum, r) => sum + r.skipped, 0);
+  if (skipped) return `Aucun produit à montrer pour « ${query} » : ${skipped === 1 ? 'une référence écartée, faute d’informations sûres' : `${skipped} références écartées, faute d’informations sûres`}.`;
+  const where = total === 1 ? 'votre magasin' : results.length === total ? 'vos magasins' : results.length === 1 ? 'le seul magasin qui a répondu' : 'les magasins qui ont répondu';
+  return `Aucun produit trouvé pour « ${query} » dans ${where}.`;
+}
+
 /** What a search over `total` shops says at its end, when `missing` of them gave no answer.
  * @param {number} total @param {number} missing */
 export function searchEnd(total, missing) {

@@ -70,12 +70,13 @@ export function removeReference(selection, id) {
  * @returns {{selection: readonly Reference[], left: number}}
  */
 export function tickAll(selection, products) {
-  let left = 0;
+  /** @type {Set<string>} */
+  const left = new Set();
   for (const { id, sales: [{ store, offer }] } of products) {
     selection = addReference(selection, store.brand, offer);
-    if (!selection.some(r => r.id === id)) left++;
+    if (!selection.some(r => r.id === id)) left.add(id);
   }
-  return { selection, left };
+  return { selection, left: left.size };
 }
 
 /** The selection without what is on screen: what another search ticked stays.

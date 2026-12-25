@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {findProducts,shopsLabel} from '../public/app/product-search.js';
+import {findProducts,nothingFound,shopsLabel,shopsNote} from '../public/app/product-search.js';
 import type {ProbeHost,ProbeMessage,ExtensionInfo} from '../public/app/extension-probe.js';
 import type {Store} from '../public/app/stores.js';
 const store:Store={brand:'auchan',key:'id-1',name:'Auchan Exemple',address:'1 rue Exemple 75001 Paris',channel:'drive',identification:'store_id',services:['Drive'],distance_km:1,searched_from:'75001 Paris'};
@@ -36,5 +36,18 @@ describe('the name of the list of the stores',()=>{
  it('counts those that answered, and only them',()=>{
   expect([[1,0],[1,1],[5,0],[5,1],[5,3],[5,5]].map(([total,answered])=>shopsLabel(total!,answered!))).toEqual(['Votre magasin','Votre magasin a répondu','Vos 5 magasins',
    '1 magasin sur 5 a répondu','3 magasins sur 5 ont répondu','Vos 5 magasins ont répondu']);
+ });
+ const got=(count:number,skipped=0,partial=false)=>({items:Array.from({length:count},()=>({ean:'',ean_options:[],reference:'C1',name:'Lait',brand:'',quantity:'',url:'https://www.example.com/',price:1,available:true,unit_price_label:''})),skipped,partial,catalogue:false,observedAt:'2026-12-25T10:00:00.000Z'});
+ it('says which lists are empty or partial',()=>{
+  expect([[],[got(2)],[got(0),got(3,0,true)],[got(0,2,true),got(0),got(1,1,true),got(1,1,true)]].map(shopsNote)).toEqual(['','','1 sans produit · 1 liste partielle','2 sans produit · 2 listes partielles']);
+ });
+ it('never says more than what is known when there is nothing to show',()=>{
+  expect(nothingFound('lait',3,[])).toBe('');
+  expect(nothingFound('lait',3,[got(0),got(1)])).toBe('');
+  expect(nothingFound('lait',1,[got(0)])).toMatch(/dans votre magasin\.$/);
+  expect(nothingFound('lait',2,[got(0),got(0)])).toMatch(/dans vos magasins\.$/);
+  expect(nothingFound('lait',3,[got(0)])).toMatch(/dans le seul magasin qui a répondu\.$/);
+  expect(nothingFound('lait',3,[got(0),got(0)])).toMatch(/dans les magasins qui ont répondu\.$/);
+  expect(nothingFound('lait',2,[got(0,12),got(0)])).toMatch(/12 références écartées/);
  });
 });

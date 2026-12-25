@@ -342,6 +342,8 @@ main.aisle { max-width: 52rem; }
 
 /* Products page: the stores one line each, then the products they show. */
 main.shelves-page { max-width: 64rem; }
+/* The page keeps in place what the visitor looks at while the stores answer: two of them doing it would undo each other. */
+body:has(pc-shelves) { overflow-anchor: none; }
 /* What stays at the top of the window. */
 pc-shelves { display: block; --over: calc(var(--header-h) + var(--search-h, 0px) - 2px); }
 /* As tall with « Arrêter » as with the search button, so that the page does not move when one replaces the other. */
@@ -454,6 +456,7 @@ pc-shelves { display: block; --over: calc(var(--header-h) + var(--search-h, 0px)
 .shops .step { flex: 1 0 100%; }
 .shops-fold { margin-top: 0.75rem; padding: 0 0.9rem; background: var(--surface); border-radius: 0.6rem; }
 .shops-fold summary { padding: 0.6rem 0; font-weight: 600; cursor: pointer; }
+.shops-fold small { display: inline-block; font-size: 0.85rem; font-weight: 400; color: var(--muted); }
 .shops-fold + .shops { padding: 0 0.9rem; }
 .shops-fold + .shops > :first-child { border-top: 0; }
 
@@ -469,8 +472,9 @@ pc-shelves { display: block; --over: calc(var(--header-h) + var(--search-h, 0px)
 .price, .price-sign { color: var(--text); text-decoration: none; }
 :is(.price, .price-sign):hover strong { text-decoration: underline; }
 .results .away { font-size: 0.85rem; color: var(--muted); }
-.results-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 1rem; }
-.view-choice { display: flex; gap: 0.25rem; padding: 0.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.6rem; }
+.results-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; min-height: 2.9rem; margin-top: 1rem; }
+.results-tools:not(:has(> :not([hidden]))) { display: none; }
+.view-choice { display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.6rem; }
 .view-choice button { padding: 0.35rem 0.8rem; font-weight: 600; color: var(--accent); background: none; border: 0; border-radius: 0.4rem; }
 .view-choice button[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); }
 .tick-all { margin-left: auto; }
@@ -525,6 +529,8 @@ pc-shelves { display: block; --over: calc(var(--header-h) + var(--search-h, 0px)
 .prices :is(th, td) { padding: 0.45rem 0.2rem; text-align: center; overflow-wrap: anywhere; }
 .prices :is(th:first-child) { position: sticky; left: 0; z-index: 1; width: 8.2rem; padding-inline: 0.5rem 0.3rem; text-align: left; font-weight: 400; background: var(--surface); }
 .prices thead :is(th, th:first-child) { font-size: 0.85rem; font-weight: 700; color: var(--on-accent); background: var(--accent); }
+/* A long name keeps room for the rows. The whole of it is in the list of the stores. */
+.prices thead span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; line-height: 1.2; }
 .prices thead small { display: block; font-size: 0.8rem; font-weight: 400; }
 .prices tbody :is(th, td) { border-bottom: 1px solid var(--line); }
 .prices tbody tr:last-child > * { border-bottom: 0; }
