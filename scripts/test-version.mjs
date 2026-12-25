@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { affectsProduct, nextVersion, parseVersion, recordVersion, showVersion } from './version.mjs';
+import { affectsProduct, nextVersion, parseVersion, recordVersion, showVersion, taggedVersion } from './version.mjs';
 import { siteVersion, verifyRecordedVersion } from './build-site.mjs';
 
 test('dev increments patch, main increments minor, major is explicit on main', () => {
@@ -46,7 +46,11 @@ test('Git history records actual commits, handles retries and rejects stale even
   const old = event(first);
   assert.equal(recordVersion(old, ['src/index.ts']).version, '0.0.1');
   assert.equal(recordVersion(old, ['src/index.ts']).tag, '');
+  assert.equal(taggedVersion('dev', first), '0.0.1');
+  assert.equal(taggedVersion('main', first), '', 'a dev tag does not name a main release');
+  assert.throws(() => taggedVersion('dev', 'HEAD'), /Invalid commit/);
   const missed = commit();
+  assert.equal(taggedVersion('dev', missed), '', 'a commit without its own tag has to be asked for');
   const latest = commit();
   assert.equal(recordVersion(event(latest), ['public/index.html']).version, '0.0.2');
   git('checkout', '-q', missed);

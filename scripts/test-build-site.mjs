@@ -28,7 +28,17 @@ test('missing, failed, malformed or rate-limited tracking never invents a deploy
   await assert.rejects(awaitRecordedVersion(sha, { request: async () => response([]), attempts: 1 }), /not finished/);
   await assert.rejects(awaitRecordedVersion(sha, { request: async () => response([{ ...status(), state: 'failure' }]) }), /tracking failed/);
   await assert.rejects(awaitRecordedVersion(sha, { request: async () => response([status('no-version')]) }), /Invalid recorded/);
-  await assert.rejects(awaitRecordedVersion(sha, { request: async () => ({ ok: false, status: 403 }) }), /HTTP 403/);
+  let waits = 0;
+  await assert.rejects(awaitRecordedVersion(sha, { request: async () => ({ ok: false, status: 403 }), pause: async () => { waits++; }, attempts: 3 }), /HTTP 403/);
+  await assert.rejects(awaitRecordedVersion(sha, { request: async () => { throw new Error('timed out'); }, pause: async () => { waits++; }, attempts: 3 }), /status: timed out/);
+  assert.equal(waits, 4);
+});
+
+test('one refused or lost answer does not stop the build', async () => {
+  const answers = [() => ({ ok: false, status: 403 }), () => { throw new Error('timed out'); }, () => response([]), () => response([status('0.0.3')])];
+  let waits = 0;
+  assert.equal(await awaitRecordedVersion(sha, { request: async () => answers.shift()(), pause: async () => { waits++; } }), '0.0.3');
+  assert.equal(waits, 3);
 });
 
 test('both pages get the same static footer and offline version; rebuilds preserve sources', async t => {

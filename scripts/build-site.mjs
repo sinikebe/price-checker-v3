@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } f
 import { resolve, join, relative, isAbsolute, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { parseVersion, showVersion } from './version.mjs';
+import { parseVersion, showVersion, taggedVersion } from './version.mjs';
 import { writeManifest } from './sw-manifest.mjs';
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
@@ -14,13 +14,20 @@ const REPOSITORY = 'sinikebe/price-checker-v3';
 // when a docs-only merge deliberately keeps its previous version.
 export async function awaitRecordedVersion(sha, { request = fetch, pause = sleep, attempts = 18 } = {}) {
   if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('Invalid build commit');
+  let problem = '';
   for (let attempt = 0; attempt < attempts; attempt++) {
-    const response = await request(`https://api.github.com/repos/${REPOSITORY}/commits/${sha}/statuses?per_page=100`, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'price-checker-build' },
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!response.ok) throw new Error(`Cannot read version status: HTTP ${response.status}`);
-    const statuses = await response.json();
+    // The build shares its address with others: one refused or lost answer is not the end, the next one may come.
+    /** @type {{context: string, state: string, description?: string}[]} */
+    let statuses = [];
+    problem = '';
+    try {
+      const response = await request(`https://api.github.com/repos/${REPOSITORY}/commits/${sha}/statuses?per_page=100`, {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'price-checker-build' },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (response.ok) statuses = await response.json();
+      else problem = `HTTP ${response.status}`;
+    } catch (error) { problem = error instanceof Error ? error.message : 'no answer'; }
     const status = statuses.find(item => item.context === 'price-checker/version');
     if (status?.state === 'success') {
       const version = status.description?.match(/^Version (\d+\.\d+\.\d+)$/)?.[1];
@@ -31,6 +38,7 @@ export async function awaitRecordedVersion(sha, { request = fetch, pause = sleep
     if (status && ['error', 'failure'].includes(status.state)) throw new Error('Version tracking failed');
     if (attempt + 1 < attempts) await pause(10_000);
   }
+  if (problem) throw new Error(`Cannot read version status: ${problem}`);
   throw new Error('Version tracking is not finished; retry the build after the post-merge workflow succeeds.');
 }
 
@@ -51,7 +59,8 @@ export async function siteVersion() {
   if (!branch) throw new Error('Cannot determine build branch');
   if (process.env.WORKERS_CI_COMMIT_SHA && process.env.WORKERS_CI_COMMIT_SHA !== sha) throw new Error('Build commit does not match checkout');
   if (process.env.WORKERS_CI && ['dev', 'main'].includes(branch)) {
-    const version = await awaitRecordedVersion(sha);
+    // Most often its tag is already there: nothing to ask.
+    const version = taggedVersion(branch, sha) || await awaitRecordedVersion(sha);
     git('fetch', '--tags', 'origin');
     verifyRecordedVersion(version, sha, branch);
     return version;

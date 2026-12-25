@@ -53,6 +53,12 @@ export function showVersion(branch, ref = 'HEAD') {
   const count = git('rev-list', '--count', '--first-parent', ref, '--not', ...bases, '--');
   return `${current.join('.')}-b${count}`;
 }
+const inChannel = branch => item => branch === 'main' ? item.parts[2] === 0 : item.parts[2] > 0;
+/** The version whose tag is on this very commit, or ''. A documentation-only merge has none: it keeps the former version. */
+export function taggedVersion(branch, commit) {
+  if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error('Invalid commit');
+  return versions('--points-at', commit).filter(inChannel(branch)).at(-1)?.parts.join('.') ?? '';
+}
 export function recordVersion(event, files) {
   const pr = event.pull_request;
   if (!pr?.merged) throw new Error('A merged pull request is required.');
@@ -62,13 +68,12 @@ export function recordVersion(event, files) {
   if (!/^[a-f0-9]{40}$/.test(commit) || git('rev-parse', 'HEAD') !== commit) throw new Error('Checkout the exact merged commit first.');
   if (!Array.isArray(files) || !files.every(path => typeof path === 'string')) throw new Error('Invalid changed files');
   const all = history();
-  const sameChannel = item => branch === 'main' ? item.parts[2] === 0 : item.parts[2] > 0;
-  const existing = versions('--points-at', commit).filter(sameChannel).at(-1);
-  if (existing) return { version: existing.parts.join('.'), tag: '', reason: 'already_recorded' };
+  const existing = taggedVersion(branch, commit);
+  if (existing) return { version: existing, tag: '', reason: 'already_recorded' };
   const current = all.at(-1)?.parts.join('.') ?? '0.0.0';
   const version = nextVersion(current, branch, files, (pr.labels ?? []).map(label => label.name));
   if (!version) return { version: showVersion(branch, commit), tag: '', reason: 'unchanged' };
-  const latest = all.filter(sameChannel).at(-1);
+  const latest = all.filter(inChannel(branch)).at(-1);
   if (latest) {
     const ancestor = spawnSync('git', ['merge-base', '--is-ancestor', commit, latest.tag]);
     if (ancestor.status === 0) throw new Error('A newer merge is already versioned; reconcile this delayed event manually.');
