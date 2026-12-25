@@ -1,7 +1,7 @@
 // @ts-check
 /* One article of the basket, opened: its name, the quantity wanted, its references with the prices read for
  * them, and the way to take them out. */
-import { MAX_NAME, articleName, storesWithoutPrice } from './basket.js';
+import { MAX_NAME, articleAddress, articleName, storesWithoutPrice } from './basket.js';
 import { contentLine, needForm } from './basket-quantity.js';
 import { closeFromOutside, el } from './dom.js';
 import { amountLabel, contentOf, packagesFor } from './quantity.js';
@@ -170,7 +170,7 @@ export function articleSheet(actions) {
     const without = storesWithoutPrice(article, stores).map(store => `${store.name} (${`${modeName[store.channel]} ${areaOf(store)}`.trim()})`);
     missing.hidden = !without.length;
     unseen.textContent = `Aucun prix lu chez ${without.join(', ')}. `;
-    search.href = `/produits?q=${encodeURIComponent(article.name)}`;
+    search.href = articleAddress(article);
   };
   // The page may have stayed open for days: ages are worked out again when the visitor comes back to it.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) draw(true); });

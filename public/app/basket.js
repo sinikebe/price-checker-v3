@@ -2,6 +2,7 @@
 /* The basket: articles, each made of references the visitor considers equivalent, with the prices already
  * read while searching. Nothing here asks a shop for anything. No DOM and no storage here, so it can be
  * tested on its own. */
+import { searchKey } from './price-cache.js';
 import { readNeed } from './quantity.js';
 import { MAX_REFERENCES, observe, readReferences } from './selection.js';
 import { areaOf, record, storeId, text } from './stores.js';
@@ -9,8 +10,8 @@ import { normalize } from './text.js';
 
 /** @typedef {import('./selection.js').Reference} Reference */
 /** @typedef {import('./stores.js').Store} Store */
-/** `need` is the quantity wanted, when the visitor said one.
- * @typedef {{id: string, name: string, need?: import('./quantity.js').Need, references: readonly Reference[]}} Article */
+/** `search` is what was searched to fill it last, when it is known; `need` is the quantity wanted, when the visitor said one.
+ * @typedef {{id: string, name: string, search?: string, need?: import('./quantity.js').Need, references: readonly Reference[]}} Article */
 /** @typedef {readonly Article[]} Basket */
 
 /** Where the basket is kept on the device. */
@@ -48,6 +49,15 @@ export function suggestedName(query, references) {
   const name = articleName(query) || articleName(references[0]?.name ?? '');
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
+
+/** What to search to find an article again. @param {Pick<Article, 'name' | 'search'>} article */
+export const searchOf = article => article.search ?? article.name;
+
+/** The searches that the articles open on, as a cache names them. @param {Basket} basket */
+export const searchesOf = basket => new Set(basket.map(article => searchKey(searchOf(article))));
+
+/** The search page opened on an article. @param {Article} article */
+export const articleAddress = article => `/produits?q=${encodeURIComponent(searchOf(article))}&article=${encodeURIComponent(article.id)}`;
 
 /** The article these references most likely complete: one that already holds one of them, otherwise the one
  * with that name. @param {Basket} basket @param {string} name @param {readonly Reference[]} references */
@@ -92,6 +102,26 @@ function changed(basket, id, change) {
 /** @param {Basket} basket @param {string} id @param {readonly Reference[]} references */
 export function addReferences(basket, id, references) {
   return changed(basket, id, article => (hasRoom(article, references) ? { ...article, references: merged(article.references, references) } : article));
+}
+
+/** The basket with an article holding these references and no other. What the visitor said of those it had stays, and the
+ * latest price of each store. The same basket without any: an article is only taken out on purpose.
+ * @param {Basket} basket @param {string} id @param {readonly Reference[]} references */
+export function replaceReferences(basket, id, references) {
+  const ids = new Set(references.map(r => r.id));
+  return ids.size ? changed(basket, id, article => ({ ...article, references: merged(article.references.filter(r => ids.has(r.id)), references).slice(0, MAX_REFERENCES) })) : basket;
+}
+
+/** Whether an article holds these references and no other. @param {Article} article @param {readonly Reference[]} references */
+export function holdsOnly(article, references) {
+  return article.references.length === references.length && references.every(r => article.references.some(own => own.id === r.id));
+}
+
+/** The basket with what was searched to fill an article, or without it. @param {Basket} basket @param {string} id
+ * @param {string | undefined} search */
+export function setSearch(basket, id, search) {
+  if (basket.find(a => a.id === id)?.search === search) return basket;
+  return changed(basket, id, ({ search: _, ...article }) => (search ? { ...article, search } : article));
 }
 
 /** @param {Basket} basket @param {string} id @param {string} raw */
@@ -180,7 +210,7 @@ export function readBasket(raw) {
     if (articles.size >= MAX_ARTICLES) break;
     if (!record(item) || !text(item.id, 60) || articles.has(item.id) || !text(item.name, MAX_NAME)) continue;
     const references = readReferences(item.references), need = readNeed(item.need);
-    if (references.length) articles.set(item.id, { id: item.id, name: item.name, ...(need && { need }), references });
+    if (references.length) articles.set(item.id, { id: item.id, name: item.name, ...(text(item.search, 100, 2) && { search: item.search }), ...(need && { need }), references });
   }
   return [...articles.values()];
 }

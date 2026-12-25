@@ -2,8 +2,9 @@
 
 La page Produits utilise les magasins choisis dans les réglages, sans catalogue
 d’exemple ni données OFF. Une saisie ou un lien `?q=mayonnaise` ne contacte aucun
-marchand : il faut valider la recherche. Les résultats restent en mémoire et ne sont
-ni ajoutés d’eux-mêmes au panier ni publiés comme relevés ; seules les références cochées sont gardées.
+marchand : il faut valider la recherche. Les résultats ne sont ni ajoutés d’eux-mêmes au panier ni
+publiés comme relevés. Ils restent en mémoire ; sont gardées les références cochées et les
+[résultats des recherches du panier](#résultats-gardés).
 
 « Rechercher dans mes magasins » consulte les choix séquentiellement (20 au plus
 par lancement). Chaque magasin possède aussi son bouton, dans la [liste des magasins](#affichage-des-résultats). Une interruption arrête
@@ -70,6 +71,40 @@ Décision du 25 décembre 2026 : les résultats se lisent **par produit** et non
   qui sont entièrement visibles. Tant que le haut des résultats est loin sous la recherche, ils se remplissent sans
   que la page défile. Le navigateur fait de même pour le reste (liste des magasins ouverte, fenêtre
   redimensionnée) ; son ancrage est coupé le temps d’un changement que la page compense elle-même.
+
+- **Ancienneté.** Un prix qui n’a pas été lu aujourd’hui porte son âge et sa [couleur](#références-cochées), dans les deux vues.
+
+## Résultats gardés
+
+Un article du panier se rouvre sur sa recherche sans la relancer. Les résultats des recherches dont vient un article du
+panier sont donc gardés sur l’appareil, dans IndexedDB (`price-checker`) : ils sont trop gros pour partager la
+place du panier. Rien n’est envoyé au Worker.
+
+- **Deux sortes d’entrées**, décrites dans `public/app/price-cache.js`. Une **liste** par recherche et par magasin :
+  les produits dans l’ordre du site, liste partielle ou non, date. Un **prix** par produit et par magasin : l’offre
+  affichée et sa date. « Magasin » veut dire enseigne, mode, identifiant et commune livrée. Une recherche garde
+  ses accents : « pâté » et « pâte » ne donnent pas les mêmes produits.
+- **Un prix appartient au produit, pas à la recherche.** Toute recherche qui le retrouve le renouvelle dans toutes les
+  listes où il figure, comme dans le panier. Des prix d’âges différents peuvent donc se côtoyer : chacun a sa date.
+  Une lecture plus ancienne n’en remplace jamais une plus récente.
+- **Relecture.** Ce qui est gardé repasse par les contrôles d’une réponse de l’extension (`readResults`). Seuls les magasins
+  encore choisis sont montrés. Relancée, la recherche les remplace magasin par magasin ; celui qui échoue, ou qui n’a pas
+  encore répondu quand elle s’arrête, retrouve à l’écran ses résultats précédents et le dit sous son nom.
+- **Oubli.** À l’ouverture de la page Produits, les recherches dont aucun article ne vient plus sont effacées, puis les prix
+  qui ne sont dans aucune liste. Jusque-là, « Rétablir » les retrouve.
+- **C’est une copie.** Refusée ou effacée par le navigateur, elle manque sans bloquer : la page propose de lancer la
+  recherche une fois. Son format peut changer sans conversion, en repartant de zéro.
+
+**Vers un cache partagé.** Aucun serveur ne garde de prix aujourd’hui. Pour qu’un cache côté serveur puisse un jour
+compléter celui de l’appareil sans refaire la page :
+
+- la page ne connaît que « garder ce que des magasins viennent de montrer » et « retrouver une recherche pour ces
+  magasins » (`public/app/kept-results.js`), et attend la réponse sans la supposer locale ;
+- les entrées ne disent rien du visiteur : ni article, ni panier, ni adresse cherchée, ni distance. Les envoyer dirait
+  pourtant ce qu’il cherche et où : ce sera à décider avec le serveur ;
+- un prix a son produit, son magasin et sa date : un serveur peut en garder plusieurs dates par produit, et former un
+  historique, là où l’appareil garde la dernière. La date est celle de l’appareil : un serveur devra la vérifier ;
+- ce qui revient d’un cache est contrôlé comme une réponse de l’extension, d’où qu’il vienne.
 
 ## Étapes et mode manuel
 

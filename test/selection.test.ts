@@ -117,6 +117,12 @@ describe('the prices seen while searching', () => {
     expect(later[0]?.prices).toMatchObject([{ price: 1.4, at: '2026-12-24T10:00:00.000Z' }]);
     expect(observe(later, inter, results([offer()]), now)).toBe(later);
   });
+  it('takes the date of a price that has its own', () => {
+    const now = Date.parse('2026-12-25T00:00:00.000Z'), at = '2026-12-23T10:00:00.000Z';
+    const kept = observe(picked, inter, results([offer({ price: 2, at })]), now);
+    expect(kept[0]?.prices).toMatchObject([{ price: 2, at }]);
+    expect(observe(kept, inter, results([offer({ price: 3 })]), now)).toBe(kept);
+  });
   it('reads the same results twice without a change, and does not hold on to a date to come', () => {
     const now = Date.parse('2026-12-22T12:00:00.000Z');
     const seen = observe(picked, inter, results([offer()]), now);

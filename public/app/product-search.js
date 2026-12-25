@@ -1,4 +1,5 @@
 // @ts-check
+import { freshness } from './freshness.js';
 import { record, text } from './stores.js';
 import { parseResults, searchTarget } from './products.js';
 import { follow } from './steps.js';
@@ -31,6 +32,13 @@ export function nothingFound(query, total, results) {
   if (skipped) return `Aucun produit à montrer pour « ${query} » : ${skipped === 1 ? 'une référence écartée, faute d’informations sûres' : `${skipped} références écartées, faute d’informations sûres`}.`;
   const where = total === 1 ? 'votre magasin' : results.length === total ? 'vos magasins' : results.length === 1 ? 'le seul magasin qui a répondu' : 'les magasins qui ont répondu';
   return `Aucun produit trouvé pour « ${query} » dans ${where}.`;
+}
+
+/** What is said of results that were kept: how old they are.
+ * @param {readonly import('./products.js').Results[]} results @param {number} [now] */
+export function keptLabel(results, now = Date.now()) {
+  const dates = results.flatMap(r => r.items.length ? r.items.map(offer => offer.at ?? r.observedAt) : r.observedAt).sort(), [oldest, latest] = [dates[0], dates[dates.length - 1]].map(at => freshness(at, now).label);
+  return `Résultats gardés, lus ${oldest === latest ? latest : `${latest} pour les plus récents, ${oldest} pour les plus anciens`}. Relancez la recherche pour des prix à jour.`;
 }
 
 /** What a search over `total` shops says at its end, when `missing` of them gave no answer.

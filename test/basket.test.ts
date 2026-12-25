@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_ARTICLES, MAX_NAME, addArticle, addReferences, articleLabel, articleName, hasRoom, likelyArticle, observeBasket, putBack, readBasket, removeArticle,
-  removeReferenceOf, renameArticle, setHolds, setNeed, storesWithoutPrice, suggestedName, writeBasket, type Basket } from '../public/app/basket.js';
+import { MAX_ARTICLES, MAX_NAME, addArticle, addReferences, articleAddress, articleLabel, articleName, hasRoom, holdsOnly, likelyArticle, observeBasket, putBack, readBasket, removeArticle,
+  removeReferenceOf, renameArticle, replaceReferences, setHolds, setNeed, setSearch, storesWithoutPrice, suggestedName, writeBasket, type Basket } from '../public/app/basket.js';
 import type { Offer, Results } from '../public/app/products.js';
 import { MAX_REFERENCES, type Reference } from '../public/app/selection.js';
 import { storeId, type Store } from '../public/app/stores.js';
@@ -154,5 +154,37 @@ describe('reading the basket back', () => {
     const raw = JSON.stringify({ v: 1, articles: [null, { ...milk, name: '' }, { ...milk, id: 'e', references: [] }, { ...mayo, cookie: 'private' }, mayo, { ...milk, references: [{ id: 'x' }, ...milk.references] }] });
     expect(readBasket(raw)).toEqual(basket);
     expect(JSON.stringify(readBasket(raw))).not.toContain('private');
+  });
+});
+
+describe('opening an article on its search', () => {
+  it('searches what filled it, or its name when that is not known', () => {
+    expect(articleAddress({ ...mayo, id: 'a&b', search: 'mayo & co' })).toBe('/produits?q=mayo%20%26%20co&article=a%26b');
+    expect(articleAddress(mayo)).toBe('/produits?q=Mayonnaise&article=m');
+  });
+  it('remembers the search, and leaves out one that cannot be one', () => {
+    const found = setSearch(basket, 'm', 'mayo bio');
+    expect(found[0]).toMatchObject({ name: 'Mayonnaise', search: 'mayo bio' });
+    expect(readBasket(writeBasket(found))).toEqual(found);
+    expect(setSearch(found, 'm', 'mayo bio')).toBe(found);
+    expect(setSearch(found, 'm', undefined)).toEqual(basket);
+    expect(setSearch(basket, 'x', 'mayo bio')).toBe(basket);
+    for (const search of ['a', 'a'.repeat(101), 3, 'a\u0000b']) expect(readBasket(JSON.stringify({ v: 1, articles: [{ ...mayo, search }] }))).toEqual([mayo]);
+  });
+  it('holds what is ticked, with what was said of its references and their latest prices', () => {
+    const held = setNeed(setHolds(basket, 'm', 'ean:1', 'g', 470), 'm', { amount: 500, unit: 'g' });
+    const next = replaceReferences(held, 'm', [reference('ean:9'), reference('ean:1', [seen(inter, 2, late)])]);
+    expect(next[0]!.references.map(r => r.id)).toEqual(['ean:1', 'ean:9']);
+    expect(next[0]).toMatchObject({ need: { amount: 500 }, references: [{ holds: { g: 470 }, prices: [{ price: 2 }] }, {}] });
+    expect(next[1]).toBe(milk);
+  });
+  it('is never emptied that way', () => {
+    expect(replaceReferences(basket, 'm', [])).toBe(basket);
+    expect(replaceReferences(basket, 'x', [reference('ean:9')])).toBe(basket);
+  });
+  it('knows whether an article holds the same references', () => {
+    expect(holdsOnly(mayo, [...mayo.references].reverse())).toBe(true);
+    expect(holdsOnly(mayo, mayo.references.slice(1))).toBe(false);
+    expect(holdsOnly(mayo, [reference('ean:1'), reference('ean:9')])).toBe(false);
   });
 });

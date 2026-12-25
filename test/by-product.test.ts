@@ -46,13 +46,18 @@ describe('the results product by product', () => {
     expect(shared).toEqual([]);
     expect(alone[0]!.products.map(p => p.sales.map(s => s.offer.price))).toEqual([[2]]);
   });
+  it('dates each price: that of its results, unless a later search renewed it', () => {
+    const renewed = '2026-12-25T18:00:00.000Z';
+    const { shared } = byProduct([shows(u, offer(A)), shows(inter, offer(A, 1, { at: renewed }))]);
+    expect(shared[0]!.sales.map(s => s.at)).toEqual(['2026-12-25T10:00:00.000Z', renewed]);
+  });
   it('has nothing to show for a store that found nothing', () => {
     expect(byProduct([shows(u)])).toEqual({ shared: [], alone: [] });
   });
 });
 
 describe('comparing the prices of a product', () => {
-  const rank = (...prices: (number | null)[]) => compare({ id: A, key: A, sales: prices.map((price, i) => ({ store: store('coursesu', `u${i}`), offer: offer(A, price) })) }).map(s => [s.cents, s.rank, s.more]);
+  const rank = (...prices: (number | null)[]) => compare({ id: A, key: A, sales: prices.map((price, i) => ({ store: store('coursesu', `u${i}`), offer: offer(A, price), at: '2026-12-25T10:00:00.000Z' })) }).map(s => [s.cents, s.rank, s.more]);
   it('sorts them, with what each costs above the lowest, to the cent', () => {
     expect(rank(2.35, 2.49, null, 2.29)).toEqual([[229, 'best', 0], [235, 'more', 6], [249, 'more', 20], [null, '', 0]]);
   });

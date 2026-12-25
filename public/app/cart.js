@@ -1,7 +1,7 @@
 // @ts-check
 /* The cart of the home page, seen from behind its handle as when pushing it. Its handle turns the view
  * down onto what it holds, and back up. It holds the basket saved on the device. */
-import { BASKET_KEY, articleLabel, putBack, referenceLabel, removeArticle, removeReferenceOf, renameArticle, setHolds, setNeed } from "./basket.js";
+import { BASKET_KEY, articleAddress, articleLabel, putBack, referenceLabel, removeArticle, removeReferenceOf, renameArticle, setHolds, setNeed } from "./basket.js";
 import { articleSheet, undoLine } from "./basket-article.js";
 import { basketReadable, changeBasket, savedBasket } from "./basket-store.js";
 import { totalsPanel } from "./basket-totals.js";
@@ -158,18 +158,20 @@ class Cart extends HTMLElement {
     const hold = next => {
       articles = next;
       count.textContent = articleLabel(articles.length);
-      note.textContent = articles.length ? "Touchez un article pour voir ses prix, indiquer la quantité voulue, le renommer ou le supprimer."
+      note.textContent = articles.length ? "Touchez un article pour revoir sa recherche et changer ce qui est coché. Le bouton «\u00a0Modifier\u00a0» ouvre ses prix, sa quantité et son nom, et permet de le supprimer."
         : !basketReadable() ? "Le panier enregistré sur cet appareil ne peut pas être lu."
         : "Votre panier est vide. Cochez des produits dans la recherche, puis ajoutez-les au panier.";
-      const on = items.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.article : undefined;
+      const active = items.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement) : null;
       items.replaceChildren(...articles.map(article => {
-        const button = el("button", { type: "button", className: "cart-item" },
+        // The search it comes from, as it was left. The rest of the article is one button away.
+        const link = el("a", { className: "cart-item", href: articleAddress(article), draggable: false },
           el("span", { className: "item-icon", ariaHidden: "true", textContent: "📦" }),
           el("span", { className: "item-name", textContent: article.name }),
           // On a narrow case, the unit may go under the number.
           ...(article.need ? [el("span", { className: "item-need", textContent: needLabel(article.need).replace("\u00a0", " ") })] : []),
           el("span", { className: "item-quantity", textContent: referenceLabel(article.references.length) }));
-        button.dataset.article = article.id;
+        const button = el("button", { type: "button", className: "secondary item-edit", textContent: "Modifier", ariaLabel: `Modifier ${article.name}` });
+        for (const control of [link, button]) control.dataset.article = article.id;
         button.addEventListener("click", () => {
           const now = articles.find(a => a.id === article.id);
           if (!now) return;
@@ -178,9 +180,9 @@ class Cart extends HTMLElement {
           sheet.open(now, stores);
           tell();
         });
-        return el("li", {}, button);
+        return el("li", {}, link, button);
       }));
-      if (on) [...items.querySelectorAll("button")].find(button => button.dataset.article === on)?.focus({ preventScroll: true });
+      if (active) [.../** @type {NodeListOf<HTMLElement>} */ (items.querySelectorAll(active.localName))].find(control => control.dataset.article === active.dataset.article)?.focus({ preventScroll: true });
       if (sheet.id) sheet.show(articles.find(a => a.id === sheet.id) ?? null);
       compare();
       measure();

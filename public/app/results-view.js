@@ -3,7 +3,8 @@
  * shows is listed under its name. */
 import { byProduct, compare, columnNames, shopNames } from './by-product.js';
 import { el, place } from './dom.js';
-import { euros, modeName } from './reference-item.js';
+import { freshness } from './freshness.js';
+import { age, euros, modeName } from './reference-item.js';
 import { BRANDS } from './retailers.js';
 import { areaOf, storeId } from './stores.js';
 
@@ -24,10 +25,10 @@ const unseen = words => el('span', { className: 'unseen', textContent: words });
 /** What it costs, as a link to its page on the site of the store.
  * @param {import('./by-product.js').Sale} sale @param {string} className @param {...(Node | string)} more */
 const priceLink = ({ store, offer }, className, ...more) => el('a', { className, href: offer.url, target: '_blank', rel: 'noopener noreferrer', title: fullName(store) }, ...more);
-/** @param {import('./by-product.js').Sale} sale @returns {[HTMLElement, string, HTMLElement]} */
-const price = ({ offer }) => offer.available && offer.price !== null
+/** The price, and how old it is unless it was read today. @param {import('./by-product.js').Sale} sale @returns {(HTMLElement | string)[]} */
+const price = ({ offer, at }) => [...(offer.available && offer.price !== null
   ? [el('strong', { textContent: euros.format(offer.price) }), ' ', el('small', { textContent: offer.unit_price_label })]
-  : [el('strong', { className: 'away', textContent: 'Indisponible' }), ' ', el('small', {})];
+  : [el('strong', { className: 'away', textContent: 'Indisponible' }), ' ', el('small', {})]), ...(freshness(at).level === 'today' ? [] : [' ', age(at)])];
 
 /**
  * @param {{box: (product: Product) => HTMLInputElement, all: HTMLElement, limit: HTMLElement, view: () => {top: number, bottom: number}, rest: () => void}} page
@@ -40,6 +41,8 @@ export function resultsView({ box, all, limit, view: free, rest }) {
   let again = () => {};
   /** What is on screen for each product, kept as long as the same stores show it. @type {Map<string, {sales: Product['sales'], node: HTMLElement}>} */
   let nodes = new Map();
+  /** The day they were drawn: the page may stay open for longer, and the prices get older. */
+  let day = '';
   /** The box of each product. It goes with it to another place of the page, with the focus and with what was said on it.
    * @type {Map<string, HTMLInputElement>} */
   const boxes = new Map();
@@ -182,6 +185,8 @@ export function resultsView({ box, all, limit, view: free, rest }) {
     show(answers, stores, nothing) {
       again = pressed => this.still(() => this.show(answers, stores, nothing), pressed);
       const { shared, alone } = byProduct(answers), names = shopNames(stores);
+      const today = new Date().toDateString();
+      if (day !== today) { day = today; nodes = new Map(); }
       this.products = [...shared, ...alone.flatMap(({ products }) => products)];
       /** @type {typeof nodes} */
       const next = new Map();

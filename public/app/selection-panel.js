@@ -1,7 +1,8 @@
 // @ts-check
 /* The bar at the bottom of the products page: how many references are ticked, which ones, at what prices,
- * the way to the basket and the way to start over. With nothing ticked, it says what the basket holds. */
-import { articleLabel } from './basket.js';
+ * the way to the basket and the way to start over. With nothing ticked, it says what the basket holds. On an article of the
+ * basket, what is ticked is what the article holds. */
+import { articleLabel, referenceLabel } from './basket.js';
 import { el } from './dom.js';
 import { referenceItem } from './reference-item.js';
 import { selectionLabel } from './selection.js';
@@ -75,19 +76,21 @@ export function selectionPanel(actions) {
     /** For after what was ticked went into the basket. */
     focusBasket() { focus(basket); },
     /** @param {readonly Reference[]} selection @param {boolean} restorable @param {string} message @param {number} articles What the basket holds.
-     * @param {boolean} added Whether what can be restored was just put into the basket. */
-    show(selection, restorable, message, articles, added) {
+     * @param {boolean} added Whether what can be restored was just put into the basket.
+     * @param {string} article The name of the article that the page is open on, if it is. */
+    show(selection, restorable, message, articles, added, article) {
       shown = selection;
       const idle = !selection.length && (!restorable || added), empty = idle && !articles && !message;
       element.toggleAttribute('data-empty', empty);
       // A status is read out each time it is written: only when it says something new.
-      const label = !idle ? selectionLabel(selection.length) : articles ? `Panier : ${articleLabel(articles)}` : '';
+      const label = article ? `« ${article} »\u00a0: ${referenceLabel(selection.length)}` : !idle ? selectionLabel(selection.length) : articles ? `Panier : ${articleLabel(articles)}` : '';
       if (count.textContent !== label) count.textContent = label;
       if (notice.textContent !== message) notice.textContent = message;
-      add.hidden = clear.hidden = toggle.hidden = !selection.length;
+      add.hidden = clear.hidden = !selection.length || !!article;
+      toggle.hidden = !selection.length;
       restore.hidden = !restorable;
       restore.textContent = added ? 'Annuler l’ajout' : 'Rétablir';
-      basket.hidden = !!selection.length || !articles;
+      basket.hidden = !article && (!!selection.length || !articles);
       if (selection.length) draw(); else unfold(false);
     },
   };

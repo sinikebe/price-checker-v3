@@ -8,9 +8,13 @@ naît de la sélection faite dans la recherche ; aucun rapprochement n’est aut
   sinon le nom de la première. L’article qui contient déjà une des références, sinon
   celui qui porte ce nom, est présélectionné. La sélection est ensuite vidée ;
   « Annuler l’ajout » la rend et retire du panier ce qui vient d’y entrer.
-- **Modifier.** Dans le chariot de l’accueil (`/#panier`), chaque case ouvre son article :
-  nom, quantité voulue, références avec leurs prix, retrait d’une référence, suppression
-  de l’article.
+- **Revoir la recherche.** Dans le chariot de l’accueil (`/#panier`), toucher une case rouvre la recherche dont
+  l’article vient, avec les [résultats gardés](product-search.md#résultats-gardés) et ses références cochées, sans
+  contacter une enseigne. Cocher ou décocher change aussitôt l’article, « Rétablir » l’annule ; la dernière référence ne se
+  décoche pas. Ce qui était coché pour un nouvel article attend, à part. Lancer une autre recherche quitte l’article.
+  Cette recherche est la dernière qui l’a rempli ou, si elle n’est pas connue, son nom.
+- **Modifier.** Le bouton « Modifier » de la case ouvre l’article : nom, quantité voulue, références avec
+  leurs prix, retrait d’une référence, suppression de l’article.
   Retirer la dernière référence supprime l’article. La dernière suppression se rétablit,
   tant que la page reste ouverte.
 - **Prix.** Le panier ne contacte jamais une enseigne. Il garde les prix lus pendant les
@@ -139,7 +143,7 @@ le regard est relevé ou le panier vide.
 identifiant aléatoire, un nom de 80 caractères au plus et une à 50 références, au format
 de la sélection. Limite : 100 articles. Rien n’est envoyé au Worker.
 
-Deux champs facultatifs s’y ajoutent : `need: { amount, unit }` sur l’article et
+Trois champs facultatifs s’y ajoutent : `search`, le texte cherché, et `need: { amount, unit }` sur l’article,
 `holds: { g?, ml?, piece? }`, les réponses du visiteur, sur une référence. Un champ invalide
 est ignoré seul. Un panier enregistré sans eux reste valable.
 
