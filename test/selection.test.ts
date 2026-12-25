@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { freshness } from '../public/app/freshness.js';
 import type { Offer, Results } from '../public/app/products.js';
 import { MAX_REFERENCES, addReference, leftOut, observe, parseReferences, referenceId, removeReference, selectionLabel, sortedPrices, tickAll, untickAll, type Reference } from '../public/app/selection.js';
+import { byProduct } from '../public/app/by-product.js';
 import { storeId, type Store } from '../public/app/stores.js';
 
 const store = (brand: string, key: string, channel: 'drive' | 'delivery' = 'drive'): Store => ({ brand, key, channel, name: `Magasin ${key}`, address: '1 rue Exemple 75001 Paris',
@@ -54,12 +55,16 @@ describe('ticking references', () => {
 
 describe('ticking everything on screen', () => {
   const own = (reference: string) => offer({ ean: '', reference });
-  const shown = [{ store: inter, result: results([offer(), offer({ ean: '3665468403601', available: false, price: null })]) },
-    { store: u, result: results([offer({ name: 'Autre libellé' })]) }, { store: auchan, result: results([own('C1')]) }];
-  const many = (count: number, from = 0) => [{ store: auchan, result: results(Array.from({ length: count }, (_, i) => own(`C${from + i}`))) }];
+  const onScreen = (...stores: [Store, Offer[]][]) => {
+    const { shared, alone } = byProduct(stores.map(([store, items]) => ({ store, result: results(items) })));
+    return [...shared, ...alone.flatMap(({ products }) => products)];
+  };
+  const shown = onScreen([inter, [offer({ ean: '3665468403601', available: false, price: null }), offer()]], [u, [offer({ name: 'Autre libellé' })]], [auchan, [own('C1')]]);
+  const many = (count: number, from = 0) => Array.from({ length: count }, (_, i) => own(`C${from + i}`));
   it('gives what ticking one by one gives, in the order of the screen', () => {
     let byHand: readonly Reference[] = [];
-    for (const { store, result } of shown) for (const item of result.items) byHand = addReference(byHand, store.brand, item);
+    // What several stores show comes first, under the name that the first of them gives it.
+    for (const [brand, item] of [['intermarche', offer()], ['intermarche', offer({ ean: '3665468403601' })], ['auchan', own('C1')]] as const) byHand = addReference(byHand, brand, item);
     expect(byHand.map(r => r.id)).toEqual(['ean:03560070937059', 'ean:03665468403601', 'auchan:C1']);
     expect(tickAll([], shown)).toEqual({ selection: byHand, left: 0 });
   });
@@ -73,16 +78,16 @@ describe('ticking everything on screen', () => {
     expect(untickAll(selection, shown)).toEqual(earlier);
   });
   it('stops at the limit and counts what found no room, each product once', () => {
-    const [first] = many(MAX_REFERENCES + 3);
-    const { selection, left } = tickAll(addReference([], 'intermarche', offer()), [first!, { ...first!, store: store('auchan', 'a2') }]);
+    const items = many(MAX_REFERENCES + 3);
+    const { selection, left } = tickAll(addReference([], 'intermarche', offer()), onScreen([auchan, items], [store('auchan', 'a2'), items]));
     expect(selection).toHaveLength(MAX_REFERENCES);
     expect(left).toBe(4);
-    const full = tickAll(selection, many(2, 1000));
+    const full = tickAll(selection, onScreen([auchan, many(2, 1000)]));
     expect(full.selection).toBe(selection);
     expect(full.left).toBe(2);
     // The one that just fits, and what is ticked already, are not left out.
-    expect(tickAll([], many(MAX_REFERENCES)).left).toBe(0);
-    expect(tickAll(selection, many(5))).toEqual({ selection, left: 0 });
+    expect(tickAll([], onScreen([auchan, many(MAX_REFERENCES)])).left).toBe(0);
+    expect(tickAll(selection, onScreen([auchan, many(5)]))).toEqual({ selection, left: 0 });
   });
   it('says how many were left out', () => {
     expect([0, 1, 12].map(leftOut)).toEqual(['', 'La sélection est limitée à 50 références : 1 n’a pas été ajoutée.', 'La sélection est limitée à 50 références : 12 n’ont pas été ajoutées.']);

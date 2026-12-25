@@ -13,7 +13,7 @@ Réécriture complète de [Price Checker V2](https://github.com/sinikebe/price-c
 Première ébauche :
 
 - une page d'accueil qui présente le principe, avec un chariot en bas de la fenêtre, vu comme quand on le pousse ; sa poignée fait baisser le regard sur le panier du visiteur, enregistré sur son appareil, sur ce qu'il coûte dans chaque magasin choisi et sur ce qu'il coûte réparti entre eux ;
-- une page de recherche de produits (`/produits`) sur les sites des magasins choisis, par l’extension : un bloc par magasin et mode, prix du contenant, prix unitaire affiché par le site et disponibilité ;
+- une page de recherche de produits (`/produits`) sur les sites des magasins choisis, par l’extension : chaque produit une seule fois avec ses prix dans chaque magasin et mode, sur des rayons ou dans un tableau, prix du contenant, prix unitaire affiché par le site et disponibilité ;
 - un volet de réglages, accessible depuis toutes les pages, où l'on cherche et choisit ses magasins, enseigne par enseigne ;
 - pendant une recherche, l'étape où en est l'extension et ce que le visiteur doit faire dans l'onglet du magasin ; un [mode manuel](docs/product-search.md#étapes-et-mode-manuel) lui laisse toutes les actions ;
 - une page pour installer l'extension et vérifier sa connexion (`/tester-extension`) ;

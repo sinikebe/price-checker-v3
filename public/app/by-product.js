@@ -1,0 +1,65 @@
+// @ts-check
+/* The results of the stores put together product by product: a product that several stores show is there once,
+ * with what each of them asks for it. No DOM here, so it can be tested on its own. */
+import { BRANDS } from './retailers.js';
+import { referenceId } from './selection.js';
+import { areaOf, storeId } from './stores.js';
+
+/** @typedef {import('./stores.js').Store} Store */
+/** @typedef {import('./products.js').Offer} Offer */
+/** What one store shows of a product. @typedef {{store: Store, offer: Offer}} Sale */
+/** `sales` follows the order of the stores. @typedef {{id: string, sales: Sale[]}} Product */
+/** `cents` is null when it is unavailable. `rank` says how the price compares, and is empty when there is nothing to
+ * compare it with; `more` is what it costs above the lowest price, in cents.
+ * @typedef {Sale & {cents: number | null, rank: '' | 'same' | 'best' | 'more', more: number}} Compared */
+
+/**
+ * `shared` holds the products of several stores: those of the most stores first, then in the order of the sites.
+ * `alone` holds the others under their store, in the order of its site.
+ * @param {readonly import('./selection.js').Shown[]} shown
+ * @returns {{shared: Product[], alone: {store: Store, products: Product[]}[]}}
+ */
+export function byProduct(shown) {
+  /** @type {Map<string, Product & {place: number}>} */
+  const products = new Map();
+  for (const { store, result } of shown) result.items.forEach((offer, place) => {
+    const id = referenceId(store.brand, offer), known = products.get(id), last = known?.sales.at(-1);
+    if (!known) products.set(id, { id, sales: [{ store, offer }], place });
+    // Named twice by one store: the last one, whose price is also the one a tick keeps.
+    else if (last?.store === store) last.offer = offer;
+    else { known.sales.push({ store, offer }); known.place = Math.min(known.place, place); }
+  });
+  const all = [...products.values()];
+  return {
+    shared: all.filter(p => p.sales.length > 1).sort((a, b) => b.sales.length - a.sales.length || a.place - b.place),
+    alone: shown.map(({ store }) => ({ store, products: all.filter(p => p.sales.length === 1 && p.sales[0].store === store) })).filter(s => s.products.length),
+  };
+}
+
+/** What each store asks for a product, cheapest first, then the stores where it is unavailable.
+ * @param {Product} product @returns {Compared[]} */
+export function compare({ sales }) {
+  const priced = sales.map(sale => ({ ...sale, cents: sale.offer.available && sale.offer.price !== null ? Math.round(sale.offer.price * 100) : null }));
+  const known = priced.flatMap(({ cents }) => cents ?? []), low = Math.min(...known), high = Math.max(...known);
+  return priced.map(sale => {
+    const more = sale.cents === null ? 0 : sale.cents - low;
+    /** @type {Compared['rank']} */
+    const rank = sale.cents === null || known.length < 2 ? '' : low === high ? 'same' : more ? 'more' : 'best';
+    return { ...sale, rank, more };
+  }).sort((a, b) => (a.cents ?? Infinity) - (b.cents ?? Infinity) || 0);
+}
+
+/**
+ * The shortest name that tells each store from the others: its retailer, unless two stores of that retailer have the
+ * same mode. `mode` is whether the mode is needed as well.
+ * @param {readonly Store[]} stores @returns {Map<string, {name: string, mode: boolean}>}
+ */
+export function shopNames(stores) {
+  return new Map(stores.map(store => {
+    const brand = stores.filter(s => s.brand === store.brand), twins = brand.filter(s => s.channel === store.channel);
+    const own = [store.name, areaOf(store)].filter(Boolean).join(' ');
+    const name = twins.length === 1 ? BRANDS.find(b => b.id === store.brand)?.name ?? store.name
+      : twins.some(s => s !== store && s.name === store.name && areaOf(s) === areaOf(store)) ? `${own}, ${store.address}` : own;
+    return [storeId(store), { name, mode: brand.length > 1 }];
+  }));
+}

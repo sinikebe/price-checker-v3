@@ -6,6 +6,15 @@ import { follow } from './steps.js';
  * @param {string} reason */
 export const unavailable = reason => ['store_unavailable', 'no_location', 'address_changed'].includes(reason);
 
+/** What the list of the shops is called, once `answered` of the `total` gave a result.
+ * @param {number} total @param {number} answered */
+export function shopsLabel(total, answered) {
+  const one = total === 1;
+  if (!answered) return one ? 'Votre magasin' : `Vos ${total} magasins`;
+  if (answered === total) return one ? 'Votre magasin a répondu' : `Vos ${total} magasins ont répondu`;
+  return `${answered} magasin${answered > 1 ? 's' : ''} sur ${total} ${answered > 1 ? 'ont' : 'a'} répondu`;
+}
+
 /** What a search over `total` shops says at its end, when `missing` of them gave no answer.
  * @param {number} total @param {number} missing */
 export function searchEnd(total, missing) {

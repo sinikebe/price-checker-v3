@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {findProducts} from '../public/app/product-search.js';
+import {findProducts,shopsLabel} from '../public/app/product-search.js';
 import type {ProbeHost,ProbeMessage,ExtensionInfo} from '../public/app/extension-probe.js';
 import type {Store} from '../public/app/stores.js';
 const store:Store={brand:'auchan',key:'id-1',name:'Auchan Exemple',address:'1 rue Exemple 75001 Paris',channel:'drive',identification:'store_id',services:['Drive'],distance_km:1,searched_from:'75001 Paris'};
@@ -30,5 +30,11 @@ describe('product request protocol',()=>{
   const h=host();await expect(findProducts(h.win,extension,{...store,channel:'delivery'},'mayonnaise',new AbortController().signal)).rejects.toThrow('unsupported');expect(h.sent).toHaveLength(0);
   const c=new AbortController(),p=findProducts(h.win,{...extension,searchTargets:[{adapter:'carrefour',channel:'session',selection:'session'}]},{...store,brand:'carrefour',identification:'name_address'},'mayonnaise',c.signal);
   expect(h.sent[0]?.storeHint).toBe('session');expect(h.sent[0]?.store).toBeUndefined();c.abort();await expect(p).rejects.toThrow('cancelled');
+ });
+});
+describe('the name of the list of the stores',()=>{
+ it('counts those that answered, and only them',()=>{
+  expect([[1,0],[1,1],[5,0],[5,1],[5,3],[5,5]].map(([total,answered])=>shopsLabel(total!,answered!))).toEqual(['Votre magasin','Votre magasin a répondu','Vos 5 magasins',
+   '1 magasin sur 5 a répondu','3 magasins sur 5 ont répondu','Vos 5 magasins ont répondu']);
  });
 });
