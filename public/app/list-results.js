@@ -1,0 +1,86 @@
+// @ts-check
+/* The shopping list and what is kept of its searches: what is still to search in each store, and what the searches of one
+ * item showed, put together. Nothing here asks a shop for anything. No DOM and no storage here, so it can be tested on its own. */
+import { productKey } from './by-product.js';
+import { freshness } from './freshness.js';
+import { itemSearches, listSearches } from './list.js';
+import { searchKey, shopKey } from './price-cache.js';
+import { shopLook } from './product-search.js';
+
+/** @typedef {import('./stores.js').Store} Store */
+/** @typedef {import('./selection.js').Shown} Shown */
+/** @typedef {import('./list.js').Item} Item */
+/** What is kept of each search, under the name a cache gives it (`searchKey`), for the stores that showed something.
+ * @typedef {ReadonlyMap<string, readonly Shown[]>} Kept */
+/** What is still to search in one store, in groups that are asked for at once. @typedef {{store: Store, groups: string[][]}} ToSearch */
+/** What one store showed for an item. `read` counts the searches of the item that were read there.
+ * @typedef {Shown & {read: number}} ItemShown */
+
+/** @param {Kept} kept @param {string} query @param {Store} store */
+const readIn = (kept, query, store) => kept.get(searchKey(query))?.find(shown => shopKey(shown.store) === shopKey(store))?.result;
+
+/** Whether a search was read today in a store: it is not asked for again. A date to come is a clock that was wrong.
+ * @param {Kept} kept @param {string} query @param {Store} store @param {number} [now] */
+export function readToday(kept, query, store, now = Date.now()) {
+  const at = readIn(kept, query, store)?.observedAt;
+  return !!at && Date.parse(at) <= now && freshness(at, now).level === 'today';
+}
+
+/** Searches cut into groups of `max` at most, each in the first group that has room for it. Two searches that look the same to
+ * a shop are never asked for at once: the second one waits for a later group. @param {readonly string[]} queries @param {number} max
+ * @returns {string[][]} */
+export function grouped(queries, max) {
+  const size = Math.max(1, Math.floor(max) || 1);
+  /** @type {{queries: string[], looks: Set<string>}[]} */
+  const groups = [];
+  for (const query of queries) {
+    const look = shopLook(query), group = groups.find(({ queries, looks }) => queries.length < size && !looks.has(look));
+    if (group) { group.queries.push(query); group.looks.add(look); } else groups.push({ queries: [query], looks: new Set([look]) });
+  }
+  return groups.map(group => group.queries);
+}
+
+/**
+ * What a search of the list asks for: store after store, every search of the list that was not read there today, in groups of
+ * `max` at most (`grouped`). A store with nothing left is not there. A search that stopped goes on where it was this way.
+ * @param {import('./list.js').List} list @param {readonly Store[]} stores @param {Kept} kept @param {number} max @param {number} [now]
+ * @returns {ToSearch[]}
+ */
+export function toSearch(list, stores, kept, max, now = Date.now()) {
+  const all = [...listSearches(list).values()];
+  return stores.flatMap(store => {
+    const left = all.filter(query => !readToday(kept, query, store, now));
+    return left.length ? [{ store, groups: grouped(left, max) }] : [];
+  });
+}
+
+/** @param {readonly ToSearch[]} plan */
+export const searchCount = plan => plan.reduce((sum, { groups }) => sum + groups.reduce((n, group) => n + group.length, 0), 0);
+
+/**
+ * What the searches of one item showed, as one result for each store: each product once, as it was last read, in the order
+ * of the searches then of the site. It goes to `byProduct` and to the results view as the results of one search do.
+ * A store is there once one search of the item was read in it, at any date; `read` is under `searches` when some were not.
+ * @param {Item} item @param {readonly Store[]} stores @param {Kept} kept
+ * @returns {{searches: number, shown: ItemShown[]}}
+ */
+export function itemResults(item, stores, kept) {
+  const queries = itemSearches(item);
+  return { searches: queries.length, shown: stores.flatMap(store => {
+    const results = queries.flatMap(query => readIn(kept, query, store) ?? []);
+    if (!results.length) return [];
+    const observedAt = results.map(result => result.observedAt).sort().at(-1) ?? '';
+    /** @type {Map<string, {offer: import('./products.js').Offer, at: string}>} */
+    const products = new Map();
+    for (const result of results) for (const { at = result.observedAt, ...offer } of result.items) {
+      const key = productKey(store.brand, offer), known = products.get(key);
+      // The place stays the one of the search that showed it first.
+      if (!known) products.set(key, { offer, at }); else if (at > known.at) Object.assign(known, { offer, at });
+    }
+    return [{ store, read: results.length, result: {
+      items: [...products.values()].map(({ offer, at }) => (at === observedAt ? offer : { ...offer, at })),
+      partial: results.some(result => result.partial), skipped: results.reduce((sum, result) => sum + result.skipped, 0),
+      catalogue: results.some(result => result.catalogue), observedAt,
+    } }];
+  }) };
+}

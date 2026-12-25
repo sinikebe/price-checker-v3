@@ -2,10 +2,13 @@
 // Public handshake contract only; no retailer implementation or automatic requests.
 import { locatorTargets, searchTargets } from './retailers.js';
 /** @typedef {{version: string, revision: string, search: string[], stores: string[], targets: import('./retailers.js').LocatorTarget[], searchTargets?: import('./retailers.js').SearchTarget[],
- * guidance?: true}} ExtensionInfo Guidance: it says its steps, and lets the visitor act instead of it. */
+ * guidance?: true, batch?: number}} ExtensionInfo Guidance: it says its steps, and lets the visitor act instead of it. Batch: how many
+ * searches it takes at once for one store. */
 const BRANDS = /** @type {Record<string, string>} */ ({
   carrefour: 'Carrefour', auchan: 'Auchan', intermarche: 'Intermarché', coursesu: 'U', chronodrive: 'Chronodrive',
 });
+/** What the contract of a request for several searches allows. */
+export const MAX_BATCH = 10;
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 function record(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
 
@@ -25,6 +28,12 @@ function guides(value) {
   return record(value) && value.version === 1 && Array.isArray(value.modes) && ['auto', 'manual'].every(mode => /** @type {unknown[]} */ (value.modes).includes(mode));
 }
 
+/** How many searches one request may hold, 10 at most; 0 when it takes one at a time. @param {unknown} search */
+function batch(search) {
+  const max = record(search) && record(search.batch) ? search.batch.max : 0;
+  return typeof max === 'number' && Number.isSafeInteger(max) && max >= 1 ? Math.min(max, MAX_BATCH) : 0;
+}
+
 /** Parse only the fields needed for diagnostics; never retain raw extension messages.
  * @param {unknown} value @param {string} id @returns {ExtensionInfo | null} */
 export function parsePong(value, id) {
@@ -35,7 +44,7 @@ export function parsePong(value, id) {
   const search = brands(value.search), stores = brands(value.store_locator);
   if (!search || !stores) return null;
   return { version: value.version, revision: value.revision, search, stores, targets: locatorTargets(value.store_locator), searchTargets: searchTargets(value.search),
-    ...(guides(value.guidance) ? { guidance: true } : {}) };
+    ...(guides(value.guidance) ? { guidance: true } : {}), ...(batch(value.search) ? { batch: batch(value.search) } : {}) };
 }
 
 /** @typedef {'connected' | 'different-package' | 'multiple' | 'incompatible' | 'absent' | 'wrong-site' | 'error'} ProbeState */

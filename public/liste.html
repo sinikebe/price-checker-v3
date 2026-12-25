@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Liste de courses — Price Checker</title>
+    <meta name="description" content="Écrivez votre liste de courses et recherchez-la dans vos magasins avec l’extension Price Checker.">
+    <meta name="theme-color" content="#2f8061">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" href="/favicon.ico" sizes="64x64">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/app/settings.js"></script>
+    <script type="module" src="/app/shopping-list.js"></script>
+    <script type="module" src="/app/pwa.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="site-name" href="/">Price Checker</a>
+      <nav aria-label="Pages du site"><a href="/produits">Produits</a><a href="/liste" aria-current="page">Liste</a></nav>
+      <pc-settings></pc-settings>
+    </header>
+
+    <main class="list-page">
+      <pc-list></pc-list>
+      <noscript><h1>Liste de courses</h1><p class="notice">La liste a besoin de JavaScript et de l’extension Price Checker.</p></noscript>
+    </main>
+    <!-- site-footer -->
+  </body>
+</html>

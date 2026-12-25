@@ -62,7 +62,7 @@ Décision du 25 décembre 2026 : les résultats se lisent **par produit** et non
   même dans les deux vues.
 - **Noms.** Un magasin porte le nom de son enseigne, avec le mode si elle a deux modes choisis, et son propre nom si
   elle a deux magasins du même mode. Le nom entier et l’adresse sont dans l’infobulle.
-- **Trier.** Deux ordres, le choix est gardé sur l’appareil. « Ordre des magasins » est celui décrit ci-dessus. « Prix au kilo,
+- **Trier.** Deux ordres, le choix est gardé sur l’appareil ; sans choix, un article de la liste de courses s’ouvre par prix. « Ordre des magasins » est celui décrit ci-dessus. « Prix au kilo,
   litre ou pièce » met tous les produits à la suite, du moins cher au plus cher, qu’ils soient vendus par un ou plusieurs
   magasins ; un produit compte pour son prix le plus bas. Ce prix est celui qu’écrit le magasin, jamais un calcul. Un prix
   au kilo ne se compare pas à un prix au litre ou à la pièce : ces groupes se suivent, celui du plus de produits d’abord. Un
@@ -83,7 +83,8 @@ Décision du 25 décembre 2026 : les résultats se lisent **par produit** et non
 
 Un article du panier se rouvre sur sa recherche sans la relancer. Les résultats des recherches dont vient un article du
 panier sont donc gardés sur l’appareil, dans IndexedDB (`price-checker`) : ils sont trop gros pour partager la
-place du panier. Rien n’est envoyé au Worker.
+place du panier. Ceux des recherches de la [liste de courses](shopping-list.md) le sont aussi, pour ne pas les refaire le
+même jour. Rien n’est envoyé au Worker.
 
 - **Deux sortes d’entrées**, décrites dans `public/app/price-cache.js`. Une **liste** par recherche et par magasin :
   les produits dans l’ordre du site, liste partielle ou non, date. Un **prix** par produit et par magasin : l’offre
@@ -92,10 +93,12 @@ place du panier. Rien n’est envoyé au Worker.
 - **Un prix appartient au produit, pas à la recherche.** Toute recherche qui le retrouve le renouvelle dans toutes les
   listes où il figure, comme dans le panier. Des prix d’âges différents peuvent donc se côtoyer : chacun a sa date.
   Une lecture plus ancienne n’en remplace jamais une plus récente.
+- **Article de la liste.** Ouverte sur un article de la [liste de courses](shopping-list.md#lécran-dun-article), la page réunit les résultats
+  gardés de toutes ses recherches. Relancer la recherche ne relit que le texte du champ ; les produits de ses autres recherches restent.
 - **Relecture.** Ce qui est gardé repasse par les contrôles d’une réponse de l’extension (`readResults`). Seuls les magasins
   encore choisis sont montrés. Relancée, la recherche les remplace magasin par magasin ; celui qui échoue, ou qui n’a pas
   encore répondu quand elle s’arrête, retrouve à l’écran ses résultats précédents et le dit sous son nom.
-- **Oubli.** À l’ouverture de la page Produits, les recherches dont aucun article ne vient plus sont effacées, puis les prix
+- **Oubli.** À l’ouverture de la page Produits ou de la liste, les recherches dont aucun article ne vient plus, et qui ne sont plus dans la liste, sont effacées, puis les prix
   qui ne sont dans aucune liste. Jusque-là, « Rétablir » les retrouve.
 - **C’est une copie.** Refusée ou effacée par le navigateur, elle manque sans bloquer : la page propose de lancer la
   recherche une fois. Son format peut changer sans conversion, en repartant de zéro.

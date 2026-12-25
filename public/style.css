@@ -78,9 +78,19 @@ button { cursor: pointer; }
 }
 
 .site-name { font-weight: 700; color: var(--text); text-decoration: none; }
-.site-header nav { margin-right: auto; }
-.site-header nav a { padding: 0.3rem 0; font-weight: 600; text-decoration: none; border-bottom: 2px solid transparent; }
-.site-header nav a[aria-current="page"] { border-bottom-color: currentColor; }
+.site-header nav { display: flex; gap: 0.5rem; margin-right: auto; }
+/* Tall and wide enough for a finger; the line under the current page stays close to its name. */
+.site-name, .site-header nav a { display: inline-flex; align-items: center; min-width: 2.5rem; min-height: 2.5rem; }
+.site-header nav a { justify-content: center; padding: 0 0.15rem; font-weight: 600; text-decoration: none; }
+.site-header nav a[aria-current="page"] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.4em; }
+/* The header stays on one line on a phone: the name of the site takes two there. */
+@media (max-width: 26rem) { .site-header { gap: 0.25rem 0.5rem; padding-inline: 0.75rem; } }
+@media (max-width: 23rem) {
+  .site-header { gap: 0.25rem; padding-inline: 0.5rem; }
+  .site-header nav { gap: 0.25rem; }
+  .site-name { width: min-content; line-height: 1.1; }
+  .settings-open { padding-inline: 0.6rem; }
+}
 
 .settings-open, .primary, .secondary {
   padding: 0.45rem 0.9rem;
@@ -571,6 +581,145 @@ pc-shelves { display: block; --over: calc(var(--header-h) + var(--search-h, 0px)
 .alone .price { flex: 0 1 auto; max-width: 45%; align-items: flex-end; text-align: right; }
 .alone li:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 
+/* List page: the items as they are written, then the search of the whole list at the bottom of the window. */
+pc-list { display: block; }
+.list-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.list-fields:disabled { opacity: 0.6; }
+.list-add { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; margin-top: 1rem; }
+.list-add label { flex: 1 0 100%; font-weight: 600; }
+.list-add input, .kw-add input, .entry-name { flex: 1; min-width: 0; padding: 0.55rem 0.7rem; font-size: 1rem; background: var(--page); border-radius: 0.5rem; }
+.list-add input { border: 2px solid var(--accent); }
+/* The field and what was just done stay under the header while the list grows. */
+.list-top { position: sticky; top: calc(var(--header-h) - 1px); z-index: 2; margin-inline: -1rem; padding: 0 1rem 0.1rem; background: var(--page); }
+.list-page :is(input)::placeholder { color: var(--muted); opacity: 1; }
+.entries { list-style: none; margin: 0.5rem 0 0; padding: 0; }
+.entries > li { margin-top: 0.5rem; padding: 0.25rem 0.25rem 0.25rem 0.5rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.5rem; }
+.entry-row { display: flex; align-items: center; gap: 0.25rem; }
+.entry-name { padding-inline: 0.4rem; font-weight: 600; background: transparent; border: 1px solid transparent; text-overflow: ellipsis; }
+/* The focus is shown as on the other fields: by the browser, around the field. */
+.entry-name:hover { border-color: var(--line); }
+.entry-name:focus { background: var(--page); }
+.plain { min-height: 2.75rem; padding: 0.3rem 0.6rem; color: var(--accent); background: none; border: 0; border-radius: 0.4rem; white-space: nowrap; }
+.plain:hover { text-decoration: underline; }
+/* On a narrow window the name has the whole line: its words go under it. */
+@media (max-width: 23rem) {
+  .entry-row { flex-wrap: wrap; }
+  .entry-name { flex-basis: calc(100% - 3.25rem); }
+  .entry-row .gone { order: 1; }
+  .entry-row > .plain:not(.gone) { order: 2; min-height: 2.5rem; }
+}
+.entry-row .gone { min-width: 2.75rem; font-size: 1.3rem; line-height: 1; color: var(--muted); }
+.kw { margin: 0 0.25rem 0.4rem 0.4rem; }
+.kw[hidden] { display: none; }
+.kw p { margin: 0 0 0.4rem; font-size: 0.9rem; color: var(--muted); }
+.kw .hint { margin: 0.4rem 0 0; }
+.kw .hint:empty { display: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; list-style: none; margin: 0 0 0.5rem; padding: 0; }
+.chips:empty { display: none; }
+.chips li { display: flex; align-items: center; min-width: 0; padding-left: 0.7rem; overflow-wrap: anywhere; background: var(--page); border: 1px solid var(--line); border-radius: 1.25rem; }
+.chips button { flex: none; min-width: 2.5rem; min-height: 2.5rem; font-size: 1.1rem; line-height: 1; color: var(--muted); background: none; border: 0; border-radius: 50%; }
+.kw-add { display: flex; gap: 0.5rem; }
+.kw-add input { border: 1px solid var(--rim); }
+.list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
+.list-head h1 { margin: 0; font-size: 1.35rem; }
+.list-page, .list-go { overflow-wrap: anywhere; }
+.list-head h1:focus { outline: none; }
+.list-head .plain { margin-right: -0.6rem; text-decoration: underline; }
+.list-page .shops-fold { margin-top: 0.5rem; }
+.list-page .undo-line { min-height: 2.6rem; margin-top: 0.4rem; color: var(--muted); }
+.list-page .shops { margin-top: 0.25rem; }
+.list-page .steps-log summary { padding: 0.6rem 0; }
+.list-page .steps-log button { min-height: 2.75rem; }
+.shops .failed { padding-left: 0.5rem; border-left: 4px solid var(--fresh-older); }
+/* One case for each item, as the articles lie in the cart: the item opens from its upper part, its cheapest product from its foot. */
+.cases { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(6.3rem, 1fr)); gap: 0.6rem; margin: 0.5rem 0 0; padding: 0.7rem;
+  background: repeating-linear-gradient(90deg, var(--wire) 0 2px, transparent 2px 2.5rem), repeating-linear-gradient(0deg, var(--wire) 0 2px, transparent 2px 2.5rem), var(--surface);
+  border: var(--rim-w) solid var(--rim); border-radius: 0.4rem; }
+.cases li { display: grid; grid-template-rows: 1fr auto; min-width: 0; font-size: 0.85rem; background: var(--page); border: 1px solid var(--line); border-radius: 0.7rem; box-shadow: 0 0.2rem 0 rgb(0 0 0 / 0.1); }
+/* As tall whatever was read, so that an answer moves nothing. */
+.cases .cart-item { min-height: 8.6rem; padding: 0.5rem 0.3rem 0.2rem; }
+.cases .item-icon { font-size: 1.7rem; }
+.cases .item-quantity { font-size: 0.8rem; line-height: 1.3; }
+.case-state { min-height: 1.3em; font-weight: 600; line-height: 1.3; color: var(--accent); }
+.cases li[data-now] .case-state { font-weight: 400; font-style: italic; color: var(--muted); }
+.cases li[data-ticked] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent), 0 0.2rem 0 rgb(0 0 0 / 0.1); }
+.cases li[data-empty] { background: color-mix(in srgb, var(--page) 60%, transparent); border-style: dashed; box-shadow: none; }
+.cases li[data-empty] .item-icon { filter: grayscale(1); opacity: 0.45; }
+.cases li[data-now] { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.case-low, .case-none { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 4.2rem; margin: 0 0.3rem 0.35rem; padding: 0.15rem 0.2rem; line-height: 1.2; text-align: center; overflow-wrap: anywhere; border-radius: 0.4rem; }
+.case-low { color: var(--text); text-decoration: none; background: var(--best); }
+.case-low strong { font-size: 1.05rem; white-space: nowrap; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+.case-low strong::after { content: " ↗"; font-size: 0.7em; font-weight: 400; }
+.case-low span { font-size: 0.75rem; }
+.case-low .fresh { color: var(--text); }
+.case-none { font-size: 0.78rem; color: var(--muted); }
+button.case-none { color: var(--accent); text-decoration: underline; background: none; border: 0; }
+:is(.case-low, .case-none):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (min-width: 40rem) { .cases { grid-template-columns: repeat(auto-fill, minmax(8.4rem, 1fr)); gap: 0.8rem; padding: 1rem; } .cases li { font-size: 0.95rem; } .cases .item-icon { font-size: 2.3rem; } }
+/* The products page opened on an item of the list: the way back and its place on one line, then its products as soon as
+   possible. The search is out of the way until it is asked for, and never sticks; the notes come after the results. */
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; margin: -1rem 0 0; }
+.crumbs[hidden], .words[hidden] { display: none; }
+.crumbs span { color: var(--muted); }
+:is(.crumbs, .words) a { display: inline-flex; align-items: center; min-height: 2.5rem; }
+.words { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.4rem; margin: -0.5rem 0 0; font-size: 0.9rem; color: var(--muted); overflow-wrap: anywhere; }
+.words b { padding: 0.1rem 0.6rem; font-weight: 400; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; }
+.shelves-page h1 { overflow-wrap: anywhere; }
+.shelves-page h1:focus { outline: none; }
+pc-shelves[data-item]:not([data-search]) :is(.product-search, .product-search + p) { display: none; }
+pc-shelves[data-item] .product-search { position: static; margin-top: 0.25rem; }
+pc-shelves[data-item] .product-search::after { content: none; }
+pc-shelves[data-item] { --over: calc(var(--header-h) - 2px); }
+pc-shelves[data-item] .shops-fold { margin-top: 0.25rem; }
+.shops-fold > button { margin-bottom: 0.6rem; }
+pc-shelves[data-item] .results { display: flex; flex-direction: column; }
+pc-shelves[data-item] .results > .results-notes { order: 1; }
+pc-shelves[data-item] .results-tools { gap: 0.4rem; min-height: 0; margin-top: 0.5rem; }
+pc-shelves[data-item] .results-order { flex: 1 1 12rem; margin-left: 0; }
+pc-shelves[data-item] .results-order select { flex: 1; min-width: 0; }
+pc-shelves[data-item] .results h2 { margin: 0.75rem 0 0.5rem; }
+.selection { overflow-wrap: anywhere; }
+.selection-bar p { min-width: 0; }
+.selection-bar .one-line { display: flex; white-space: nowrap; }
+.selection-bar .one-line span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.selection .ways { display: flex; flex-wrap: wrap; gap: 0.4rem 0.75rem; }
+.selection .ways a { display: inline-flex; align-items: center; min-height: 2.5rem; }
+/* The search of the list stays within reach at the bottom of the window. */
+.list-go {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  margin: 1.75rem -1rem 0;
+  padding: 0.6rem 1rem;
+  background: var(--surface);
+  border-top: 2px solid var(--accent);
+}
+.list-go:focus { outline: none; }
+.list-go p { margin: 0; }
+.list-go > p { margin-right: auto; }
+.list-go small { display: block; color: var(--muted); }
+.list-go small:empty { display: none; }
+.list-go [hidden] { display: none; }
+.list-go .list-end { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; }
+.list-go .list-end:has(> span:empty) { display: none; }
+.list-go .list-end .plain { text-decoration: underline; }
+/* Three lines, whatever is said in them: the bar keeps its height while the search goes on. */
+.list-go .progress { flex: 1 1 100%; min-width: 0; height: 3lh; overflow: hidden; }
+.list-go .progress p:not([hidden]) { display: block; height: 1lh; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.list-go:not([data-running]) .progress { position: absolute; width: 0; height: 0; overflow: hidden; }
+.list-go .progress p:first-child { font-weight: 600; color: var(--text); }
+/* What takes the focus above it is brought clear of it. */
+pc-list :is(input, button, a, summary, form, .step) { scroll-margin-bottom: calc(var(--bar-h, 9rem) + 0.5rem); }
+/* And, in the list being written, of the field that stays under the header. */
+.entries :is(input, button) { scroll-margin-top: calc(var(--top-h, 8rem) + 0.5rem); }
+/* The bottom of the window holds one bar at a time, and none on a window too short for the page and its bar. */
+body:has(.update) .list-go { position: static; }
+@media (max-height: 30rem) { .list-go { position: static; } }
+
 /* The cart, seen from behind its handle. It lies back at the bottom of the window; its handle turns the
    view down onto its content. The page leaves room at its end for the part that stays in view. */
 body:has(.cart) { padding-bottom: var(--cart-peek, 16rem); }
@@ -678,6 +827,7 @@ pc-cart[settled] .basket { overflow-y: auto; transform-style: flat; }
 
 .basket-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
 .basket-head h2 { margin: 0; font-size: 1.4rem; }
+.basket-head [hidden] { display: none; }
 .basket-head h2:focus { outline: none; }
 /* What is written at the far end only shows once the view is turned down. */
 .basket-head, .basket-note, .basket .undo-line { opacity: 0; transition: opacity 0.3s; }

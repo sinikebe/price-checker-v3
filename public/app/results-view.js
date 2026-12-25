@@ -18,8 +18,8 @@ import { areaOf, storeId } from './stores.js';
 export const VIEW_KEY = 'price-checker.results-view', ORDER_KEY = 'price-checker.results-order';
 /** @returns {View} */
 function savedView() { try { return localStorage.getItem(VIEW_KEY) === 'table' ? 'table' : 'shelves'; } catch { return 'shelves'; } }
-/** @returns {Order} */
-function savedOrder() { try { return localStorage.getItem(ORDER_KEY) === 'unit' ? 'unit' : 'shops'; } catch { return 'shops'; } }
+/** The order chosen on this device, otherwise the one of the page. @param {Order} first @returns {Order} */
+function savedOrder(first) { try { const saved = localStorage.getItem(ORDER_KEY); return saved === 'unit' || saved === 'shops' ? saved : first; } catch { return first; } }
 /** @type {Record<import('./quantity.js').Unit, string>} */
 const PER = { g: 'au kilo', ml: 'au litre', piece: 'à la pièce' };
 
@@ -43,12 +43,13 @@ const price = ({ offer, at }) => [...(offer.available && offer.price !== null
   : [el('strong', { className: 'away', textContent: 'Indisponible' }), ' ', el('small', {})]), ...(freshness(at).level === 'today' ? [] : [' ', age(at)])];
 
 /**
- * @param {{box: (product: Product) => HTMLInputElement, all: HTMLElement, limit: HTMLElement, view: () => {top: number, bottom: number}, rest: () => void}} page
+ * @param {{box: (product: Product) => HTMLInputElement, all: HTMLElement, limit: HTMLElement, view: () => {top: number, bottom: number}, rest: () => void, order?: Order}} page
  * `box` makes the box that ticks a product, `all` and `limit` go above the results, `view` is the part of the window that
- * nothing covers, and `rest` takes the focus when what had it goes away.
+ * nothing covers, and `rest` takes the focus when what had it goes away. `order` is how they are sorted as long as the visitor
+ * chose nothing.
  */
-export function resultsView({ box, all, limit, view: free, rest }) {
-  let view = savedView(), order = savedOrder(), changing = false;
+export function resultsView({ box, all, limit, view: free, rest, order: first = 'shops' }) {
+  let view = savedView(), order = savedOrder(first), changing = false;
   /** Draws the results again after the visitor pressed a button above them. @type {(pressed: HTMLElement) => void} */
   let again = () => {};
   /** What is on screen for each product, kept as long as the same stores show it. @type {Map<string, {sales: Product['sales'], node: HTMLElement}>} */
