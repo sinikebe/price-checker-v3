@@ -74,15 +74,17 @@ lance cette préparation avant de servir ou déployer le site. Les fichiers gén
 ne sont pas versionnés ; aucun numéro n’est maintenu manuellement.
 
 Workers Builds peut commencer avant que le workflow après fusion ait créé le tag.
-Pour `main` et `dev`, si le **commit exact** porte déjà son tag, le build l’utilise. Sinon
-il attend le statut GitHub `price-checker/version` de ce commit, publié après le tag
-(également pour une fusion sans incrément). Il récupère alors les tags et vérifie que le
-numéro annoncé appartient à l’historique de ce commit. Les Previews de branches de travail et les builds locaux lisent les
-tags directement et conservent le suffixe `-bN` des branches de travail.
+Pour `main` et `dev`, si le **commit exact** porte déjà son tag, le build l’utilise sans
+attendre le statut. Sinon il attend le statut GitHub `price-checker/version` de ce commit,
+publié après le tag (également pour une fusion sans incrément), puis récupère les tags.
+Dans les deux cas, il vérifie que le numéro appartient à l’historique de ce commit. Les
+Previews de branches de travail et les builds locaux lisent les tags directement et
+conservent le suffixe `-bN` des branches de travail.
 
 L’attente effectue au plus 18 lectures, espacées de dix secondes. Une lecture refusée ou
-perdue est refaite à la suivante. Si le suivi échoue, ou si aucune lecture n’a donné le
-numéro, le build échoue plutôt que de publier un numéro supposé. Relancer le build après résolution du suivi. Le premier
+perdue est refaite à la suivante ; la récupération des tags est retentée deux fois. Si le
+suivi échoue, ou si aucune lecture n’a donné le numéro, le build échoue plutôt que de
+publier un numéro supposé. Relancer le build après résolution du suivi. Le premier
 déploiement de ce mécanisme nécessite sa fusion via PR ; ne pas le déployer sur une
 branche permanente par push direct. Les requêtes GitHub publiques n’ont lieu qu’au
 build, jamais dans le navigateur ou à chaque visite.

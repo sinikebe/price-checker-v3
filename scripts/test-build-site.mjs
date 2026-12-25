@@ -31,6 +31,7 @@ test('missing, failed, malformed or rate-limited tracking never invents a deploy
   let waits = 0;
   await assert.rejects(awaitRecordedVersion(sha, { request: async () => ({ ok: false, status: 403 }), pause: async () => { waits++; }, attempts: 3 }), /HTTP 403/);
   await assert.rejects(awaitRecordedVersion(sha, { request: async () => { throw new Error('timed out'); }, pause: async () => { waits++; }, attempts: 3 }), /status: timed out/);
+  await assert.rejects(awaitRecordedVersion(sha, { request: async () => response({ message: 'odd' }), attempts: 1 }), /unexpected answer/);
   assert.equal(waits, 4);
 });
 

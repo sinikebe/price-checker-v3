@@ -25,8 +25,9 @@ export async function awaitRecordedVersion(sha, { request = fetch, pause = sleep
         headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'price-checker-build' },
         signal: AbortSignal.timeout(10_000),
       });
-      if (response.ok) statuses = await response.json();
-      else problem = `HTTP ${response.status}`;
+      const answer = response.ok ? await response.json() : null;
+      if (Array.isArray(answer)) statuses = answer;
+      else problem = response.ok ? 'unexpected answer' : `HTTP ${response.status}`;
     } catch (error) { problem = error instanceof Error ? error.message : 'no answer'; }
     const status = statuses.find(item => item.context === 'price-checker/version');
     if (status?.state === 'success') {
@@ -47,12 +48,23 @@ export function verifyRecordedVersion(version, sha, branch) {
   if (showVersion(branch, sha) !== version) throw new Error('Recorded version does not match the tags reachable from this commit');
 }
 
-export async function siteVersion() {
-  if (process.env.WORKERS_CI) {
-    const shallow = git('rev-parse', '--is-shallow-repository') === 'true';
-    git('fetch', '--tags', ...(shallow ? ['--unshallow'] : []), 'origin',
-      '+refs/heads/main:refs/remotes/origin/main', '+refs/heads/dev:refs/remotes/origin/dev');
+/** The tags and the history of both channels. An interrupted download is started again, twice at most. */
+async function fetchVersions(pause) {
+  for (let left = 2; ; left--) {
+    try {
+      const shallow = git('rev-parse', '--is-shallow-repository') === 'true';
+      git('fetch', '--tags', ...(shallow ? ['--unshallow'] : []), 'origin',
+        '+refs/heads/main:refs/remotes/origin/main', '+refs/heads/dev:refs/remotes/origin/dev');
+      return;
+    } catch (error) {
+      if (!left) throw error;
+      await pause(5_000);
+    }
   }
+}
+
+export async function siteVersion({ request = fetch, pause = sleep } = {}) {
+  if (process.env.WORKERS_CI) await fetchVersions(pause);
   const sha = git('rev-parse', 'HEAD');
   const branch = process.env.WORKERS_CI_BRANCH || git('branch', '--show-current')
     || process.env.GITHUB_HEAD_REF || process.env.GITHUB_REF_NAME;
@@ -60,8 +72,11 @@ export async function siteVersion() {
   if (process.env.WORKERS_CI_COMMIT_SHA && process.env.WORKERS_CI_COMMIT_SHA !== sha) throw new Error('Build commit does not match checkout');
   if (process.env.WORKERS_CI && ['dev', 'main'].includes(branch)) {
     // Most often its tag is already there: nothing to ask.
-    const version = taggedVersion(branch, sha) || await awaitRecordedVersion(sha);
-    git('fetch', '--tags', 'origin');
+    let version = taggedVersion(branch, sha);
+    if (!version) {
+      version = await awaitRecordedVersion(sha, { request, pause });
+      await fetchVersions(pause);
+    }
     verifyRecordedVersion(version, sha, branch);
     return version;
   }

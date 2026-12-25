@@ -86,6 +86,38 @@ test('Git history records actual commits, handles retries and rejects stale even
   }
 });
 
+test('a deployed build uses the tag of its commit, and only asks for a commit that has none', async t => {
+  const previous = process.cwd(), root = mkdtempSync(join(tmpdir(), 'pc-version-build-')), saved = { ...process.env };
+  t.after(() => {
+    process.chdir(previous); rmSync(root, { recursive: true, force: true });
+    for (const key of ['WORKERS_CI', 'WORKERS_CI_BRANCH', 'WORKERS_CI_COMMIT_SHA']) if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key];
+  });
+  process.chdir(root);
+  const run = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const work = join(root, 'work'), origin = join(root, 'origin.git');
+  run(root, 'init', '-q', '-b', 'dev', work); run(root, 'init', '-q', '--bare', origin);
+  run(work, 'config', 'user.name', 'Test'); run(work, 'config', 'user.email', 'test@example.invalid'); run(work, 'remote', 'add', 'origin', origin);
+  const commit = text => { writeFileSync(join(work, 'file.txt'), text); run(work, 'add', 'file.txt'); run(work, 'commit', '-qm', text); return run(work, 'rev-parse', 'HEAD'); };
+  commit('first'); run(work, 'branch', 'main'); const tagged = commit('second'); run(work, 'tag', 'suivi-version/0.0.1');
+  run(work, 'push', '-q', '--tags', 'origin', 'dev', 'main');
+  let asked = 0, waits = 0;
+  const build = async (sha, answer) => {
+    const copy = join(root, `copy-${sha.slice(0, 7)}`); run(root, 'clone', '-q', '--depth', '1', '--no-tags', '--branch', 'dev', `file://${origin}`, copy); process.chdir(copy);
+    Object.assign(process.env, { WORKERS_CI: '1', WORKERS_CI_BRANCH: 'dev', WORKERS_CI_COMMIT_SHA: sha });
+    return siteVersion({ request: async () => { asked++; return answer(); }, pause: async () => { waits++; } });
+  };
+  const said = version => () => ({ ok: true, json: async () => [{ context: 'price-checker/version', state: 'success', description: `Version ${version}` }] });
+  assert.equal(await build(tagged, () => ({ ok: false, status: 403 })), '0.0.1'); assert.equal(asked, 0, 'nothing is asked for a tagged commit');
+  // A documentation-only merge has no tag of its own: its status says which version it keeps, and that is checked.
+  const doc = commit('third'); run(work, 'push', '-q', 'origin', 'dev');
+  assert.equal(await build(doc, said('0.0.1')), '0.0.1'); assert.equal(asked, 1);
+  await assert.rejects(siteVersion({ request: said('0.0.9') }), /does not match/);
+  // The download is started again before the build gives up.
+  run(process.cwd(), 'remote', 'set-url', 'origin', join(root, 'missing.git')); waits = 0;
+  await assert.rejects(siteVersion({ pause: async () => { waits++; } })); assert.equal(waits, 2);
+  waits = 0; assert.equal(await siteVersion({ request: said('0.0.1'), pause: async () => { waits++; run(process.cwd(), 'remote', 'set-url', 'origin', origin); } }), '0.0.1'); assert.equal(waits, 1);
+});
+
 test('the workflow CLI accounts for renamed files and refuses incomplete pagination', t => {
   const previous = process.cwd(), root = mkdtempSync(join(tmpdir(), 'pc-version-cli-'));
   t.after(() => { process.chdir(previous); rmSync(root, { recursive: true, force: true }); });
