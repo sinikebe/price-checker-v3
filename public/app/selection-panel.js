@@ -14,6 +14,9 @@ import { ignoreSecondTap } from './steps-view.js';
 export function selectionPanel(actions) {
   /** @type {readonly Reference[]} */
   let shown = [];
+  let tickable = true;
+  /** What was last shown, to say it again when what can be ticked changes. @type {[readonly Reference[], boolean, string, number, boolean, string] | null} */
+  let last = null;
   const count = el('p', {}), notice = el('p', { className: 'hint' });
   for (const status of [count, notice]) status.setAttribute('role', 'status');
   const list = el('ul', { id: 'selection-list', className: 'selection-list', hidden: true });
@@ -79,19 +82,24 @@ export function selectionPanel(actions) {
     links(links) { ways.replaceChildren(...links); ways.hidden = !links.length; basket.hidden ||= !ways.hidden; },
     /** For after what was ticked went into the basket. */
     focusBasket() { focus(basket); },
+    /** Whether there is something to tick: an item of the list without any product says nothing of ticking. @param {boolean} some */
+    tickable(some) { if (some === tickable) return; tickable = some; if (last) this.show(...last); },
     /** @param {readonly Reference[]} selection @param {boolean} restorable @param {string} message @param {number} articles What the basket holds.
      * @param {boolean} added Whether what can be restored was just put into the basket.
      * @param {string} article The name of the article that the page is open on, if it is. */
     show(selection, restorable, message, articles, added, article) {
-      shown = selection;
+      shown = selection; last = [selection, restorable, message, articles, added, article];
       const idle = !selection.length && (!restorable || added), empty = idle && !articles && !message && !article;
       element.toggleAttribute('data-empty', empty);
       // A status is read out each time it is written: only when it says something new.
       // An item of the list says it with the words of its case.
       const item = !ways.hidden, ticked = item ? `${selection.length} coché${selection.length > 1 ? 's' : ''}` : referenceLabel(selection.length);
-      const label = item ? `«\u00a0${article}\u00a0»\u00a0: ${selection.length ? ticked : 'cochez, c’est aussitôt dans le panier'}`
+      const after = selection.length ? `\u00a0»\u00a0: ${ticked}` : tickable ? '\u00a0»\u00a0: rien de coché' : '\u00a0»';
+      const label = item ? `«\u00a0${article}${after}`
         : article ? `« ${article} »\u00a0: ${selection.length ? ticked : 'rien de coché'}` : !idle ? selectionLabel(selection.length) : articles ? `Panier : ${articleLabel(articles)}` : '';
-      if (count.textContent !== label) count.textContent = label;
+      // The name of an item gives way when the line is too short for both.
+      if (count.textContent !== label) count.replaceChildren(...(item ? [el('span', { textContent: `«\u00a0${article}` }), after] : [label]));
+      count.classList.toggle('one-line', item);
       if (notice.textContent !== message) notice.textContent = message;
       add.hidden = clear.hidden = !selection.length || !!article;
       toggle.hidden = !selection.length;

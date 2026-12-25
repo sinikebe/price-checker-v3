@@ -8,7 +8,7 @@ import { BASKET_KEY, MAX_NAME, observeBasket } from './basket.js';
 import { changeBasket, savedBasket } from './basket-store.js';
 import { probe } from './extension-probe.js';
 import { forgetSearches, keepResults, keptSearches } from './kept-results.js';
-import { LIST_KEY, MAX_ITEMS, MAX_WORDS, addItem, addWord, itemName, itemWord, listSearches, putBackItem, removeItem, removeWord, renameItem } from './list.js';
+import { LIST_KEY, MAX_ITEMS, MAX_WORDS, addItem, addWord, itemName, itemWord, listSearches, pastedLines, putBackItem, removeItem, removeWord, renameItem } from './list.js';
 import { FROM_KEY, articleOf } from './list-case.js';
 import { listCases } from './list-cases.js';
 import { searchCount, toSearch } from './list-results.js';
@@ -61,6 +61,8 @@ class ShoppingList extends HTMLElement {
   #ended = '';
   /** The last item taken out, and its place, until something else changes. @type {{item: Item, at: number} | null} */
   #gone = null;
+  /** The items that the last paste added, until something else changes: they go away together. @type {string[] | null} */
+  #pasted = null;
   /** The items whose words are unfolded. @type {Set<string>} */
   #open = new Set();
   /** @type {Map<string, {node: HTMLElement, name: HTMLInputElement, word: HTMLInputElement, update: (item: Item) => void}>} */
@@ -115,7 +117,8 @@ class ShoppingList extends HTMLElement {
       event.preventDefault(); this.#add(pasted);
     });
     // The field stays under the header while the list grows under it, with what was just done.
-    this.#fields.append(el('div', { className: 'list-top' }, add, this.#undo.element), this.#items);
+    const top = el('div', { className: 'list-top' }, add, this.#undo.element);
+    this.#fields.append(top, this.#items);
     const choose = el('button', { type: 'button', className: 'primary', textContent: 'Choisir mes magasins' });
     choose.dataset.openSettings = '';
     this.#empty.append(choose);
@@ -133,6 +136,14 @@ class ShoppingList extends HTMLElement {
     });
     this.#submit.addEventListener('click', event => { ignoreSecondTap(event); void this.#search(this.#stores, true); });
     this.#cancel.addEventListener('click', event => { ignoreSecondTap(event); this.#running?.abort(); });
+    // What takes the focus is brought clear of what stays at the top and at the bottom of the window.
+    new ResizeObserver(() => this.style.setProperty('--bar-h', `${this.#bar.offsetHeight}px`)).observe(this.#bar);
+    new ResizeObserver(() => this.style.setProperty('--top-h', `${top.offsetHeight}px`)).observe(top);
+    // Left for an item: its case comes back into view on the way back, and only then.
+    this.#cases.element.addEventListener('click', event => {
+      const node = event.target instanceof Element ? event.target.closest('.cart-item') : null, id = node?.closest('li')?.dataset.item;
+      if (id !== undefined) try { history.replaceState({ ...history.state, from: id }, ''); } catch { /* It opens at its top. */ }
+    });
     this.append(el('div', { className: 'list-head' }, this.#title, this.#turn), this.#status, this.#steps.step, this.#steps.log, this.#writing, this.#empty, this.#results, this.#bar);
     // Sent from the screen of an item to change its words.
     const address = new URL(location.href), wanted = address.searchParams.get('modifier');
@@ -167,7 +178,8 @@ class ShoppingList extends HTMLElement {
 
   /** What was just done to the list. @param {string} message @param {boolean} [undoable] */
   #say(message, undoable = false) {
-    if (!undoable) this.#gone = null;
+    if (!undoable) this.#gone = this.#pasted = null;
+    this.#undo.button.textContent = this.#pasted ? 'Annuler l’ajout' : 'Rétablir';
     this.#undo.say(message, undoable);
   }
   /** The list as it is saved now. */
@@ -196,21 +208,26 @@ class ShoppingList extends HTMLElement {
 
   /** Back from the screen of an item: its case comes into view, with the focus. */
   #back() {
-    let from = null;
-    try { from = sessionStorage.getItem(FROM_KEY); sessionStorage.removeItem(FROM_KEY); } catch { /* It opens at its top. */ }
-    if (from !== null && this.#face === 'results') this.#cases.focus(from);
+    // By the browser's Back, this page remembers which case it was left by; by a link of the item, the item said so.
+    let from = history.state?.from ?? null;
+    try {
+      if (from !== null) history.replaceState({ ...history.state, from: undefined }, '');
+      from ??= sessionStorage.getItem(FROM_KEY); sessionStorage.removeItem(FROM_KEY);
+    } catch { /* It opens at its top. */ }
+    if (typeof from === 'string' && this.#face === 'results') this.#cases.focus(from);
   }
 
   /** @param {string} [raw] What was pasted, when it is several lines. */
   #add(raw = this.#input.value) {
-    const lines = raw.split(/[\r\n]+/).map(line => line.trim()).filter(Boolean);
+    const lines = /[\r\n]/.test(raw.trim()) ? pastedLines(raw) : [];
     if (lines.length > 1) {
-      const before = this.#list.length, list = this.#change(all => lines.reduce((next, line) => addItem(next, crypto.randomUUID(), line), all));
+      const known = new Set(this.#list.map(item => item.id)), list = this.#change(all => lines.reduce((next, line) => addItem(next, crypto.randomUUID(), line), all));
       this.#input.focus();
       if (!list) return;
-      const added = list.length - before, left = lines.length - added;
-      this.#say([added ? `${some(added, 'article ajouté', 'articles ajoutés')} à la liste.` : 'Aucun article ajouté.',
-        left ? `${left === 1 ? 'Une ligne laissée' : `${left} lignes laissées`} de côté\u00a0: déjà dans la liste, trop courte, ou liste pleine.` : ''].filter(Boolean).join(' '));
+      const added = list.filter(item => !known.has(item.id)).map(item => item.id), left = lines.length - added.length;
+      this.#gone = null; this.#pasted = added.length ? added : null;
+      this.#say([added.length ? `${some(added.length, 'article ajouté', 'articles ajoutés')} à la liste.` : 'Aucun article ajouté.',
+        left ? `${left === 1 ? 'Une ligne laissée' : `${left} lignes laissées`} de côté\u00a0: déjà dans la liste, trop courte, ou liste pleine.` : ''].filter(Boolean).join(' '), !!added.length);
       return;
     }
     const name = itemName(raw), id = crypto.randomUUID(), list = this.#change(all => addItem(all, id, raw));
@@ -228,13 +245,19 @@ class ShoppingList extends HTMLElement {
   #remove(id) {
     const at = this.#list.findIndex(item => item.id === id), item = this.#list[at];
     if (!item || !this.#change(all => removeItem(all, id))) return;
-    this.#gone = { item, at };
+    this.#gone = { item, at }; this.#pasted = null;
     this.#say(`«\u00a0${item.name}\u00a0» retiré de la liste.`, true);
     // The button that was used went away with its line.
     this.#undo.button.focus();
   }
   #putBack() {
-    const gone = this.#gone;
+    const gone = this.#gone, pasted = this.#pasted;
+    if (pasted) {
+      // The whole paste goes away at once.
+      if (this.#change(all => pasted.reduce((next, id) => removeItem(next, id), all))) this.#say('Ajout annulé.');
+      this.#input.focus();
+      return;
+    }
     if (!gone) return;
     const list = this.#change(all => putBackItem(all, gone.item, gone.at));
     if (!list) return;
@@ -288,7 +311,8 @@ class ShoppingList extends HTMLElement {
       const wanted = itemWord(word.value), before = item.words.length, list = this.#change(all => addWord(all, id, word.value));
       word.focus();
       if (!list) { said.textContent = REFUSED; return; }
-      if (item.words.length > before) { word.value = ''; said.textContent = `«\u00a0${wanted}\u00a0» sera aussi essayé.`; return; }
+      // The chip may have pushed the field under the bar of the search.
+      if (item.words.length > before) { word.value = ''; said.textContent = `«\u00a0${wanted}\u00a0» sera aussi essayé.`; form.scrollIntoView({ block: 'nearest' }); return; }
       said.textContent = !wanted ? TOO_SHORT : before >= MAX_WORDS ? `Un article a ${MAX_WORDS} mots-clés au plus.` : `«\u00a0${wanted}\u00a0» est déjà recherché pour cet article.`;
     });
     const draw = () => {

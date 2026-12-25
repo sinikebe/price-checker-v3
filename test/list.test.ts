@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_ARTICLES, MAX_NAME } from '../public/app/basket.js';
 import { byProduct } from '../public/app/by-product.js';
-import { LIST_KEY, MAX_ITEMS, MAX_WORDS, addItem, addWord, itemName, itemSearches, itemWord, listSearches, putBackItem, readList, removeItem, removeWord, renameItem, writeList } from '../public/app/list.js';
+import { LIST_KEY, MAX_ITEMS, MAX_WORDS, addItem, addWord, itemName, itemSearches, itemWord, listSearches, pastedLines, putBackItem, readList, removeItem, removeWord, renameItem, writeList } from '../public/app/list.js';
 import type { List } from '../public/app/list.js';
 import { grouped, itemResults, readToday, searchCount, toSearch } from '../public/app/list-results.js';
 import { searchKey } from '../public/app/price-cache.js';
@@ -72,6 +72,19 @@ describe('the items of the list', () => {
     const all = addWord(addWord(addWord(list('Mayonnaise', 'Lait'), 'id-0', 'mayo'), 'id-1', 'MAYO'), 'id-1', 'lait UHT');
     expect(itemSearches(all[1]!)).toEqual(['Lait', 'MAYO', 'lait UHT']);
     expect([...listSearches(all)]).toEqual([['mayonnaise', 'Mayonnaise'], ['mayo', 'mayo'], ['lait', 'Lait'], ['lait uht', 'lait UHT']]);
+  });
+});
+
+describe('a list pasted from elsewhere', () => {
+  it('gives one line for each item, without its bullet or its box', () => {
+    expect(pastedLines('Riz\r\n- Pâtes\n\n  • Sel fin \n* Café\n– Thé\n[ ] Lait\n- [x] Beurre\n☐ Farine\n-Demi-sel')).toEqual(['Riz', 'Pâtes', 'Sel fin', 'Café', 'Thé', 'Lait', 'Beurre', 'Farine', '-Demi-sel']);
+    expect(pastedLines('\n \n')).toEqual([]);
+  });
+  it('takes a number away only when every line has one', () => {
+    expect(pastedLines('1. Riz\n2) Pâtes\n10. Sel')).toEqual(['Riz', 'Pâtes', 'Sel']);
+    expect(pastedLines('6 œufs\n1. Riz\nLait')).toEqual(['6 œufs', '1. Riz', 'Lait']);
+    expect(pastedLines('1. Riz\n2 baguettes')).toEqual(['1. Riz', '2 baguettes']);
+    expect(pastedLines('1. Riz')).toEqual(['1. Riz']);
   });
 });
 

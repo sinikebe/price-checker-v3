@@ -260,20 +260,21 @@ class Shelves extends HTMLElement {
     this.toggleAttribute('data-item',!!item);if(!item)this.removeAttribute('data-search');
     this.#renew.hidden=!item || this.hasAttribute('data-search');
     document.title=item?`${item.name} — Liste de courses`:this.#tab;
-    // The list brings the case of this item back into view.
-    if(item)try {sessionStorage.setItem(FROM_KEY,item.id);} catch {}
     if(this.#heading){this.#heading.textContent=item?item.name:this.#title;this.#heading.tabIndex=-1;}
     if(this.#note instanceof HTMLElement)this.#note.hidden=!!item;
     // In the header, an item is a part of the list.
     for(const link of document.querySelectorAll('.site-header nav a')){if((link.getAttribute('href')==='/liste')===!!item)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');}
     if(!item){this.#crumbs.replaceChildren();this.#words.replaceChildren();this.#panel.links([]);return;}
     const onward=next?[el('a',{className:'primary',href:itemAddress(next),textContent:'Article suivant →',ariaLabel:`Article suivant\u00a0: ${next.name}`})]:[];
-    this.#crumbs.replaceChildren(el('a',{href:'/liste',textContent:'← Liste'}),el('span',{textContent:`Article ${at+1} sur ${list.length}`}));
+    // Back by one of its links, the list brings the case of this item into view.
+    const back=()=>{const way=el('a',{href:'/liste',textContent:'← Liste'});way.addEventListener('click',()=>{try {sessionStorage.setItem(FROM_KEY,item.id);} catch {}});return way;};
+    this.#crumbs.replaceChildren(back(),el('span',{textContent:`Article ${at+1} sur ${list.length}`}));
     const change=`/liste?modifier=${encodeURIComponent(item.id)}`;
     // Its name is the title already: only the other words it is searched with, or the way to give it some.
     this.#words.replaceChildren(...(item.words.length?['Cherché aussi avec\u00a0: ',...item.words.map(textContent=>el('b',{textContent})),el('a',{href:change,textContent:'Modifier',ariaLabel:'Modifier les mots-clés'})]
       :[el('a',{href:change,textContent:'Ajouter un mot-clé'})]));
-    this.#panel.links([el('a',{className:'secondary',href:'/liste',textContent:'← Liste'}),...onward]);
+    const down=back();down.className='secondary';
+    this.#panel.links([down,...onward]);
   }
   /** The article may have changed in another tab, or on another page before coming back to this one. */
   #reread() {
@@ -442,7 +443,7 @@ class Shelves extends HTMLElement {
     if(item && !this.#article && selection.length){
       const gone=this.#gone,{basket,saved}=changeBasket(basket=>withArticle(basket,item,selection,gone)),article=articleOf(basket,item);
       if(!saved || !article){this.#again(saved?`Le panier est limité à ${MAX_ARTICLES} articles.`:refused);return;}
-      this.#article=article;this.#gone=null;this.#articles=basket.length;said||=`«\u00a0${article.name}\u00a0» est dans le panier.`;
+      this.#article=article;this.#gone=null;this.#articles=basket.length;said||='Ajouté au panier.';
     }
     if(this.#article && item && !selection.length){
       // And the last one takes it out: the item stays in the list.
@@ -459,7 +460,8 @@ class Shelves extends HTMLElement {
       const {basket,saved}=changeBasket(basket=>replaceReferences(basket,id,selection)),article=basket.find(a=>a.id===id);
       if(!article){this.#leave('Cet article n’est plus dans le panier.');return;}
       if(!saved){this.#again('Enregistrement refusé par le navigateur. L’article n’a pas changé.');return;}
-      this.#article=article;selection=article.references;said||='Article mis à jour dans le panier.';
+      // On an item the bar counts what is ticked: that it is saved was said at the first tick.
+      this.#article=article;selection=article.references;if(!item)said||='Article mis à jour dans le panier.';
     }
     this.#selection=selection;this.#before=before;this.#takeBack=takeBack;this.#limit.textContent='';this.#again(said);
   }
@@ -512,6 +514,7 @@ class Shelves extends HTMLElement {
     const shown=this.#shown(),nothing=this.#running?'':seen?(shown.length?itemNothing(seen):''):nothingFound(this.#input.value.trim(),this.#stores.length,this.#answers());
     // Its words, or the way to give it some when it has no product.
     if(item)this.#words.hidden=!item.words.length && !(seen && !seen.products && shown.length && !this.#running);
+    this.#panel.tickable(!seen || !!seen.products);
     this.#results.still(()=>{
       this.#submit.disabled=this.#submit.hidden=!!this.#running;this.#cancel.hidden=!this.#running;
       this.#drawShops();this.#results.show(shown,this.#stores,nothing);
@@ -531,7 +534,9 @@ class Shelves extends HTMLElement {
     place(this.#aside,all.filter(({row})=>row?.aside).map(({node})=>node));
     place(this.#folded,all.filter(({row})=>!row?.aside).map(({node})=>node));
     const results=this.#answers(),note=[shopsNote(results),this.#aged].filter(Boolean).join(' · ');
-    this.#count.replaceChildren(shopsLabel(all.length,results.length),...(note?[' ',el('small',{textContent:note})]:[]));
+    // For an item, a store answered once all its searches were read there, as its case counts them.
+    const answered=this.#item?caseOf(this.#item,this.#stores,this.#itemKept,[]).answered:results.length;
+    this.#count.replaceChildren(shopsLabel(all.length,answered),...(note?[' ',el('small',{textContent:note})]:[]));
     this.#empty.hidden=!!all.length;this.#shops.hidden=!all.length;
   }
   /** @param {Store} store @param {Row | undefined} row @returns {Section} */

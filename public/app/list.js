@@ -31,6 +31,14 @@ export function itemWord(raw) {
   return text(word, MAX_SEARCH, MIN_SEARCH) ? word : '';
 }
 
+/** The lines of a list pasted from elsewhere, without what marks them as lines there: a bullet, a box to tick, and a number
+ * when every line has one, since a single « 6 œufs » is a name. @param {string} raw @returns {string[]} */
+export function pastedLines(raw) {
+  const lines = raw.split(/[\r\n]+/).map(line => line.trim().replace(/^(?:[-•*–]\s*)?(?:\[[ xX]?\]|[☐☑])\s*|^[-•*–]\s+/u, '').trim()).filter(Boolean);
+  const numbered = /^\d{1,3}[.)]\s+/;
+  return lines.length > 1 && lines.every(line => numbered.test(line)) ? lines.map(line => line.replace(numbered, '').trim()).filter(Boolean) : lines;
+}
+
 /** The words of an item, each search once, without the one its name already makes.
  * @param {string} name @param {readonly unknown[]} words @returns {string[]} */
 function ownWords(name, words) {

@@ -18,7 +18,8 @@ recherche commence.
   un mot-clé illisible est écarté seul ; une liste illisible est mise de côté sous `price-checker.list.illisible`. Chaque
   action relit la liste enregistrée : un onglet n’écrase pas le travail d’un autre. Rien n’est envoyé au Worker.
 - **Écrire.** Le champ « Ajouter un article » reste sous l’en-tête pendant que la liste s’allonge, avec ce qui vient d’être
-  fait ; la page ne bouge pas. Plusieurs lignes collées d’un coup font autant d’articles. De deux articles enregistrés sous
+  fait ; la page ne bouge pas. Plusieurs lignes collées d’un coup font autant d’articles, sans leur puce, leur case ni
+  leur numéro, et « Annuler l’ajout » les retire ensemble. De deux articles enregistrés sous
   le même nom, le premier est gardé.
 - **Retirer** un article se rétablit tant que rien d’autre n’a changé. Pendant une recherche, la liste ne se modifie pas : ce
   qui est recherché est ce qui est à l’écran.
@@ -102,7 +103,8 @@ magasin à l’ouverture.
 - **Cocher** met aussitôt le produit dans l’article du panier de cet article : celui qui porte son identifiant, sinon celui
   qui porte son nom (`articleOf`), sinon un nouvel article créé avec son identifiant et son nom. Décocher le dernier produit
   retire l’article du panier ; l’article reste dans la liste. « Rétablir », ou cocher de nouveau, remet le même article à sa
-  place, avec son nom, sa quantité et sa recherche (`withArticle`).
+  place, avec son nom, sa quantité et sa recherche (`withArticle`), tant que la page reste ouverte ; ensuite, cocher crée un
+  nouvel article.
 - **Chercher à nouveau** relance ce qui est dans le champ, donc son nom ; les produits de ses autres recherches restent affichés. Une
   autre recherche quitte l’article, comme pour un article du panier.
 - **Depuis le chariot**, un article du panier dont l’article est dans la liste s’ouvre de la même façon. Retiré de la liste

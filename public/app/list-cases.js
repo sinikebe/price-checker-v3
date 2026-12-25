@@ -53,6 +53,7 @@ export function listCases(addWord) {
           foot.addEventListener('click', () => addWord(item.id));
         }
         const node = el('li', {}, open, foot);
+        node.dataset.item = item.id;
         node.toggleAttribute('data-ticked', !!seen.ticked);
         node.toggleAttribute('data-empty', !seen.products);
         node.toggleAttribute('data-now', searching);

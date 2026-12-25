@@ -601,6 +601,13 @@ pc-list { display: block; }
 .entry-name:focus { background: var(--page); }
 .plain { min-height: 2.75rem; padding: 0.3rem 0.6rem; color: var(--accent); background: none; border: 0; border-radius: 0.4rem; white-space: nowrap; }
 .plain:hover { text-decoration: underline; }
+/* On a narrow window the name has the whole line: its words go under it. */
+@media (max-width: 23rem) {
+  .entry-row { flex-wrap: wrap; }
+  .entry-name { flex-basis: calc(100% - 3.25rem); }
+  .entry-row .gone { order: 1; }
+  .entry-row > .plain:not(.gone) { order: 2; min-height: 2.5rem; }
+}
 .entry-row .gone { min-width: 2.75rem; font-size: 1.3rem; line-height: 1; color: var(--muted); }
 .kw { margin: 0 0.25rem 0.4rem 0.4rem; }
 .kw[hidden] { display: none; }
@@ -673,6 +680,8 @@ pc-shelves[data-item] .results-order select { flex: 1; min-width: 0; }
 pc-shelves[data-item] .results h2 { margin: 0.75rem 0 0.5rem; }
 .selection { overflow-wrap: anywhere; }
 .selection-bar p { min-width: 0; }
+.selection-bar .one-line { display: flex; white-space: nowrap; }
+.selection-bar .one-line span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .selection .ways { display: flex; flex-wrap: wrap; gap: 0.4rem 0.75rem; }
 .selection .ways a { display: inline-flex; align-items: center; min-height: 2.5rem; }
 /* The search of the list stays within reach at the bottom of the window. */
@@ -704,7 +713,9 @@ pc-shelves[data-item] .results h2 { margin: 0.75rem 0 0.5rem; }
 .list-go:not([data-running]) .progress { position: absolute; width: 0; height: 0; overflow: hidden; }
 .list-go .progress p:first-child { font-weight: 600; color: var(--text); }
 /* What takes the focus above it is brought clear of it. */
-pc-list :is(input, button, a, summary, .step) { scroll-margin-bottom: 9rem; }
+pc-list :is(input, button, a, summary, form, .step) { scroll-margin-bottom: calc(var(--bar-h, 9rem) + 0.5rem); }
+/* And, in the list being written, of the field that stays under the header. */
+.entries :is(input, button) { scroll-margin-top: calc(var(--top-h, 8rem) + 0.5rem); }
 /* The bottom of the window holds one bar at a time, and none on a window too short for the page and its bar. */
 body:has(.update) .list-go { position: static; }
 @media (max-height: 30rem) { .list-go { position: static; } }
@@ -816,6 +827,7 @@ pc-cart[settled] .basket { overflow-y: auto; transform-style: flat; }
 
 .basket-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
 .basket-head h2 { margin: 0; font-size: 1.4rem; }
+.basket-head [hidden] { display: none; }
 .basket-head h2:focus { outline: none; }
 /* What is written at the far end only shows once the view is turned down. */
 .basket-head, .basket-note, .basket .undo-line { opacity: 0; transition: opacity 0.3s; }
