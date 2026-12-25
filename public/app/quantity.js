@@ -125,16 +125,23 @@ function namedNumbers(name) {
   return { any: (text.match(/\d+/g) ?? []).map(Number), pieces: [...text.replace(MEASURE, ' ').matchAll(NAMED)].map(found => Number(found[1] ?? found[2])) };
 }
 
+/** What a shop asks for a kilogram, a litre or a piece, as it writes it: euros for `per` thousandths of the unit.
+ * @param {string} raw @returns {{unit: Unit, price: number, per: number} | null} */
+export function unitPrice(raw) {
+  const label = fold(raw).match(/^(\d+(?:[.,]\d+)?) ?(?:€|eur(?:os?)?) ?\/? ?(?:le |la |l'|par )?(?:1 ?|(100 ?))?(kg|g|cl|ml|l|piece|pce|unite|u)\.?$/);
+  if (!label) return null;
+  const price = Number((label[1] ?? '').replace(',', '.')), per = (MASS.get(label[3] ?? '') ?? VOLUME.get(label[3] ?? '') ?? 1000) * (label[2] ? 100 : 1);
+  return price > 0 ? { unit: MASS.has(label[3] ?? '') ? 'g' : VOLUME.has(label[3] ?? '') ? 'ml' : 'piece', price, per } : null;
+}
+
 /** What a package holds according to its price and its unit price, both rounded to the cent by the shop: `off` is how
  * far this may be from the truth. @param {SeenPrice} seen @returns {{unit: Unit, milli: number, off: number} | null} */
 function implied(seen) {
-  const label = fold(seen.unit).match(/^(\d+(?:[.,]\d+)?) ?(?:€|eur(?:os?)?) ?(?:\/|le |la |l'|par )? ?(100 ?)?(kg|g|cl|ml|l|piece|pce|unite|u)\.?$/);
-  if (!label || seen.price === null) return null;
-  const price = Number((label[1] ?? '').replace(',', '.')), per = (MASS.get(label[3] ?? '') ?? VOLUME.get(label[3] ?? '') ?? 1000) * (label[2] ? 100 : 1);
-  if (!(price > 0)) return null;
-  const off = 0.005 / seen.price + 0.005 / price + 0.005;
+  const by = unitPrice(seen.unit);
+  if (!by || seen.price === null) return null;
+  const off = 0.005 / seen.price + 0.005 / by.price + 0.005;
   // Too coarse to tell anything.
-  return off > 0.1 ? null : { unit: MASS.has(label[3] ?? '') ? 'g' : VOLUME.has(label[3] ?? '') ? 'ml' : 'piece', milli: seen.price / price * per, off };
+  return off > 0.1 ? null : { unit: by.unit, milli: seen.price / by.price * by.per, off };
 }
 
 /** @param {{milli: number, off: number}} by @param {number} milli */

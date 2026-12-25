@@ -1,9 +1,10 @@
 // @ts-check
 /* The results on screen. What several stores sell is compared, on shelves or in a table; what only one of them
- * shows is listed under its name. */
-import { byProduct, compare, columnNames, shopNames } from './by-product.js';
+ * shows is listed under its name. Sorted by the price of a kilogram, a litre or a piece, they all follow one another. */
+import { byProduct, byUnitPrice, compare, columnNames, shopNames } from './by-product.js';
 import { el, place } from './dom.js';
 import { freshness } from './freshness.js';
+import { unitPrice } from './quantity.js';
 import { age, euros, modeName } from './reference-item.js';
 import { BRANDS } from './retailers.js';
 import { areaOf, storeId } from './stores.js';
@@ -12,10 +13,15 @@ import { areaOf, storeId } from './stores.js';
 /** @typedef {import('./by-product.js').Product} Product */
 /** @typedef {import('./by-product.js').Compared} Compared */
 /** @typedef {'shelves' | 'table'} View */
+/** @typedef {'shops' | 'unit'} Order */
 
-export const VIEW_KEY = 'price-checker.results-view';
+export const VIEW_KEY = 'price-checker.results-view', ORDER_KEY = 'price-checker.results-order';
 /** @returns {View} */
 function savedView() { try { return localStorage.getItem(VIEW_KEY) === 'table' ? 'table' : 'shelves'; } catch { return 'shelves'; } }
+/** @returns {Order} */
+function savedOrder() { try { return localStorage.getItem(ORDER_KEY) === 'unit' ? 'unit' : 'shops'; } catch { return 'shops'; } }
+/** @type {Record<import('./quantity.js').Unit, string>} */
+const PER = { g: 'au kilo', ml: 'au litre', piece: 'à la pièce' };
 
 /** @param {Store} store */
 const fullName = store => [store.name, `${modeName[store.channel]} ${areaOf(store)}`.trim(), store.address].join(' · ');
@@ -25,9 +31,15 @@ const unseen = words => el('span', { className: 'unseen', textContent: words });
 /** What it costs, as a link to its page on the site of the store.
  * @param {import('./by-product.js').Sale} sale @param {string} className @param {...(Node | string)} more */
 const priceLink = ({ store, offer }, className, ...more) => el('a', { className, href: offer.url, target: '_blank', rel: 'noopener noreferrer', title: fullName(store) }, ...more);
+/** For one kilogram, litre or piece, as the shop writes it. @param {string} label */
+const forOne = label => {
+  const text = el('small', { textContent: label });
+  text.dataset.unit = unitPrice(label)?.unit ?? '';
+  return text;
+};
 /** The price, and how old it is unless it was read today. @param {import('./by-product.js').Sale} sale @returns {(HTMLElement | string)[]} */
 const price = ({ offer, at }) => [...(offer.available && offer.price !== null
-  ? [el('strong', { textContent: euros.format(offer.price) }), ' ', el('small', { textContent: offer.unit_price_label })]
+  ? [el('strong', { textContent: euros.format(offer.price) }), ' ', forOne(offer.unit_price_label)]
   : [el('strong', { className: 'away', textContent: 'Indisponible' }), ' ', el('small', {})]), ...(freshness(at).level === 'today' ? [] : [' ', age(at)])];
 
 /**
@@ -36,7 +48,7 @@ const price = ({ offer, at }) => [...(offer.available && offer.price !== null
  * nothing covers, and `rest` takes the focus when what had it goes away.
  */
 export function resultsView({ box, all, limit, view: free, rest }) {
-  let view = savedView(), changing = false;
+  let view = savedView(), order = savedOrder(), changing = false;
   /** Draws the results again after the visitor pressed a button above them. @type {(pressed: HTMLElement) => void} */
   let again = () => {};
   /** What is on screen for each product, kept as long as the same stores show it. @type {Map<string, {sales: Product['sales'], node: HTMLElement}>} */
@@ -64,6 +76,15 @@ export function resultsView({ box, all, limit, view: free, rest }) {
   choices.setAttribute('role', 'group');
   choices.append(choice('Rayons', 'shelves'), choice('Tableau', 'table'));
 
+  const sort = el('select', { id: 'results-order' }, el('option', { value: 'shops', textContent: 'Ordre des magasins' }), el('option', { value: 'unit', textContent: 'Prix au kilo, litre ou pièce' }));
+  sort.value = order;
+  sort.addEventListener('change', () => {
+    order = sort.value === 'unit' ? 'unit' : 'shops';
+    try { localStorage.setItem(ORDER_KEY, order); } catch { /* It lasts as long as the page. */ }
+    again(sort);
+  });
+  const sorting = el('div', { className: 'results-order' }, el('label', { htmlFor: sort.id, textContent: 'Trier' }), sort);
+
   const notes = el('div', { className: 'results-notes' });
   const shelves = el('ul', { className: 'shelves' });
   // The names of the stores stay in view while the rows go by, which a header cannot do in a frame that scrolls
@@ -76,11 +97,11 @@ export function resultsView({ box, all, limit, view: free, rest }) {
   const table = el('div', { className: 'prices' }, over, frame);
   new ResizeObserver(() => table.style.setProperty('--names-h', `${over.offsetHeight}px`)).observe(over);
   const legend = el('p', { className: 'results-notes', textContent: 'Fond vert : le prix le plus bas. – : absent des résultats de ce magasin.' });
-  const several = el('section', {}, el('h2', { textContent: 'Dans plusieurs magasins' }), shelves, table, legend);
+  const heading = el('h2', {}), several = el('section', {}, heading, shelves, table, legend);
   const title = el('h2', {}), lists = el('div', { className: 'alone' }), single = el('section', {}, title, lists);
   const none = el('p', { className: 'nothing' });
   shelves.setAttribute('role', 'list');
-  const element = el('div', { className: 'results' }, el('div', { className: 'results-tools' }, choices, all), limit, notes, several, single, none);
+  const element = el('div', { className: 'results' }, el('div', { className: 'results-tools' }, choices, all, sorting), limit, notes, several, single, none);
 
   /** @param {Element} node */
   const area = node => node.getBoundingClientRect();
@@ -184,7 +205,10 @@ export function resultsView({ box, all, limit, view: free, rest }) {
      */
     show(answers, stores, nothing) {
       again = pressed => this.still(() => this.show(answers, stores, nothing), pressed);
-      const { shared, alone } = byProduct(answers), names = shopNames(stores);
+      let { shared, alone } = byProduct(answers);
+      const names = shopNames(stores), sorted = order === 'unit' ? byUnitPrice([...shared, ...alone.flatMap(({ products }) => products)]) : null;
+      // One list, whatever sells them: what is cheapest would otherwise be anywhere on the page.
+      if (sorted) { if (stores.length > 1) { shared = sorted.products; alone = []; } else alone = alone.map(({ store }) => ({ store, products: sorted.products })); }
       const today = new Date().toDateString();
       if (day !== today) { day = today; nodes = new Map(); }
       this.products = [...shared, ...alone.flatMap(({ products }) => products)];
@@ -196,11 +220,15 @@ export function resultsView({ box, all, limit, view: free, rest }) {
         const same = old && old.sales.length === product.sales.length && old.sales.every(({ offer }, i) => offer === product.sales[i].offer);
         const node = same ? old.node : make(product);
         node.dataset.product = product.key;
+        node.dataset.by = sorted?.by.get(product.key) ?? 'none';
         next.set(key, { sales: product.sales, node });
         return node;
       };
 
+      const by = sorted?.units.map(unit => PER[unit]).join(', puis ');
       choices.hidden = several.hidden = !shared.length;
+      sorting.hidden = !this.products.length;
+      heading.textContent = !sorted ? 'Dans plusieurs magasins' : by ? `Du moins cher au plus cher ${by}` : 'Tous les produits';
       const inTable = view === 'table', columns = answers.map(s => s.store).filter(store => shared.some(p => p.sales.some(s => s.store === store)));
       shelves.hidden = inTable; table.hidden = legend.hidden = !inTable;
       place(shelves, inTable ? [] : shared.map(keep('shelf', product => shelf(product, names))));
@@ -210,7 +238,7 @@ export function resultsView({ box, all, limit, view: free, rest }) {
       place(rows, inTable ? shared.map(keep(`row ${columns.map(storeId)}`, product => row(product, columns))) : []);
 
       single.hidden = !alone.length;
-      title.textContent = answers.length > 1 ? 'Dans un seul magasin' : 'Résultats';
+      title.textContent = answers.length > 1 ? 'Dans un seul magasin' : by ? `Du moins cher au plus cher ${by}` : 'Résultats';
       place(lists, alone.map(({ store, products }) => {
         const { node, title, list } = fold(store);
         title.textContent = `${names.get(storeId(store))?.name ?? store.name} · ${modeName[store.channel]} (${products.length})`;
@@ -228,6 +256,7 @@ export function resultsView({ box, all, limit, view: free, rest }) {
       const loose = new Set(answers.filter(s => s.result.catalogue && s.result.items.length).map(s => retailer(s.store.brand)));
       notes.replaceChildren(...(this.products.length ? [
         'Touchez un prix pour voir le produit sur le site du magasin.',
+        ...(sorted?.without ? [`${sorted.without === 1 ? 'Un produit' : `${sorted.without} produits`} à la fin\u00a0: indisponible${sorted.without === 1 ? '' : 's'}, ou sans prix au kilo, au litre ou à la pièce.`] : []),
         ...[...loose].map(name => `${name} : prix du catalogue, mode de commande et créneau à confirmer.`),
         ...[...numbered].map(name => `${name} a ses propres numéros de produits : ils ne sont rapprochés qu’entre magasins ${name}.`),
       ] : []).map(textContent => el('p', { textContent })));
