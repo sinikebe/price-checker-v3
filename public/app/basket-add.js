@@ -1,6 +1,6 @@
 // @ts-check
 /* Putting what is ticked into the basket: as a new article, or to complete one that is already there. */
-import { MAX_ARTICLES, MAX_NAME, addArticle, addReferences, articleName, hasRoom, likelyArticle, referenceLabel, removeReferenceOf, suggestedName } from './basket.js';
+import { MAX_ARTICLES, MAX_NAME, addArticle, addReferences, articleName, hasRoom, likelyArticle, referenceLabel, removeReferenceOf, setSearch, suggestedName } from './basket.js';
 import { changeBasket, savedBasket } from './basket-store.js';
 import { closeFromOutside, el } from './dom.js';
 import { MAX_REFERENCES } from './selection.js';
@@ -22,6 +22,8 @@ export function addToBasket(ticked, added) {
   const form = el('form', {}, title, intro, where, naming, refusal,
     el('div', { className: 'actions' }, el('button', { type: 'submit', className: 'primary', textContent: 'Ajouter' }), cancel));
   const element = el('dialog', { className: 'sheet' }, form);
+  /** What was searched to find what is ticked; empty when it is not known. */
+  let searched = '';
   element.setAttribute('aria-labelledby', title.id);
   element.setAttribute('aria-describedby', intro.id);
 
@@ -39,6 +41,8 @@ export function addToBasket(ticked, added) {
     event.preventDefault();
     const id = article.value || crypto.randomUUID(), fresh = !article.value, references = ticked();
     let said = '', kept = '';
+    /** What the article opened on before. @type {string | undefined} */
+    let before;
     /** What was not in the article yet. @type {string[]} */
     let brought = [];
     const { basket, saved } = changeBasket(basket => {
@@ -50,7 +54,8 @@ export function addToBasket(ticked, added) {
       else if (known && !hasRoom(known, references)) said = `Un article est limité à ${MAX_REFERENCES} références.`;
       if (said) return basket;
       brought = references.map(r => r.id).filter(reference => !known?.references.some(r => r.id === reference));
-      const next = fresh ? addArticle(basket, { id, name: name.value, references }) : addReferences(basket, id, references);
+      before = known?.search;
+      const filled = fresh ? addArticle(basket, { id, name: name.value, references }) : addReferences(basket, id, references), next = searched ? setSearch(filled, id, searched) : filled;
       kept = next.find(a => a.id === id)?.name ?? '';
       return next;
     });
@@ -58,13 +63,14 @@ export function addToBasket(ticked, added) {
     refusal.textContent = said;
     if (said) { if (fresh) name.focus(); return; }
     element.close();
-    added(kept, basket.length, now => brought.reduce((all, reference) => removeReferenceOf(all, id, reference), now));
+    added(kept, basket.length, now => setSearch(brought.reduce((all, reference) => removeReferenceOf(all, id, reference), now), id, before));
   });
 
   return {
     element,
     /** @param {string} query What was searched to find them; empty when it is not known. */
     open(query) {
+      searched = query.trim();
       const basket = savedBasket(), proposed = suggestedName(query, ticked()), likely = likelyArticle(basket, proposed, ticked());
       article.replaceChildren(el('option', { value: '', textContent: 'Un nouvel article' }), ...basket.map(a => el('option', { value: a.id, textContent: `${a.name} (${referenceLabel(a.references.length)})` })));
       article.value = likely?.id ?? '';

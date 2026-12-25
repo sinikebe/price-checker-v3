@@ -1,5 +1,6 @@
 // @ts-check
 /* What the prices of the stores, one by one and split, are written with. */
+import { articleAddress } from './basket.js';
 import { packages } from './basket-article.js';
 import { el } from './dom.js';
 import { age, euros, modeName } from './reference-item.js';
@@ -39,5 +40,5 @@ export const boughtList = (lines, more = () => '') => el('ul', {}, ...lines.map(
 }));
 
 /** What is not counted, and why. @param {readonly (import('./totals.js').Missing | import('./split.js').Left)[]} missing */
-export const missingList = missing => el('ul', {}, ...missing.map(({ article: { name }, why, seen }) => el('li', {}, why === 'unit' || why === 'content' || why === 'unticked' ? el('strong', { textContent: name })
-  : el('a', { href: `/produits?q=${encodeURIComponent(name)}`, textContent: name, ariaLabel: `Chercher ${name}` }), `\u00a0: ${reasons[why]} `, seen ? age(seen.at) : '')));
+export const missingList = missing => el('ul', {}, ...missing.map(({ article, why, seen }) => el('li', {}, why === 'unit' || why === 'content' || why === 'unticked' ? el('strong', { textContent: article.name })
+  : el('a', { href: articleAddress(article), textContent: article.name, ariaLabel: `Chercher ${article.name}` }), `\u00a0: ${reasons[why]} `, seen ? age(seen.at) : '')));

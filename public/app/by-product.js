@@ -7,12 +7,19 @@ import { areaOf, storeId } from './stores.js';
 
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./products.js').Offer} Offer */
-/** What one store shows of a product. @typedef {{store: Store, offer: Offer}} Sale */
+/** What one store shows of a product, and when it was read. @typedef {{store: Store, offer: Offer, at: string}} Sale */
 /** `id` is what a tick keeps, `key` what tells the product from the others on screen, `sales` follows the order of the stores.
  * @typedef {{id: string, key: string, sales: Sale[]}} Product */
 /** `cents` is null when it is unavailable. `rank` says how the price compares, and is empty when there is nothing to
  * compare it with; `more` is what it costs above the lowest price, in cents.
  * @typedef {Sale & {cents: number | null, rank: '' | 'same' | 'best' | 'more', more: number}} Compared */
+
+/** What tells a product from the others of a retailer. A number that a shop gives itself may name two products in two stores
+ * of one retailer: the name has to be the same too. @param {string} brand The retailer. @param {Offer} offer */
+export function productKey(brand, offer) {
+  const id = referenceId(brand, offer);
+  return offer.reference || id.startsWith('ean:') ? id : `${id} ${offer.name.toLowerCase()}`;
+}
 
 /**
  * `shared` holds the products of several stores: those of the most stores first, then in the order of the sites.
@@ -24,14 +31,12 @@ export function byProduct(shown) {
   /** @type {Map<string, Product & {place: number}>} */
   const products = new Map();
   for (const { store, result } of shown) result.items.forEach((offer, place) => {
-    const id = referenceId(store.brand, offer);
-    // A number that a shop gives itself may name two products in two stores of one retailer: the name has to be the same too.
-    const key = offer.reference || id.startsWith('ean:') ? id : `${id} ${offer.name.toLowerCase()}`;
-    const known = products.get(key), last = known?.sales.at(-1);
-    if (!known) products.set(key, { id, key, sales: [{ store, offer }], place });
+    const key = productKey(store.brand, offer), sale = { store, offer, at: offer.at ?? result.observedAt };
+    const known = products.get(key);
+    if (!known) products.set(key, { id: referenceId(store.brand, offer), key, sales: [sale], place });
     // Named twice by one store: the last one, whose price is also the one a tick keeps.
-    else if (last?.store === store) last.offer = offer;
-    else { known.sales.push({ store, offer }); known.place = Math.min(known.place, place); }
+    else if (known.sales.at(-1)?.store === store) known.sales[known.sales.length - 1] = sale;
+    else { known.sales.push(sale); known.place = Math.min(known.place, place); }
   });
   const all = [...products.values()];
   return {

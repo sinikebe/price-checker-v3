@@ -86,6 +86,10 @@ export function untickAll(selection, products) {
   return selection.filter(r => !ids.has(r.id));
 }
 
+/** Whether what was read at a date stands against what was read at another. A date to come is a clock that was wrong: it
+ * does not hold. @param {string} known @param {string} at @param {number} now */
+export const holds = (known, at, now) => known >= at && Date.parse(known) <= now;
+
 /**
  * The selection with the prices one store just showed: a later search that comes across a ticked reference
  * renews its price without asking the shop for more. The same selection when it changes nothing.
@@ -97,13 +101,13 @@ export function observe(selection, store, results, now = Date.now()) {
   const offers = new Map(results.items.map(offer => [referenceId(store.brand, offer), offer]));
   let changed = false;
   const next = selection.map(reference => {
-    const offer = offers.get(reference.id), known = reference.prices.find(p => p.store === id);
-    // Results still on screen may be older than the price kept. A date to come is a clock that was wrong: it does not hold.
-    if (!offer || (known && known.at >= results.observedAt && Date.parse(known.at) <= now)) return reference;
+    const offer = offers.get(reference.id), known = reference.prices.find(p => p.store === id), at = offer?.at ?? results.observedAt;
+    // Results still on screen may be older than the price kept.
+    if (!offer || (known && holds(known.at, at, now))) return reference;
     changed = true;
     /** @type {SeenPrice} */
     const seen = { store: id, name: store.name, channel: store.channel,
-      area: areaOf(store), catalogue: results.catalogue, price: offer.available ? offer.price : null, unit: offer.available ? offer.unit_price_label : '', at: results.observedAt };
+      area: areaOf(store), catalogue: results.catalogue, price: offer.available ? offer.price : null, unit: offer.available ? offer.unit_price_label : '', at };
     return { ...reference, prices: [...reference.prices.filter(p => p.store !== id), seen].slice(-MAX_PRICES) };
   });
   return changed ? next : selection;

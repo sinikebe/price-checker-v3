@@ -36,6 +36,10 @@ describe('merchant product results',()=>{
   }
   expect(parseResults({...result(),items:[{...item,available:false,price:null}]},store).items[0]?.price).toBeNull();
  });
+ it('dates the prices itself: what the extension says of it does not count',()=>{
+  const r=parseResults({...result(),observedAt:'2020-01-01T00:00:00.000Z',items:[{...item,at:'2020-01-01T00:00:00.000Z'}]},store);
+  expect(r.items[0]).not.toHaveProperty('at');expect(Date.now()-Date.parse(r.observedAt)).toBeLessThan(60000);
+ });
  it('excludes conflicting offers and does not leak extra fields',()=>{
   expect(parseResults({...result(),items:[item,item]},store).items).toHaveLength(1);
   expect(parseResults({...result(),items:[item,{...item,price:2},item]},store)).toMatchObject({items:[],skipped:3});

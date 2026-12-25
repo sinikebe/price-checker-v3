@@ -3,7 +3,8 @@
 import { BRANDS } from './retailers.js';
 import { record, text } from './stores.js';
 /** @typedef {import('./stores.js').Store} Store */
-/** @typedef {{ean: string, ean_options: string[], reference: string, name: string, brand: string, quantity: string, url: string, price: number | null, available: boolean, unit_price_label: string}} Offer */
+/** `at` is when it was read, if it was not with the rest of the results: a later search showed it too.
+ * @typedef {{ean: string, ean_options: string[], reference: string, name: string, brand: string, quantity: string, url: string, price: number | null, available: boolean, unit_price_label: string, at?: string}} Offer */
 /** @typedef {{items: Offer[], partial: boolean, skipped: number, catalogue: boolean, observedAt: string}} Results */
 /** @param {string} value */
 const identity = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^carrefour\s+/, '').replace(/\bfrance\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -34,6 +35,18 @@ export function parseResults(value, store) {
       if (!record(c.delivery_area) || !store.delivery_area || c.delivery_area.city !== store.delivery_area.city || c.delivery_area.postcode !== store.delivery_area.postcode) throw new Error('wrong_store');
     } else if (c.verified !== true) throw new Error('context_unconfirmed');
   }
+  return {...parseOffers(value, store),catalogue,observedAt:new Date().toISOString()};
+}
+/** @param {unknown} value @returns {value is string} */
+const date = value => text(value,40) && !Number.isNaN(Date.parse(value));
+/** Results that were kept, by the same rules; null when they cannot be read. @param {unknown} value @param {Store} store @returns {Results | null} */
+export function readResults(value, store) {
+  if (!record(value) || typeof value.catalogue !== 'boolean' || !date(value.observedAt)) return null;
+  try { return {...parseOffers(value, store, value.observedAt),catalogue:value.catalogue,observedAt:value.observedAt}; } catch { return null; }
+}
+/** @param {Record<string, unknown>} value @param {Store} store @param {string} [kept] When kept results were read: only they may
+ * date a price on its own. @returns {Pick<Results, 'items' | 'partial' | 'skipped'>} */
+function parseOffers(value, store, kept) {
   if (!Array.isArray(value.items) || value.items.length > 100 || typeof value.partial !== 'boolean' || !Number.isSafeInteger(value.skipped) || Number(value.skipped) < 0) throw new Error('invalid_response');
   const origin = BRANDS.find(b => b.id === store.brand)?.origin;
   /** @type {Map<string, Offer>} */
@@ -49,13 +62,14 @@ export function parseResults(value, store) {
         !text(item.name,250) || !text(item.brand,150,0) || !text(item.quantity,100,0) || !text(item.unit_price_label,100,0) ||
         (!ean && !reference) || !Array.isArray(options) || options.length > 30 || !options.every(validEan) || (ean && options.length) ||
         typeof item.available !== 'boolean' || (item.price !== null && (typeof item.price !== 'number' || !Number.isFinite(item.price) || item.price <= 0 || item.price >= 10000)) ||
-        (item.available && item.price === null)) { skipped++; continue; }
+        (item.available && item.price === null) || (kept !== undefined && item.at !== undefined && !date(item.at))) { skipped++; continue; }
     const row = {ean,reference,ean_options:[...new Set(/** @type {string[]} */ (options))],name:item.name,brand:item.brand,quantity:item.quantity,url:url.href,
-      price:item.available ? /** @type {number} */ (item.price) : null,available:item.available,unit_price_label:item.unit_price_label};
+      price:item.available ? /** @type {number} */ (item.price) : null,available:item.available,unit_price_label:item.unit_price_label,
+      ...(kept !== undefined && item.at !== undefined && item.at !== kept && {at:/** @type {string} */ (item.at)})};
     const key = ean ? ean.padStart(14,'0') : reference, prior = items.get(key);
     if (conflicts.has(key)) { skipped++; continue; }
     if (prior && JSON.stringify(prior) !== JSON.stringify(row)) { items.delete(key); conflicts.add(key); skipped += 2; }
     else if (!prior) items.set(key,row);
   }
-  return {items:[...items.values()],partial:value.partial || skipped > Number(value.skipped),skipped,catalogue,observedAt:new Date().toISOString()};
+  return {items:[...items.values()],partial:value.partial || skipped > Number(value.skipped),skipped};
 }
