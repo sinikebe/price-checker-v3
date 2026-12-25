@@ -14,6 +14,7 @@ Première ébauche :
 
 - une page d'accueil qui présente le principe, avec un chariot en bas de la fenêtre, vu comme quand on le pousse ; sa poignée fait baisser le regard sur le panier du visiteur, enregistré sur son appareil, sur ce qu'il coûte dans chaque magasin choisi et sur ce qu'il coûte réparti entre eux ;
 - une page de recherche de produits (`/produits`) sur les sites des magasins choisis, par l’extension : un produit que plusieurs magasins identifient de la même façon n’apparaît qu’une fois, avec son prix dans chaque magasin et mode, sur des rayons ou dans un tableau, prix du contenant, prix unitaire affiché par le site et disponibilité ;
+- une [liste de courses](docs/shopping-list.md) (`/liste`) : des articles écrits librement, avec des mots-clés, recherchés en une fois dans les magasins choisis, un magasin après l’autre ;
 - un volet de réglages, accessible depuis toutes les pages, où l'on cherche et choisit ses magasins, enseigne par enseigne ;
 - pendant une recherche, l'étape où en est l'extension et ce que le visiteur doit faire dans l'onglet du magasin ; un [mode manuel](docs/product-search.md#étapes-et-mode-manuel) lui laisse toutes les actions ;
 - une page pour installer l'extension et vérifier sa connexion (`/tester-extension`) ;
@@ -55,6 +56,11 @@ Choix faits jusqu'ici :
 | `public/app/basket-quantity.js` | Quantité voulue et contenu des emballages, dans la fenêtre d'un article |
 | `public/app/reference-item.js` | Une référence et ses prix, commune à la sélection et au panier |
 | `public/produits.html`, `public/app/shelves.js` | Recherche explicite dans les magasins choisis ; la requête est dans l'adresse (`?q=`) |
+| `public/liste.html`, `public/app/shopping-list.js` | Liste de courses (`<pc-list>`) et lancement de sa recherche |
+| `public/app/list.js`, `public/app/list-store.js` | Règles de la liste, sans interface, et son enregistrement sur l'appareil |
+| `public/app/list-results.js` | Ce qui reste à rechercher par magasin et résultats réunis d'un article ; sans interface, donc testable seul |
+| `public/app/list-search.js` | Recherche d'une liste, magasin après magasin ; sans interface, donc testable seul |
+| `public/app/list-read.js` | Ce qui a été lu pour chaque article, en attendant l'affichage par article |
 | `public/app/products.js` | Validation des offres et de leur magasin/mode |
 | `public/app/product-search.js` | Messages de recherche, annulation et attente bornée |
 | `public/app/steps.js` | Étapes annoncées par l'extension : validation, délai suspendu pendant une attente ; sans interface, donc testable seul |

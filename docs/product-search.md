@@ -83,7 +83,8 @@ Décision du 25 décembre 2026 : les résultats se lisent **par produit** et non
 
 Un article du panier se rouvre sur sa recherche sans la relancer. Les résultats des recherches dont vient un article du
 panier sont donc gardés sur l’appareil, dans IndexedDB (`price-checker`) : ils sont trop gros pour partager la
-place du panier. Rien n’est envoyé au Worker.
+place du panier. Ceux des recherches de la [liste de courses](shopping-list.md) le sont aussi, pour ne pas les refaire le
+même jour. Rien n’est envoyé au Worker.
 
 - **Deux sortes d’entrées**, décrites dans `public/app/price-cache.js`. Une **liste** par recherche et par magasin :
   les produits dans l’ordre du site, liste partielle ou non, date. Un **prix** par produit et par magasin : l’offre
@@ -95,7 +96,7 @@ place du panier. Rien n’est envoyé au Worker.
 - **Relecture.** Ce qui est gardé repasse par les contrôles d’une réponse de l’extension (`readResults`). Seuls les magasins
   encore choisis sont montrés. Relancée, la recherche les remplace magasin par magasin ; celui qui échoue, ou qui n’a pas
   encore répondu quand elle s’arrête, retrouve à l’écran ses résultats précédents et le dit sous son nom.
-- **Oubli.** À l’ouverture de la page Produits, les recherches dont aucun article ne vient plus sont effacées, puis les prix
+- **Oubli.** À l’ouverture de la page Produits ou de la liste, les recherches dont aucun article ne vient plus, et qui ne sont plus dans la liste, sont effacées, puis les prix
   qui ne sont dans aucune liste. Jusque-là, « Rétablir » les retrouve.
 - **C’est une copie.** Refusée ou effacée par le navigateur, elle manque sans bloquer : la page propose de lancer la
   recherche une fois. Son format peut changer sans conversion, en repartant de zéro.
