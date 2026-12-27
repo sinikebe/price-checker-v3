@@ -1,0 +1,88 @@
+name: Index Open Food Facts
+
+# Pas de tâche programmée : GitHub ne lance que celles de la branche par défaut, et le site ne prend un nouvel index qu'à son
+# prochain déploiement. Voir docs/open-food-facts.md.
+on:
+  push:
+    branches: [main, dev]
+  # Une PR qui touche à la fabrication l'essaie en entier, sans rien publier.
+  pull_request:
+    paths: [scripts/off-index.mjs, .github/workflows/off-index.yml]
+
+permissions: {}
+
+concurrency:
+  group: off-index-${{ github.event_name == 'pull_request' && github.ref || 'publication' }}
+
+# Avec ce shell nommé, l'échec d'une commande suivie d'un tube arrête l'étape.
+defaults:
+  run:
+    shell: bash
+
+env:
+  RELEASE: donnees-off
+
+jobs:
+  fabriquer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      due: ${{ steps.age.outputs.due }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Regarder l'âge de l'index publié
+        id: age
+        run: |
+          answer=$(curl -sL --retry 3 --max-time 30 -o "$RUNNER_TEMP/publie.json" -w '%{http_code}' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RELEASE/index.json" || true)
+          case "$answer" in
+            200) due=$(node scripts/off-index.mjs due "$RUNNER_TEMP/publie.json") ;;
+            404) due=true ;;
+            *) due=false; echo "::warning::Index publié illisible ($answer) : à revoir à la prochaine fusion." ;;
+          esac
+          echo "due=$due" >> "$GITHUB_OUTPUT"
+      - name: Fabriquer l'index depuis l'export public
+        if: github.event_name == 'pull_request' || steps.age.outputs.due == 'true'
+        run: |
+          node scripts/off-index.mjs build https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz "$RUNNER_TEMP/index" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir paquet
+          tar -czf paquet/off-index.tar.gz -C "$RUNNER_TEMP/index" index.json LICENCE.txt p
+          cp "$RUNNER_TEMP/index/index.json" paquet/
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' || steps.age.outputs.due == 'true'
+        with:
+          name: off-index
+          path: paquet/
+          if-no-files-found: error
+          retention-days: 3
+
+  publier:
+    needs: fabriquer
+    if: github.event_name == 'push' && needs.fabriquer.outputs.due == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: off-index
+      - name: Remplacer l'index publié
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NOTES: |
+            Index des produits vendus en France, tiré de l’export public d’[Open Food Facts](https://world.openfoodfacts.org/data) et remplacé environ une fois par mois. Le site le récupère à son déploiement.
+
+            Données sous licence [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), © les contributeurs d’Open Food Facts. Fabriqué par `scripts/off-index.mjs`.
+        run: |
+          gh release view "$RELEASE" > /dev/null || gh release create "$RELEASE" --title "Données Open Food Facts" --notes "$NOTES" --target "$GITHUB_SHA" --latest=false
+          gh release upload "$RELEASE" off-index.tar.gz --clobber
+          # En dernier : c'est lui qui dit que l'index est à jour.
+          gh release upload "$RELEASE" index.json --clobber
