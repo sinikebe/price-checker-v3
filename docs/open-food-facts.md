@@ -6,8 +6,8 @@ Pour trier et filtrer plus tard les résultats d’une recherche, chaque produit
 ## Pourquoi un index à nous
 
 Une recherche montre 100 à 300 codes-barres, une liste de courses 1 000 à 3 000. Le 27 décembre 2026, Open Food Facts limite la
-lecture produit par produit à 15 par minute, réserve la recherche par plusieurs codes aux comptes, et recommande son export au-delà de
-quelques centaines de produits. Le projet en tire donc un index, servi avec le site : un téléchargement par mois au lieu
+lecture produit par produit à 15 par minute, refuse souvent sans compte la recherche par plusieurs codes, et recommande son export
+au-delà de quelques centaines de produits. Le projet en tire donc un index, servi avec le site : un téléchargement par mois au lieu
 d’appels à chaque visite, une lecture hors ligne, et aucune liste de produits envoyée à qui que ce soit.
 
 C’est l’exception, limitée à cette fonctionnalité, à la règle de ne pas recopier un catalogue externe. L’index ne reprend ni nom,
@@ -22,15 +22,16 @@ donne (préfixes 02, 04 et 2 ; 0 et 2 pour un EAN-8) sont écartés : ils désig
 
 Le workflow `Index Open Food Facts` s’exécute à chaque fusion vers `dev` ou `main` :
 
-1. il lit l’`index.json` publié et s’arrête là si l’index a moins de 30 jours et le même format ;
-2. sinon il fabrique l’index. Un export coupé, dont une colonne manque, ou anormalement petit est refusé : l’index précédent reste ;
-3. il remplace les fichiers de la release `donnees-off`, hors des numéros de version du site. Aucun commit, aucun secret à créer.
+1. il lit la date de l’index publié et s’arrête là s’il a moins de 30 jours ;
+2. sinon il fabrique l’index, en une tentative par jour et par branche au plus : un échec qui dure ne retélécharge pas l’export à chaque fusion.
+   Un export coupé, où une colonne manque ou s’est vidée, ou qui donnerait moins de 90 % des produits de l’index précédent est refusé : celui-ci reste ;
+3. il remplace dans la release `donnees-off` l’archive `off-index-<format>.tar.gz`, puis `index-<format>.json` qui porte sa date. Aucun commit, aucun
+   secret à créer, et rien à voir avec les numéros de version du site. Pendant le remplacement, l’archive peut manquer quelques secondes.
 
 Il n’y a pas de tâche programmée : GitHub ne lance que celles de la branche par défaut, et le site ne prend un nouvel index qu’à son
 déploiement. Un index refait après une fusion est donc en ligne au déploiement **suivant**. Sans fusion pendant des mois, il vieillit ;
-sa date est dans `index.json`. Une PR qui touche au script ou au workflow fabrique l’index en entier sans le publier.
-
-Pour l’essayer sur son poste : `node scripts/off-index.mjs build <export .csv.gz> <dossier>`.
+sa date est dans `index.json`. Une PR ne le fabrique pas : les tests utilisent un petit export inventé, et un changement du script s’essaie sur son
+poste avec `node scripts/off-index.mjs build <export .csv.gz> <dossier>`.
 
 ## Format
 
@@ -42,7 +43,8 @@ Pour l’essayer sur son poste : `node scripts/off-index.mjs build <export .csv.
 
 Dans un morceau, chaque colonne a une entrée par produit : `e` les codes (13 chiffres, écrits comme des écarts), `c` et `l` la liste de
 catégories et celle de labels (une position dans `lists`, dont les éléments sont des positions dans `tags`), `s` le Nutri-Score, `n` le groupe NOVA et `g` la note
-environnementale (`A` pour A+), en un caractère. `-` veut dire inconnu. Changer cette forme demande d’augmenter `FORMAT`, ce qui refait l’index à la fusion.
+environnementale (`A` pour A+), en un caractère. `-` veut dire inconnu. Changer cette forme demande d’augmenter `FORMAT` :
+l’index est refait à la fusion sous un autre nom, et le site de l’autre branche garde le sien.
 
 ## Licence
 

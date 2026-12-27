@@ -1,7 +1,8 @@
 /* The index of Open Food Facts that the site looks products up in: what the open export says of the products sold in France, in a
  * few static files. Made by .github/workflows/off-index.yml, described in docs/open-food-facts.md.
- *   node scripts/off-index.mjs build <export: https address or .csv.gz file> <output directory>
- *   node scripts/off-index.mjs due <index.json of the published index, or a file that does not exist> */
+ *   node scripts/off-index.mjs build <export: https address or .csv.gz file> <output directory> [<index.json of the published index>]
+ *   node scripts/off-index.mjs due <index.json of the published index, or a file that does not exist>
+ *   node scripts/off-index.mjs format */
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -10,7 +11,8 @@ import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { createGunzip } from 'node:zlib';
 
-/** The shape of the files. Raising it makes a new index at the next merge; the site refuses a shape it does not know. */
+/** The shape of the files, also in the names under which they are published: the site of dev and the one of main may each read their own.
+ * Raising it makes a new index at the next merge. */
 export const FORMAT = 1;
 /** Few enough files to fetch, each small enough not to hold up a phone while it is read. */
 const PARTS = 16;
@@ -20,8 +22,9 @@ const COLUMNS = ['code', 'countries_tags', 'categories_tags', 'labels_tags', 'nu
 const LABELS = new Set(['en:organic', 'fr:label-rouge', 'en:pdo', 'en:pgi', 'en:fair-trade', 'en:vegetarian', 'en:vegan', 'en:no-gluten', 'en:no-lactose', 'en:made-in-france', 'en:msc', 'en:free-range']);
 /** One character a grade. */
 const ENVIRONMENT = { 'a-plus': 'A', a: 'a', b: 'b', c: 'c', d: 'd', e: 'e', f: 'f' };
-/** What a sound export holds at the very least. It had 4,986,676 products in December 2026, 588,139 of them kept. */
-const LEAST = { rows: 4_000_000, products: 450_000 };
+/** What a sound export holds at the very least, and the least share of the products kept that has each thing. In December 2026:
+ * 4,986,676 products, 588,139 of them kept, 97 % with a category, 72 % a Nutri-Score, 54 % a NOVA group, 68 % an environmental score. */
+export const LEAST = { rows: 4_500_000, products: 500_000, categories: 0.85, nutriscore: 0.5, nova: 0.4, environment: 0.4 };
 const LICENCE = `Index tiré d’Open Food Facts (https://world.openfoodfacts.org), © ses contributeurs.
 Base de données sous licence ODbL 1.0 : https://opendatacommons.org/licenses/odbl/1-0/
 Contenu sous licence DbCL 1.0 : https://opendatacommons.org/licenses/dbcl/1-0/
@@ -97,10 +100,19 @@ export async function readExport(chunks) {
   return { products, tags: tags.names(), lists: lists.names().map(ids => (ids ? ids.split(',').map(Number) : [])), rows, broken };
 }
 
-/** An export that is cut short or whose shape changed must not replace a sound index.
- * @param {{products: {size: number}, rows: number, broken: number}} read */
-export function refuse({ products, rows, broken }, least = LEAST) {
-  if (rows < least.rows || products.size < least.products || broken > rows / 100) throw new Error(`Export refused: ${rows} products, ${products.size} kept, ${broken} unreadable`);
+/** An export that is cut short, or that lost one of the things we read in it, must not replace a sound index.
+ * @param {Pick<Awaited<ReturnType<typeof readExport>>, 'products' | 'lists' | 'rows' | 'broken'>} read
+ * @param {unknown} [published] The index.json of the index it would replace: the number of products hardly changes in a month. */
+export function refuse({ products, lists, rows, broken }, published, least = LEAST) {
+  const former = Number(/** @type {{products?: unknown} | null | undefined} */ (published)?.products) || 0;
+  const said = { categories: 0, nutriscore: 0, nova: 0, environment: 0 };
+  for (const { categories, grades } of products.values()) {
+    if (lists[categories].length) said.categories++;
+    ['nutriscore', 'nova', 'environment'].forEach((name, at) => { if (grades[at] !== '-') said[name]++; });
+  }
+  const poor = Object.keys(said).filter(name => said[name] < products.size * least[name]);
+  if (rows < least.rows || products.size < Math.max(least.products, former * 0.9) || broken > rows / 100 || poor.length)
+    throw new Error(`Export refused: ${rows} products read, ${broken} unreadable, ${products.size} kept (${former} before)${poor.length ? `, too few with ${poor.join(', ')}` : ''}`);
 }
 
 /** The files of the index: products in the order of their codes, cut in equal parts. Each part stands on its own, one column for each
@@ -147,21 +159,21 @@ async function open(from) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const [command, from, output] = process.argv.slice(2);
+  const [command, from, output, former] = process.argv.slice(2);
+  /** @param {string | undefined} file The index.json of the published index; null when there is none or when it is damaged. */
+  const published = file => { try { return file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null; } catch { return null; } };
   try {
-    if (command === 'due' && from) {
-      let published = null;
-      try { published = existsSync(from) ? JSON.parse(readFileSync(from, 'utf8')) : null; } catch { /* Damaged: made again. */ }
-      console.log(due(published));
-    } else if (command === 'build' && from && output) {
+    if (command === 'format') console.log(FORMAT);
+    else if (command === 'due' && from) console.log(due(published(from)));
+    else if (command === 'build' && from && output) {
       let read;
       await pipeline(await open(from), createGunzip({ chunkSize: 1 << 20 }), async chunks => { read = await readExport(chunks); });
-      refuse(read);
+      refuse(read, published(former));
       const files = indexFiles(read, new Date().toISOString().slice(0, 10));
       mkdirSync(join(output, 'p'), { recursive: true });
       for (const [name, bytes] of files) writeFileSync(join(output, name), bytes);
       console.log(`${read.products.size} products kept out of ${read.rows}, ${read.broken} unreadable, ${files.size - 2} parts, ${(files.values().reduce((sum, bytes) => sum + bytes.length, 0) / 1e6).toFixed(1)} MB, ${Math.round(process.resourceUsage().maxRSS / 1024)} MB of memory`);
-    } else throw new Error('Usage: off-index.mjs build <export> <output directory> | due <index.json>');
+    } else throw new Error('Usage: off-index.mjs build <export> <output directory> [<index.json>] | due <index.json> | format');
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;

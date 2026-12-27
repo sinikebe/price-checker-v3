@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
-import { FORMAT, due, ean13, indexFiles, readExport, refuse } from './off-index.mjs';
+import { FORMAT, LEAST, due, ean13, indexFiles, readExport, refuse } from './off-index.mjs';
 
 // Invented products. The columns are not in the order of the script, and one of them is of no use to it.
 const HEADER = ['code', 'product_name', 'nova_group', 'nutriscore_grade', 'environmental_score_grade', 'countries_tags', 'labels_tags', 'categories_tags'];
@@ -20,7 +20,8 @@ const EXPORT = [HEADER.join('\t'),
   row('3000000000045', { categories: 'en:eggs', countries: 'en:spain' }),
   row('3000000000052', { categories: 'en:eggs', countries: 'en:france-antarctica' }),
   row('2000000000015', { categories: 'en:eggs' }), row('0200000000011', { categories: 'en:eggs' }), row('20000011', { categories: 'en:eggs' }), row('12', { categories: 'en:eggs' }),
-  'a line\tcut short'].join('\n');
+  // Only an environmental score, which is not worth an entry; a line cut short; a line with a cell too many.
+  row('3000000000069', { environment: 'b' }), 'a line\tcut short', row('3000000000076', { categories: 'en:eggs' }) + '\tmore'].join('\n');
 /** The export in pieces of any size: a line, or a letter of several bytes, may be cut anywhere. */
 async function* pieces(text, size) { const bytes = Buffer.from(text); for (let at = 0; at < bytes.length; at += size) yield bytes.subarray(at, at + size); }
 /** What an index says, product by product. */
@@ -43,7 +44,7 @@ test('keeps the products sold in France that have a barcode and something to say
   for (const size of [1, 7, 64, 100_000]) {
     for (const text of [EXPORT, EXPORT + '\n']) {
       const read = await readExport(pieces(text, size));
-      assert.deepEqual([read.rows, read.broken], [11, 1]);
+      assert.deepEqual([read.rows, read.broken], [13, 2]);
       assert.deepEqual(said(indexFiles(read, '2026-12-27')), EXPECTED);
     }
   }
@@ -68,6 +69,20 @@ test('an index is the same whatever the number of its parts, each named after wh
   }
 });
 
+test('reads every grade and every label that it keeps, and has one entry for a code that comes twice', async () => {
+  const labels = 'en:organic,fr:label-rouge,en:pdo,en:pgi,en:fair-trade,en:vegetarian,en:vegan,en:no-gluten,en:no-lactose,en:made-in-france,en:msc,en:free-range';
+  const lines = [HEADER.join('\t'), row('3000000000014', { nutriscore: 'a' })];
+  for (const [i, nutriscore] of [...'abcde'].entries()) lines.push(row(`310000000000${i}`, { nutriscore, nova: String(i % 4 + 1), labels }));
+  for (const [i, environment] of ['a-plus', ...'abcdef'].entries()) lines.push(row(`320000000000${i}`, { environment, nova: '1' }));
+  lines.push(row('3000000000014', { nutriscore: 'b', categories: 'en:eggs' }));
+  const read = await readExport(pieces(lines.join('\n'), 90)), found = said(indexFiles(read, '2026-12-27'));
+  assert.equal(read.products.size, 13);
+  assert.deepEqual(found['3000000000014'], [['en:eggs'], [], 'b--']);
+  assert.deepEqual([...'01234'].map(i => found[`310000000000${i}`][2]), ['a1-', 'b2-', 'c3-', 'd4-', 'e1-']);
+  assert.deepEqual([...'0123456'].map(i => found[`320000000000${i}`][2]), ['-1A', '-1a', '-1b', '-1c', '-1d', '-1e', '-1f']);
+  assert.deepEqual(found['3100000000000'][1], labels.split(','));
+});
+
 test('leaves out what is not a barcode, and the numbers that a shop gives itself', () => {
   assert.equal(ean13('3000000000014'), '3000000000014');
   assert.equal(ean13('30000014'), '0000030000014');
@@ -76,9 +91,19 @@ test('leaves out what is not a barcode, and the numbers that a shop gives itself
 
 test('refuses an export that changed or is cut short', async () => {
   await assert.rejects(readExport(pieces(EXPORT.replace('nova_group', 'nova'), 50)), /no column nova_group/);
-  const sound = { products: { size: 588_139 }, rows: 4_986_676, broken: 3 };
-  refuse(sound);
-  for (const change of [{ rows: 3_000_000 }, { products: { size: 1000 } }, { broken: 60_000 }]) assert.throws(() => refuse({ ...sound, ...change }), /Export refused/);
+  // As many products of each kind as the real export had, for a hundred of them.
+  const sound = (change = {}) => {
+    const { count = 100, categories = 97, nutriscore = 72, nova = 54, environment = 68, ...rest } = change;
+    const products = new Map(Array.from({ length: count }, (_, i) => [String(i), { categories: i < categories ? 1 : 0, labels: 0, grades: (i < nutriscore ? 'a' : '-') + (i < nova ? '1' : '-') + (i < environment ? 'a' : '-') }]));
+    return { products, lists: [[], [0]], rows: 900, broken: 3, ...rest };
+  };
+  const least = { rows: 800, products: 80, categories: 0.85, nutriscore: 0.5, nova: 0.4, environment: 0.4 };
+  for (const published of [undefined, null, {}, { products: 'many' }, { products: 105 }]) refuse(sound(), published, least);
+  for (const change of [{ rows: 799 }, { count: 79 }, { broken: 10 }, { categories: 80 }, { nutriscore: 0 }, { nova: 0 }, { environment: 0 }]) assert.throws(() => refuse(sound(change), null, least), /Export refused/, JSON.stringify(change));
+  assert.throws(() => refuse(sound(), { products: 120 }, least), /120 before/);
+  // The real threshold: the export of December 2026 cut at four million products still held 555,104 to keep.
+  refuse({ ...sound(), rows: 4_986_676 }, null, { ...LEAST, products: 80 });
+  assert.throws(() => refuse({ ...sound(), rows: 4_000_000 }, null, { ...LEAST, products: 80 }), /Export refused/);
 });
 
 test('is due when there is no index, after 30 days, or in another shape', () => {
@@ -103,7 +128,7 @@ test('the command writes nothing from an export that it refuses, and says when a
     for (const name of ['index.json', 'none.json']) assert.equal(run('due', join(root, name)).stdout, 'true\n');
     writeFileSync(join(root, 'index.json'), JSON.stringify({ v: FORMAT, built: new Date().toISOString().slice(0, 10) }));
     assert.equal(execFileSync(process.execPath, ['scripts/off-index.mjs', 'due', join(root, 'index.json')], { encoding: 'utf8' }), 'false\n');
+    assert.equal(run('format').stdout, `${FORMAT}\n`);
     assert.equal(run('build').status, 1);
-    assert.ok(readFileSync('.github/workflows/off-index.yml', 'utf8').includes('scripts/off-index.mjs build'));
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
