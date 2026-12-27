@@ -208,12 +208,16 @@ export function offReader({ request = (url, init) => fetch(url, init), storage =
     return next.done;
   };
 
+  /** Lets what failed be asked again at once: the network is back. */
+  const wake = () => { for (const [code, until] of resting) if (until !== Infinity) resting.delete(code); };
+
   /** @param {readonly string[]} eans @returns {Promise<State>} */
   const lookup = async eans => {
     const codes = eans.map(offCode).filter(code => code !== null);
     for (const code of codes) resting.set(code, Infinity);
     const state = await queue(codes);
     for (const code of codes) resting.set(code, clock() + PAUSE);
+    if (state === 'ready') wake();
     return state;
   };
 
@@ -221,13 +225,12 @@ export function offReader({ request = (url, init) => fetch(url, init), storage =
     /** Those of the barcodes to look up now: usable, not known, and neither being looked up nor among those of a lookup that failed a moment ago.
      * @param {readonly string[]} eans */
     wanting(eans) { return [...new Set(eans)].filter(ean => { const code = offCode(ean); return code && !known.has(code) && (resting.get(code) ?? 0) <= clock(); }); },
-    /** Lets what failed be asked again at once: the network is back. */
-    wake() { for (const [code, until] of resting) if (until !== Infinity) resting.delete(code); },
+    wake,
     /** What is known of a barcode without asking: undefined as long as it was not looked up. @param {string} ean @returns {Answer | undefined} */
     peek(ean) { const code = offCode(ean); return code ? known.get(code) : 'unusable'; },
     /**
      * Looks up barcodes, one lookup at a time: what is asked meanwhile is looked up together, after it. Never rejects.
-     * `peek` then answers for each barcode, unless the lookup failed for it. Nothing is asked of the network when no
+     * `peek` then answers for each barcode, unless the lookup failed for it. One that succeeds wakes those that failed before. Nothing is asked of the network when no
      * barcode is both usable and new.
      */
     lookup,

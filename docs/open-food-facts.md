@@ -84,8 +84,8 @@ l’index est refait à la fusion sous un autre nom, et le site de l’autre bra
   (préfixes 02, 04 et 2), une liste de codes possibles, un nom, ni un code de 12 ou 14 chiffres. Auchan ne donne pas de code-barres dans ses
   résultats pour l’instant : ses produits n’ont pas de fiche. Le jour où une offre en porte un, elle en reçoit une sans autre changement.
 - **Trois réponses, jamais confondues.** Une fiche, pas de fiche dans l’index, pas de code-barres utilisable. Une lecture qui échoue
-  n’est jamais retenue comme « pas de fiche » : elle est refaite au retour du réseau, ou à la recherche suivante,
-  après dix secondes au moins. Dans une fiche, ce qu’Open Food Facts
+  n’est jamais retenue comme « pas de fiche » : elle est refaite au retour du réseau, dès qu’une autre
+  lecture réussit, ou à la recherche suivante après dix secondes au moins. Dans une fiche, ce qu’Open Food Facts
   ne sait pas reste inconnu : aucun Nutri-Score n’est déduit d’un nom.
 - **Deux voix séparées.** Ce que dit le magasin (nom, marque, quantité, prix) n’est jamais modifié par une fiche. Les données
   d’Open Food Facts ne vont ni dans une offre, ni dans les résultats gardés, ni dans le panier : elles se retrouvent depuis l’index.

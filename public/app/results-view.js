@@ -128,6 +128,8 @@ export function resultsView({ box, all, limit, view: free, rest, order: first = 
     if (waiting.length) void reader.lookup(waiting).then(answer => {
       offState = answer;
       settle(() => { for (const score of /** @type {NodeListOf<HTMLElement>} */ (element.querySelectorAll('[data-ean]'))) grade(score); count(); });
+      // The products whose lookup failed before this one are looked up again, now that one succeeded.
+      if (answer === 'ready') enrich(counted, settle);
     });
   };
   addEventListener('online', () => { reader.wake(); enrich(counted, settle); });

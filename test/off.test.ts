@@ -302,7 +302,11 @@ describe("looking products up", () => {
     expect(off.wanting(products)).toEqual([NONE]);
     off.wake();
     expect(off.wanting(products), "the network is back").toEqual([MILK, NONE]);
+    await off.lookup([MILK]);
+    expect(off.wanting(products)).toEqual([NONE]);
     state.online = true;
+    await off.lookup([RICE]);
+    expect(off.wanting(products), "another lookup succeeded").toEqual([MILK, NONE]);
     await off.lookup([MILK, NONE]);
     state.now = 60_000;
     expect(off.wanting(products)).toEqual([]);
