@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nutriScore, offCode, offCounts, offReader, offSummary } from "../public/app/off.js";
+import { eanOf, nutriScore, offCode, offCounts, offReader, offSummary } from "../public/app/off.js";
 
 // Made-up products and records: none of these barcodes is taken from a real index.
 type Row = [ean: string, scores: string, categories?: string[], labels?: string[]];
@@ -35,23 +35,23 @@ const later = () => new Map([
 
 function device(files = site(), { cache = true, saver = false } = {}) {
   const kept = new Map<string, string>(), asked: string[] = [], said: string[] = [];
-  const state = { files, online: true, saver, reading: 0, most: 0, hold: null as Promise<void> | null };
+  const state = { files, online: true, saver, reading: 0, most: 0, hold: null as Promise<void> | null, room: Infinity, now: 0, inits: [] as RequestInit[], moved: false };
   const storage = { match: async (url: string) => (kept.has(url) ? new Response(kept.get(url)) : undefined),
-    put: async (url: string, response: Response) => { kept.set(url, await response.text()); },
+    put: async (url: string, response: Response) => { if (kept.size >= state.room) throw new DOMException("full", "QuotaExceededError"); kept.set(url, await response.text()); },
     keys: async () => [...kept.keys()].map(url => ({ url: "https://site.test" + url })),
     delete: async (url: string) => kept.delete(new URL(url, "https://site.test").pathname) };
   const reader = () => offReader({
-    request: async url => {
-      asked.push(url);
+    request: async (url, init) => {
+      asked.push(url); state.inits.push(init);
       state.most = Math.max(state.most, ++state.reading);
       try {
         await state.hold;
         if (!state.online) throw new TypeError("offline");
         const body = state.files.get(url);
-        return body === undefined ? Response.json({ error: "not_found" }, { status: 404 }) : new Response(body);
+        return body === undefined ? Response.json({ error: "not_found" }, { status: 404 }) : Object.defineProperty(new Response(body), "redirected", { value: state.moved });
       } finally { state.reading--; }
     },
-    storage: async () => (cache ? storage : null), saver: () => state.saver, downloading: () => { said.push("downloading"); }, breath: async () => {},
+    storage: async () => (cache ? storage : null), saver: () => state.saver, downloading: () => { said.push("downloading"); }, breath: async () => {}, clock: () => state.now,
   });
   return { kept, asked, said, state, reader };
 }
@@ -63,6 +63,14 @@ describe("the barcode that the index knows a product by", () => {
   });
   it("is none for no barcode, a number that a shop gives itself, and codes of 12 or 14 digits", () => {
     for (const ean of ["", null, undefined, "C123456", "2012345678901", "0212345678905", "0412345678903", "20123451", "01234565", "012345678905", "03000000000014"]) expect(offCode(ean), String(ean)).toBeNull();
+  });
+});
+
+describe("the barcode that a product is looked up by", () => {
+  it("is one that a shop is certain of, never one of several", () => {
+    const sale = (ean: string | null, ean_options: string[] = []) => ({ offer: { ean, ean_options } });
+    expect(eanOf({ sales: [sale(null, [JAM, RICE]), sale("2012345678901"), sale(MILK)] })).toBe(MILK);
+    expect(eanOf({ sales: [sale(null, [JAM]), sale("2012345678901")] })).toBe("");
   });
 });
 
@@ -216,13 +224,95 @@ describe("looking products up", () => {
     expect(bare.asked).toEqual([]);
   });
 
+  it("finds the first product of a part", async () => {
+    const files = site(); files.set("/off/index.json", index([[LOW, "0000040000015"], [HIGH, RICE]]));
+    const off = device(files).reader();
+    expect(await off.lookup([TEA, RICE])).toBe("ready");
+    expect([TEA, RICE].map(ean => typeof off.peek(ean))).toEqual(["object", "object"]);
+  });
+
+  it("asks for index.json afresh, for a part as it is, and gives up on each after a while", async () => {
+    const { reader, state } = device();
+    await reader().lookup([MILK]);
+    expect(state.inits.map(({ cache }) => cache)).toEqual(["no-cache", undefined, undefined]);
+    for (const { signal } of state.inits) expect(signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("reads nothing that is of another format, damaged or not what was asked for", async () => {
+    const good = JSON.parse(site().get("/off/p/" + HIGH) ?? "") as Record<string, unknown>;
+    for (const [url, body] of [["/off/index.json", { ...JSON.parse(site().get("/off/index.json") ?? ""), v: 2 }],
+      ["/off/p/" + HIGH, { ...good, v: 2 }], ["/off/p/" + HIGH, { ...good, s: "" }], ["/off/p/" + HIGH, { ...good, g: "ff" }]] as const) {
+      const files = site(); files.set(url, JSON.stringify(body));
+      const off = device(files).reader();
+      expect(await off.lookup([RICE]), JSON.stringify(body)).toBe("unavailable");
+      expect(off.peek(RICE)).toBeUndefined();
+    }
+    const { reader, state } = device(); state.moved = true;
+    expect(await reader().lookup([RICE])).toBe("unavailable");
+  });
+
+  it("reads from the network what there is no room to keep", async () => {
+    // Nothing fits, or one part does: the parts that are needed are read all the same, and the whole is not tried again.
+    for (const room of [0, 1]) {
+      const { reader, state, asked } = device(), off = reader();
+      state.room = room;
+      expect(await off.lookup([MILK, RICE])).toBe("ready");
+      expect([MILK, RICE].map(ean => typeof off.peek(ean))).toEqual(["object", "object"]);
+      asked.length = 0;
+      expect(await off.lookup([JAM])).toBe("ready");
+      expect(asked).toEqual(room ? [] : ["/off/p/" + LOW]);
+    }
+    // The former index goes on when the new one does not fit.
+    const { reader, state, kept } = device();
+    await reader().lookup([MILK]);
+    state.room = kept.size; state.files = later();
+    const page = reader();
+    expect(await page.lookup([MILK])).toBe("ready");
+    expect(page.peek(MILK)).toMatchObject({ nutriscore: "a" });
+  });
+
+  it("asks again for a part that the browser removed, and keeps it, but not for who saves data", async () => {
+    const { reader, state, kept, asked } = device();
+    await reader().lookup([MILK]);
+    kept.delete("/off/p/" + HIGH); state.saver = true; asked.length = 0;
+    const page = reader();
+    expect(await page.lookup([MILK, RICE])).toBe("saver");
+    expect(page.peek(MILK)).toMatchObject({ nutriscore: "a" });
+    expect(asked).toEqual([]);
+    state.saver = false;
+    expect(await page.lookup([RICE])).toBe("ready");
+    expect(kept.has("/off/p/" + HIGH)).toBe(true);
+  });
+
+  it("wants what is usable and not known, but not again right after a failure", async () => {
+    const { reader, state } = device(), off = reader();
+    const products = [MILK, MILK, NONE, "", "2012345678901"];
+    expect(off.wanting(products)).toEqual([MILK, NONE]);
+    state.online = false;
+    const lost = off.lookup([MILK]);
+    expect(off.wanting(products)).toEqual([NONE]);
+    off.wake();
+    expect(off.wanting(products), "still being looked up").toEqual([NONE]);
+    expect(await lost).toBe("unavailable");
+    state.now = 9_999;
+    expect(off.wanting(products)).toEqual([NONE]);
+    state.now = 10_000;
+    expect(off.wanting(products)).toEqual([MILK, NONE]);
+    state.now = 0;
+    expect(off.wanting(products)).toEqual([NONE]);
+    off.wake();
+    expect(off.wanting(products), "the network is back").toEqual([MILK, NONE]);
+    state.online = true;
+    await off.lookup([MILK, NONE]);
+    state.now = 60_000;
+    expect(off.wanting(products)).toEqual([]);
+  });
+
   it("makes one lookup at a time: what is asked meanwhile goes together in the next", async () => {
     const { reader, asked, state } = device(), off = reader();
     let open = () => {};
     state.hold = new Promise(done => { open = done; });
     const first = off.lookup([MILK]), second = off.lookup([RICE]), third = off.lookup([JAM, NONE]);
-    expect(third).toBe(second);
-    expect(second).not.toBe(first);
     await new Promise(done => setTimeout(done, 5));
     expect(asked).toEqual(["/off/index.json"]);
     state.hold = null; open();
@@ -249,11 +339,11 @@ describe("what is said of the records", () => {
   });
   it("says it in a few words", () => {
     expect(offSummary({ total: 0, found: 0, unusable: 0 })).toBe("");
-    expect(offSummary({ total: 60, found: 42, unusable: 12 })).toBe("42 produits sur 60 ont une fiche\u00a0; 12 n’ont pas de code-barres utilisable.");
-    expect(offSummary({ total: 3, found: 1, unusable: 1 })).toBe("1 produit sur 3 a une fiche\u00a0; 1 n’a pas de code-barres utilisable.");
-    expect(offSummary({ total: 8, found: 0, unusable: 0 })).toBe("Aucun produit sur 8 n’a de fiche.");
-    expect(offSummary({ total: 30, found: 0, unusable: 30 })).toBe("Aucun de ces 30 produits n’a de code-barres utilisable\u00a0: pas de fiche Open Food Facts ni de Nutri-Score.");
-    expect(offSummary({ total: 1, found: 0, unusable: 1 })).toBe("Ce produit n’a pas de code-barres utilisable\u00a0: pas de fiche Open Food Facts ni de Nutri-Score.");
+    expect(offSummary({ total: 60, found: 42, unusable: 12 })).toBe("42 fiches sur 60 produits, 12 sans code-barres.");
+    expect(offSummary({ total: 3, found: 1, unusable: 1 })).toBe("1 fiche sur 3 produits, 1 sans code-barres.");
+    expect(offSummary({ total: 8, found: 0, unusable: 0 })).toBe("Aucune fiche sur 8 produits.");
+    expect(offSummary({ total: 30, found: 0, unusable: 30 })).toBe("Aucune fiche sur 30 produits, 30 sans code-barres.");
+    expect(offSummary({ total: 1, found: 0, unusable: 1 })).toBe("Aucune fiche sur 1 produit, 1 sans code-barres.");
   });
   it("writes a Nutri-Score only when it is known", () => {
     expect(nutriScore(facts)).toBe("Nutri-Score\u00a0B");

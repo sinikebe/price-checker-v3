@@ -4,7 +4,7 @@
 import { byProduct, byUnitPrice, compare, columnNames, shopNames } from './by-product.js';
 import { el, place } from './dom.js';
 import { freshness } from './freshness.js';
-import { nutriScore, offCode, offCounts, offReader, offSummary } from './off.js';
+import { eanOf, nutriScore, offCounts, offReader, offSummary } from './off.js';
 import { unitPrice } from './quantity.js';
 import { age, euros, modeName } from './reference-item.js';
 import { BRANDS } from './retailers.js';
@@ -26,11 +26,9 @@ const PER = { g: 'au kilo', ml: 'au litre', piece: 'à la pièce' };
 
 /** @param {Store} store */
 const fullName = store => [store.name, `${modeName[store.channel]} ${areaOf(store)}`.trim(), store.address].join(' · ');
-/** The barcode that Open Food Facts may know a product by: one that is certain, or none. @param {Product} product */
-const eanOf = product => product.sales.find(({ offer }) => offCode(offer.ean))?.offer.ean ?? '';
-/** What is said while records are missing. */
-const OFF_STATE = { ready: '', downloading: 'Téléchargement des fiches des produits, environ 5\u00a0Mo la première fois…',
-  unavailable: 'Les fiches des produits sont indisponibles pour le moment.', saver: 'Fiches des produits non téléchargées\u00a0: l’économiseur de données est activé.' };
+/** What is said while records are missing, in one line on a phone. */
+const OFF_STATE = { ready: '', downloading: 'Téléchargement des fiches, environ 5\u00a0Mo…',
+  unavailable: 'Fiches des produits indisponibles pour le moment.', saver: 'Économiseur de données\u00a0: fiches non téléchargées.' };
 /** @param {string} words Only read out. */
 const unseen = words => el('span', { className: 'unseen', textContent: words });
 
@@ -98,25 +96,24 @@ export function resultsView({ box, all, limit, view: free, rest, order: first = 
   let offState = 'ready';
   /** The products that the line under the notes counts. @type {readonly Product[]} */
   let counted = [];
-  /** The barcodes that were asked for: a lookup that failed is made again when others come, not each time the page is drawn. @type {Set<string>} */
-  const asked = new Set();
   /** Changes what is on screen without moving what the visitor reads. @type {(change: () => void) => void} */
   let settle = change => change();
   const reader = offReader({ downloading: () => { offState = 'downloading'; settle(count); } });
   /** @param {string} textContent @param {string} href */
   const source = (textContent, href) => el('a', { textContent, href, target: '_blank', rel: 'noopener noreferrer' });
   // Only what is said of a download is read out by itself, and once: the counts change with each store that answers.
-  const counts = el('span', {}), state = el('span', {}), credit = el('span', { hidden: true }, 'Fiches et Nutri-Score\u00a0: ',
+  const counts = el('span', {}), state = el('span', {}), credit = el('span', { hidden: true }, 'Source\u00a0: ',
     source('Open Food Facts', 'https://fr.openfoodfacts.org'), ', ', source('licence ODbL', 'https://opendatacommons.org/licenses/odbl/1-0/'), '.');
   state.setAttribute('role', 'status');
-  const records = el('p', { className: 'off-note' }, counts, ' ', state, ' ', credit);
+  const records = el('p', { className: 'off-note' }, counts, state, credit);
   /** @param {HTMLElement} node @param {string} text */
   const write = (node, text) => { if (node.textContent !== text) node.textContent = text; };
-  /** How many products have a record, or why they have none yet. */
+  /** How many products have a record, or why they have none yet. There is always one line, so that nothing below it moves when the records come:
+   * during a lookup, the former count stays for the moment that it takes. */
   const count = () => {
-    const tally = offCounts(counted.map(product => reader.peek(eanOf(product))));
-    write(counts, tally.waiting ? '' : offSummary(tally));
-    write(state, tally.waiting ? OFF_STATE[offState] : '');
+    const tally = offCounts(counted.map(product => reader.peek(eanOf(product)))), said = tally.waiting ? OFF_STATE[offState] : '';
+    write(counts, said ? '' : tally.waiting ? counts.textContent || 'Lecture des fiches Open Food Facts des produits…' : offSummary(tally));
+    write(state, said);
     credit.hidden = tally.unusable === tally.total;
   };
   /** The Nutri-Score of a product, after what its line says already. @param {HTMLElement} score */
@@ -127,14 +124,13 @@ export function resultsView({ box, all, limit, view: free, rest, order: first = 
   /** @param {readonly Product[]} products Those on screen. @param {(change: () => void) => void} still */
   const enrich = (products, still) => {
     counted = products; settle = still; count();
-    const waiting = [...new Set(products.map(eanOf).filter(ean => reader.peek(ean) === undefined))];
-    if (waiting.every(ean => asked.has(ean))) return;
-    for (const ean of waiting) asked.add(ean);
-    void reader.lookup(waiting).then(answer => {
+    const waiting = reader.wanting(products.map(eanOf));
+    if (waiting.length) void reader.lookup(waiting).then(answer => {
       offState = answer;
       settle(() => { for (const score of /** @type {NodeListOf<HTMLElement>} */ (element.querySelectorAll('[data-ean]'))) grade(score); count(); });
     });
   };
+  addEventListener('online', () => { reader.wake(); enrich(counted, settle); });
   const shelves = el('ul', { className: 'shelves' });
   // The names of the stores stay in view while the rows go by, which a header cannot do in a frame that scrolls
   // sideways: a copy of it, laid over it, follows that frame.

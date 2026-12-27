@@ -72,9 +72,10 @@ l’index est refait à la fusion sous un autre nom, et le site de l’autre bra
   télécharger la première fois, 17 Mo une fois déballés. `index.json` est demandé au réseau à chaque page qui affiche des produits ; sans réponse, l’index gardé sert.
   Un nouvel index ne remplace l’ancien qu’une fois tous ses morceaux arrivés, puis les anciens morceaux sont supprimés ; un téléchargement interrompu
   reprend où il s’était arrêté. Un morceau disparu parce que le site a été déployé entre-temps fait relire `index.json`, une fois.
-  Là où le navigateur ne laisse rien garder (certaines fenêtres privées), seuls les morceaux utiles sont lus sur le réseau.
+  Là où le navigateur ne laisse rien garder (certaines fenêtres privées, stockage plein), l’ancien index sert encore s’il est là ; sinon seuls les
+  morceaux utiles sont lus sur le réseau.
 - **Économiseur de données.** Quand le navigateur l’annonce (`navigator.connection.saveData`), rien n’est téléchargé : la page le dit.
-  Un index déjà sur l’appareil continue de servir.
+  Un index déjà sur l’appareil continue de servir. Firefox et Safari ne donnent pas ce réglage : l’index y est téléchargé.
 - **Quand.** La lecture commence une fois les résultats à l’écran et ne les retarde jamais ; les résultats gardés sur l’appareil
   (article du panier ou de la liste rouvert) sont lus aussi. Rien n’est demandé quand aucun produit n’a de code-barres utilisable.
   Une lecture à la fois, un morceau après l’autre : la page reste utilisable sur un téléphone lent. Ce qui a été lu reste en mémoire
@@ -83,15 +84,17 @@ l’index est refait à la fusion sous un autre nom, et le site de l’autre bra
   (préfixes 02, 04 et 2), une liste de codes possibles, un nom, ni un code de 12 ou 14 chiffres. Auchan ne donne pas de code-barres dans ses
   résultats pour l’instant : ses produits n’ont pas de fiche. Le jour où une offre en porte un, elle en reçoit une sans autre changement.
 - **Trois réponses, jamais confondues.** Une fiche, pas de fiche dans l’index, pas de code-barres utilisable. Une lecture qui échoue
-  n’est jamais retenue comme « pas de fiche » : elle est refaite quand d’autres produits arrivent. Dans une fiche, ce qu’Open Food Facts
+  n’est jamais retenue comme « pas de fiche » : elle est refaite au retour du réseau, ou à la recherche suivante,
+  après dix secondes au moins. Dans une fiche, ce qu’Open Food Facts
   ne sait pas reste inconnu : aucun Nutri-Score n’est déduit d’un nom.
 - **Deux voix séparées.** Ce que dit le magasin (nom, marque, quantité, prix) n’est jamais modifié par une fiche. Les données
   d’Open Food Facts ne vont ni dans une offre, ni dans les résultats gardés, ni dans le panier : elles se retrouvent depuis l’index.
 - **Affichage.** « Nutri-Score B » en texte, dans la petite ligne du produit, sur les rayons, dans le tableau et dans les listes ; rien
   quand il est inconnu, et pas de logo, qui est une marque. Il s’ajoute sans redessiner les résultats : cases cochées, focus et listes repliées
   restent, et la page garde en place ce que le visiteur lit, [comme pendant une recherche](product-search.md#affichage-des-résultats).
-- **La ligne des fiches**, avec les notes des résultats : « 42 produits sur 60 ont une fiche ; 12 n’ont pas de code-barres utilisable. »,
-  puis la source et la licence avec leurs liens, comme la licence le demande. À la place du compte, elle dit qu’un téléchargement est en
+- **La ligne des fiches**, avec les notes des résultats : « 42 fiches sur 60 produits, 12 sans code-barres. » (utilisable),
+  puis la source et la licence avec leurs liens, comme la licence le demande. Chacun de ses textes tient en une ligne sur un téléphone, et il y en a
+  toujours un : les résultats en dessous ne bougent pas. À la place du compte, elle dit qu’un téléchargement est en
   cours, que les fiches sont indisponibles, ou qu’elles n’ont pas été téléchargées à cause de l’économiseur de données ; seule cette partie
   est annoncée par un lecteur d’écran, une fois, et pas le compte qui change à chaque magasin.
 - **Vie privée.** Aucune requête ne part vers Open Food Facts, et aucun code-barres ne quitte l’appareil : seuls des morceaux entiers de

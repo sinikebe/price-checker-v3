@@ -504,6 +504,7 @@ pc-shelves { display: block; --over: calc(var(--header-h) + var(--search-h, 0px)
 :is([data-by="g"] small[data-unit="g"], [data-by="ml"] small[data-unit="ml"], [data-by="piece"] small[data-unit="piece"]) { font-weight: 700; color: inherit; }
 .results-notes { margin: 0.6rem 0 0; font-size: 0.9rem; color: var(--muted); }
 .results-notes p { margin: 0.2rem 0 0; }
+.off-note > span:not([hidden]) { display: block; }
 /* For the ears only. */
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 

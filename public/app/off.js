@@ -21,6 +21,8 @@ import { record } from './stores.js';
 /** The service worker only deletes the copies of the site, named after their version: this one stays from one version to the next. */
 export const OFF_CACHE = 'price-checker-off';
 const INDEX = '/off/index.json', PARTS = '/off/p/';
+/** How long a lookup that failed is left alone, however often the page is drawn meanwhile. */
+const PAUSE = 10_000;
 
 /**
  * A barcode as the index writes it, or null when it cannot be in it: none, a number that a shop gives itself, or a code of
@@ -29,6 +31,12 @@ const INDEX = '/off/index.json', PARTS = '/off/p/';
  */
 export function offCode(ean) {
   return ean && /^(?:\d{8}|\d{13})$/.test(ean) && !ownNumber(ean) ? ean.padStart(13, '0') : null;
+}
+
+/** The barcode that a product is looked up by: one that a shop is certain of, never one of several that it may have.
+ * @param {{sales: readonly {offer: {ean?: string | null}}[]}} product */
+export function eanOf(product) {
+  return product.sales.find(({ offer }) => offCode(offer.ean))?.offer.ean ?? '';
 }
 
 /** @param {unknown} value @returns {Manifest | null} */
@@ -74,13 +82,15 @@ function savesData() { return !!(/** @type {{connection?: {saveData?: boolean}}}
 
 /**
  * @param {{request?: (url: string, init: RequestInit) => Promise<Response>, storage?: () => Promise<Kept | null>, saver?: () => boolean,
- *   downloading?: () => void, breath?: () => Promise<unknown>}} [device]
+ *   downloading?: () => void, breath?: () => Promise<unknown>, clock?: () => number}} [device]
  * `storage` gives where the index is kept, or null where nothing can be (a private window): it is then read from the network
  * each time. `downloading` is told when parts are about to be downloaded to be kept. `breath` lets the page live between two parts.
  */
-export function offReader({ request = (url, init) => fetch(url, init), storage = ownCache, saver = savesData, downloading = () => {}, breath = () => new Promise(done => setTimeout(done)) } = {}) {
+export function offReader({ request = (url, init) => fetch(url, init), storage = ownCache, saver = savesData, downloading = () => {}, breath = () => new Promise(done => setTimeout(done)), clock = Date.now } = {}) {
   /** What was looked up since the page is open. A lookup that failed leaves nothing here. @type {Map<string, Facts | 'absent'>} */
   const known = new Map();
+  /** Until when each barcode is not to be asked for again: it is being looked up, or its lookup failed a moment ago. @type {Map<string, number>} */
+  const resting = new Map();
   /** The index that the network last gave, once it is whole on the device or cannot be kept. @type {{manifest: Manifest, cache: Kept | null} | null} */
   let settled = null;
   /** The lookup being made, and the one that follows it with everything asked meanwhile.
@@ -92,14 +102,17 @@ export function offReader({ request = (url, init) => fetch(url, init), storage =
   /** @param {string} url @param {number} ms @returns {Promise<Response | null>} */
   const get = async (url, ms) => {
     // The index is asked of the site each time, whatever the browser has of it; a part never changes under its name.
-    try { const response = await request(url, { signal: AbortSignal.timeout(ms), ...(url === INDEX && { cache: 'no-cache' }) }); return response.ok && !response.redirected ? response : null; } catch { return null; }
+    // Not AbortSignal.timeout, which Safari has only since its version 16.
+    const stop = new AbortController(); setTimeout(() => stop.abort(), ms);
+    try { const response = await request(url, { signal: stop.signal, ...(url === INDEX && { cache: 'no-cache' }) }); return response.ok && !response.redirected ? response : null; } catch { return null; }
   };
   /** @param {Response | null | undefined} response @returns {Promise<Manifest | null>} */
   const manifestOf = async response => { try { return response ? readManifest(await response.json()) : null; } catch { return null; } };
 
   /** Downloads what the device has not of an index, then makes it the one that is kept and removes the parts of the former.
    * An interrupted download leaves the former as it was, and goes on from where it stopped the next time.
-   * @param {Kept} cache @param {Manifest} manifest @returns {Promise<boolean>} Whether it is whole on the device. */
+   * @param {Kept} cache @param {Manifest} manifest @returns {Promise<'whole' | 'cut' | 'full'>} Whether it is whole on the device, or why not:
+   * the network did not give it all, or there is no room for it. */
   const keep = async (cache, manifest) => {
     try {
       const wanted = new Set(manifest.files.map(({ name }) => PARTS + name)), have = new Set((await cache.keys()).map(({ url }) => path(url)));
@@ -107,13 +120,13 @@ export function offReader({ request = (url, init) => fetch(url, init), storage =
       if (missing.length) downloading();
       for (const url of missing) {
         const response = await get(url, 60_000);
-        if (!response) return false;
+        if (!response) return 'cut';
         await cache.put(url, response);
       }
       await cache.put(INDEX, new Response(JSON.stringify({ v: OFF_FORMAT, ...manifest }), { headers: { 'Content-Type': 'application/json' } }));
       for (const { url } of await cache.keys()) if (path(url) !== INDEX && !wanted.has(path(url))) await cache.delete(url);
-      return true;
-    } catch { return false; }
+      return 'whole';
+    } catch { return 'full'; }
   };
 
   /** Which index to read: the one of the network once it is kept whole, otherwise the one that was kept before.
@@ -127,7 +140,10 @@ export function offReader({ request = (url, init) => fetch(url, init), storage =
     let fresh = await manifestOf(await get(INDEX, 10_000));
     if (!cache) return fresh ? (settled = { manifest: fresh, cache }) : 'unavailable';
     for (let again = false; fresh; again = true) {
-      if (same(fresh, former) || await keep(cache, fresh)) return (settled = { manifest: fresh, cache });
+      const kept = same(fresh, former) ? 'whole' : await keep(cache, fresh);
+      if (kept === 'whole') return (settled = { manifest: fresh, cache });
+      // No room for all of it: what the device has, or else the network for the parts that are needed.
+      if (kept === 'full') return (settled = { manifest: former ?? fresh, cache });
       // A part is gone when the site was deployed meanwhile: its new index names the parts that are there now.
       const newer = again ? null : await manifestOf(await get(INDEX, 10_000));
       fresh = newer && !same(newer, fresh) ? newer : null;
@@ -137,7 +153,7 @@ export function offReader({ request = (url, init) => fetch(url, init), storage =
 
   /** @param {Kept | null} cache @param {string} name @returns {Promise<unknown>} A part, from the device when it is there. */
   const part = async (cache, name) => {
-    const url = PARTS + name, kept = await cache?.match(url), response = kept ?? await get(url, 60_000);
+    const url = PARTS + name, kept = await cache?.match(url).catch(() => undefined), response = kept ?? (saver() ? null : await get(url, 60_000));
     if (!response) throw new Error('missing part');
     if (cache && !kept) await cache.put(url, response.clone()).catch(() => { /* No room: read from the network this time. */ });
     try { const data = await response.json(); codesOf(data); return data; }
@@ -172,14 +188,14 @@ export function offReader({ request = (url, init) => fetch(url, init), storage =
       } catch { failed = true; }
     }
     if (!failed) return 'ready';
-    if (!again) return 'unavailable';
+    if (!again) return saver() ? 'saver' : 'unavailable';
     // The index may have changed since it was read: once more, from the network.
     settled = null;
     return read(codes.filter(code => !known.has(code)), false);
   };
 
   /** @param {readonly string[]} eans @returns {Promise<State>} */
-  const lookup = eans => {
+  const queue = eans => {
     const codes = [...new Set(eans.map(offCode).filter(code => code !== null))].filter(code => !known.has(code)).sort();
     if (!codes.length) return Promise.resolve('ready');
     if (!running) {
@@ -188,11 +204,25 @@ export function offReader({ request = (url, init) => fetch(url, init), storage =
     }
     if (next) { for (const code of codes) next.codes.add(code); return next.done; }
     const later = new Set(codes), after = running;
-    next = { codes: later, done: after.then(/** @returns {Promise<State>} */ () => { next = null; return lookup([...later]); }) };
+    next = { codes: later, done: after.then(/** @returns {Promise<State>} */ () => { next = null; return queue([...later]); }) };
     return next.done;
   };
 
+  /** @param {readonly string[]} eans @returns {Promise<State>} */
+  const lookup = async eans => {
+    const codes = eans.map(offCode).filter(code => code !== null);
+    for (const code of codes) resting.set(code, Infinity);
+    const state = await queue(codes);
+    for (const code of codes) resting.set(code, clock() + PAUSE);
+    return state;
+  };
+
   return {
+    /** Those of the barcodes to look up now: usable, not known, and neither being looked up nor among those of a lookup that failed a moment ago.
+     * @param {readonly string[]} eans */
+    wanting(eans) { return [...new Set(eans)].filter(ean => { const code = offCode(ean); return code && !known.has(code) && (resting.get(code) ?? 0) <= clock(); }); },
+    /** Lets what failed be asked again at once: the network is back. */
+    wake() { for (const [code, until] of resting) if (until !== Infinity) resting.delete(code); },
     /** What is known of a barcode without asking: undefined as long as it was not looked up. @param {string} ean @returns {Answer | undefined} */
     peek(ean) { const code = offCode(ean); return code ? known.get(code) : 'unusable'; },
     /**
@@ -211,12 +241,10 @@ export function offCounts(answers) {
     unusable: answers.filter(answer => answer === 'unusable').length, waiting: answers.filter(answer => answer === undefined).length };
 }
 
-/** What is said of the products on screen, once all of them were looked up. @param {{total: number, found: number, unusable: number}} counts */
+/** What is said of the products on screen, once all of them were looked up: short, to hold in one line on a phone. @param {{total: number, found: number, unusable: number}} counts */
 export function offSummary({ total, found, unusable }) {
   if (!total) return '';
-  if (unusable === total) return `${total === 1 ? 'Ce produit n’a pas' : `Aucun de ces ${total} produits n’a`} de code-barres utilisable\u00a0: pas de fiche Open Food Facts ni de Nutri-Score.`;
-  const have = found ? `${found} produit${found > 1 ? 's' : ''} sur ${total} ${found > 1 ? 'ont' : 'a'} une fiche` : `Aucun produit sur ${total} n’a de fiche`;
-  return have + (unusable ? `\u00a0; ${unusable} ${unusable > 1 ? 'n’ont' : 'n’a'} pas de code-barres utilisable` : '') + '.';
+  return `${found || 'Aucune'} fiche${found > 1 ? 's' : ''} sur ${total} produit${total > 1 ? 's' : ''}${unusable ? `, ${unusable} sans code-barres` : ''}.`;
 }
 
 /** What a record adds to the line of a product: nothing when the score is not known. @param {Answer | undefined} answer */
