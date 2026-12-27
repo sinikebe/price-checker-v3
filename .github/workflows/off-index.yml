@@ -56,7 +56,11 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: tentative.txt
-          key: off-index-${{ steps.age.outputs.jour }}-${{ hashFiles('scripts/off-index.mjs') }}
+          key: off-index-${{ steps.age.outputs.jour }}-${{ hashFiles('scripts/off-index.mjs', 'public/app/off-format.js') }}
+      # Un index à refaire qui ne l'est pas ne reste pas silencieux.
+      - name: Signaler la tentative déjà faite
+        if: steps.age.outputs.due == 'true' && steps.tentative.outputs.cache-hit == 'true'
+        run: echo "::warning::L'index est à refaire, mais une tentative a déjà eu lieu aujourd'hui (${{ steps.age.outputs.jour }}) : rien n'est fabriqué avant une fusion d'un autre jour."
       - name: Noter la tentative
         id: noter
         if: steps.age.outputs.due == 'true' && steps.tentative.outputs.cache-hit != 'true'
@@ -65,7 +69,7 @@ jobs:
         if: steps.noter.outcome == 'success'
         with:
           path: tentative.txt
-          key: off-index-${{ steps.age.outputs.jour }}-${{ hashFiles('scripts/off-index.mjs') }}
+          key: off-index-${{ steps.age.outputs.jour }}-${{ hashFiles('scripts/off-index.mjs', 'public/app/off-format.js') }}
       - name: Fabriquer l'index depuis l'export public
         id: index
         if: steps.noter.outcome == 'success'
