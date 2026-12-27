@@ -120,7 +120,10 @@ export function resultsView({ box, all, limit, view: free, rest, order: first = 
     credit.hidden = tally.unusable === tally.total;
   };
   /** The Nutri-Score of a product, after what its line says already. @param {HTMLElement} score */
-  const grade = score => { const text = nutriScore(reader.peek(score.dataset.ean ?? '')); write(score, text && (score.previousSibling?.textContent ? ' · ' : '') + text); };
+  const grade = score => {
+    const text = nutriScore(reader.peek(score.dataset.ean ?? '')), before = text && score.previousSibling?.textContent ? ' · ' : '';
+    if (score.textContent !== before + text) score.replaceChildren(before, el('span', { textContent: text }));
+  };
   /** @param {readonly Product[]} products Those on screen. @param {(change: () => void) => void} still */
   const enrich = (products, still) => {
     counted = products; settle = still; count();
