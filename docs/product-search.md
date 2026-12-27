@@ -1,7 +1,8 @@
 # Rechercher dans ses magasins
 
 La page Produits utilise les magasins choisis dans les réglages, sans catalogue
-d’exemple ni données OFF. Une saisie ou un lien `?q=mayonnaise` ne contacte aucun
+d’exemple. Ce que disent les magasins n’est jamais complété ni corrigé ; à côté, les produits qui ont un code-barres
+sûr reçoivent leur [fiche Open Food Facts](open-food-facts.md), lue sur l’appareil. Une saisie ou un lien `?q=mayonnaise` ne contacte aucun
 marchand : il faut valider la recherche. Les résultats ne sont ni ajoutés d’eux-mêmes au panier ni
 publiés comme relevés. Ils restent en mémoire ; sont gardées les références cochées et les
 [résultats des recherches du panier](#résultats-gardés).
@@ -77,6 +78,9 @@ Décision du 25 décembre 2026 : les résultats se lisent **par produit** et non
   que la page défile. Le navigateur fait de même pour le reste (liste des magasins ouverte, fenêtre
   redimensionnée) ; son ancrage est coupé le temps d’un changement que la page compense elle-même.
 
+- **Nutri-Score.** Quand la [fiche Open Food Facts](open-food-facts.md) du produit le connaît, il s’ajoute en texte à sa petite ligne,
+  après les résultats et sans les déplacer. Une ligne, avec les notes, compte les produits qui ont une fiche et ceux qui n’ont pas de
+  code-barres utilisable, comme ceux d’Auchan pour l’instant, et nomme la source et sa licence.
 - **Ancienneté.** Un prix qui n’a pas été lu aujourd’hui porte son âge et sa [couleur](#références-cochées), dans les deux vues.
 
 ## Résultats gardés

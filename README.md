@@ -63,6 +63,7 @@ Choix faits jusqu'ici :
 | `public/app/list-case.js` | Article du panier d'un article de la liste, produit le moins cher et ce que dit sa case ; sans interface, donc testable seul |
 | `public/app/list-cases.js` | Les cases de la liste, une par article |
 | `public/app/products.js` | Validation des offres et de leur magasin/mode |
+| `public/app/off.js`, `public/app/off-format.js` | [Fiches Open Food Facts](docs/open-food-facts.md) des produits, lues sur l'appareil dans un index servi avec le site ; sans interface, donc testable seul |
 | `public/app/product-search.js` | Messages de recherche, annulation et attente bornée |
 | `public/app/steps.js` | Étapes annoncées par l'extension : validation, délai suspendu pendant une attente ; sans interface, donc testable seul |
 | `public/app/steps-view.js` | Étape en cours, détail de la recherche et choix automatique ou manuel, communs à la page Produits et aux réglages |

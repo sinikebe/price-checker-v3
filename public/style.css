@@ -1095,3 +1095,5 @@ html.looking-down main, html.looking-down .site-footer {
    the question aside: it is back when looking up. */
 body:has(.cart) .update { bottom: var(--cart-peek, 16rem); z-index: 4; }
 html.looking-down .update { display: none; }
+/* What Open Food Facts adds to the line of a product stays in one piece. */
+.results label small [data-ean] { white-space: nowrap; }
