@@ -438,6 +438,32 @@ describe('joining a list', () => {
     expect(c.sharing.restore()).toBe(true);
     expect(c.names).toEqual(['Ancienne', 'Gâteau']);
   });
+  it('takes the list that this device shared for its own, whatever it was before, and what it could not send', async () => {
+    const { w, a, key } = await pair();
+    const three = w.browser(), c = three.open();
+    c.add('c0', 'Le mien');
+    await w.wait(c.sharing.join(key));
+    c.sharing.leave();
+    c.add('c1', 'Avant');
+    expect(await w.wait(c.sharing.create())).toBe('');
+    await w.settle();
+    c.add('c2', 'Pendant');
+    await w.advance(1000);
+    await w.wait(c.sharing.stop());
+    c.add('c3', 'Après');
+    expect(await w.wait(c.sharing.join(key))).toBe('');
+    await w.advance(1000);
+    // Added to the list that is followed, without network, then another one is joined.
+    c.cut(); c.hide();
+    c.add('c4', 'Pas envoyé');
+    const other = w.browser().open();
+    other.add('o0', 'Autre liste');
+    expect(await w.wait(other.sharing.create())).toBe('');
+    expect(await w.wait(c.sharing.join(linkKey(new URL(other.sharing.link).hash)))).toBe('');
+    expect(c.sharing.restore()).toBe(true);
+    expect(c.names).toEqual(['Le mien', 'Lait', 'Pain', 'Avant', 'Pendant', 'Après', 'Pas envoyé']);
+    expect(a.names).toEqual(['Lait', 'Pain']);
+  });
   it('keeps the list set aside when the owner stops, then sends another link', async () => {
     const { w, a, key } = await pair();
     const three = w.browser(), c = three.open();
