@@ -95,6 +95,6 @@ le nombre d’articles touchés. L’objet dort entre deux messages, sans couper
 - Une page gardée hors ligne d’une version précédente ne comprend pas le lien avant sa mise à jour.
 - Une fois une version avec les objets durables en production, Cloudflare ne permet pas de revenir à une version d’avant par un
   simple retour arrière : il faut déployer une correction.
-- Un article « à choisir » se choisit sur l’appareil qui a cherché : les autres ne reçoivent que les produits retenus, et disent « Aucun
-  prix reçu ».
+- Un article « à choisir » se choisit sur l’appareil qui a cherché : les autres ne reçoivent que les produits retenus, et le disent
+  sur la page de l’article.
 - Pas encore essayé : un vrai téléphone, Safari, Firefox, et un grand nombre de listes à la fois.

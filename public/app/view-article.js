@@ -325,7 +325,7 @@ export function make(session, go, sharing) {
 
     write(title, item.name);
     const unread = !shown.length, nothing = !unread && !products && !busy, noStores = !session.stores.length;
-    write(lead, noStores ? 'Choisissez vos magasins pour voir les prix.' : unread ? (!session.recalled || busy ? '' : item.references.length ? 'Derniers prix connus.' : pricesGiven(session, sharing) ? 'Aucun prix reçu pour cet article. Il est peut-être à choisir sur l’appareil qui a fait la recherche.' : 'Les prix ne sont pas encore cherchés.')
+    write(lead, noStores ? 'Choisissez vos magasins pour voir les prix.' : unread ? (!session.recalled || busy ? '' : item.references.length ? 'Derniers prix connus.' : pricesGiven(session, sharing) ? 'Pas encore de prix ici. Si un autre appareil l’a déjà cherché, le produit est peut-être à choisir là-bas.' : 'Les prix ne sont pas encore cherchés.')
       : nothing ? `Rien trouvé dans ${some(shown.length, 'magasin')}.` : !products ? ''
       : `Du moins cher ${by ? `${PER[by]} ` : ''}au plus cher. Cochez tout ce qui vous va.`);
     const failed = unanswered(session), full = ids.size >= MAX_REFERENCES ? `${MAX_REFERENCES} produits cochés\u00a0: c’est le plus possible.` : '';
