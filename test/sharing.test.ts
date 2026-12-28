@@ -4,7 +4,7 @@ import type { Item } from '../public/app/items.js';
 import type { Reference } from '../public/app/selection.js';
 import { applied, readShared, shareItems } from '../public/app/shared.js';
 import type { Change, SharedItem } from '../public/app/shared.js';
-import { FORMER_KEY, LOCK, SHARE_KEY, linkKey, makeSharing, shareId } from '../public/app/sharing.js';
+import { FORMER_KEY, LOCK, SHARE_KEY, linkKey, makeSharing, shareId, ownerKey } from '../public/app/sharing.js';
 import type { Deps, Sharing } from '../public/app/sharing.js';
 
 type List = readonly Item[];
@@ -13,6 +13,8 @@ type Frame = string | { open: true } | { close: number };
 const T0 = Date.parse('2026-12-25T15:00:00.000Z'), ORIGIN = 'https://courses.example';
 const tick = async () => { for (let at = 0; at < 40; at++) await Promise.resolve(); };
 /** Stands for the SHA-256 where the test does not wait for the real one: it does not hold the key either. */
+/** Stands for the derivation of the key, one way as well for what these tests need. */
+const keyFrom = (owner: string) => [...owner].reverse().join('');
 const hash = (key: string) => { let h = 5381; for (const c of key) h = (Math.imul(h, 33) ^ c.charCodeAt(0)) >>> 0; return h.toString(16).padStart(8, '0').repeat(8); };
 const reference = (id: string, more: Partial<Reference> = {}): Reference => ({ id, name: `Produit ${id}`, brand: 'Exemple', quantity: '470 g',
   prices: [{ store: '["coursesu","drive","u1"]', name: 'Magasin u1', channel: 'drive', area: '', catalogue: false, price: 1.25, unit: '', at: '2026-12-25T09:00:00.000Z' }], ...more });
@@ -59,8 +61,9 @@ class Hub {
     this.posts.push({ url, type: init.headers['content-type'], body });
     if (this.status) return { status: this.status };
     if (this.full) return { status: 429 };
-    if (this.lists.has(hash(body.key))) return { status: 409 };
-    this.lists.set(hash(body.key), { items: readShared(body.items, T0), owner: body.owner, sockets: new Set() });
+    if (body.key !== undefined) return { status: 400 };
+    if (this.lists.has(hash(keyFrom(body.owner)))) return { status: 409 };
+    this.lists.set(hash(keyFrom(body.owner)), { items: readShared(body.items, T0), owner: body.owner, sockets: new Set() });
     return { status: 201 };
   };
   left(wire: Wire) { for (const list of this.lists.values()) list.sockets.delete(wire); }
@@ -177,7 +180,7 @@ function world() {
     const writes: string[] = [];
     const tabs: { me: object & { alive: boolean }, heard(key: string): void }[] = [];
     function open({ hidden = false, online = true }: { hidden?: boolean, online?: boolean } = {}) {
-      const me = { alive: true, hidden, online };
+      const me = { alive: true, hidden, online, full: false };
       const wires: Wire[] = [];
       let page: (what: 'visible' | 'hidden' | 'online' | 'offline' | 'storage') => void = () => {};
       const told = (key: string) => { for (const other of tabs) if (other.me !== me && other.me.alive) events.push(() => other.heard(key)); };
@@ -188,14 +191,16 @@ function world() {
       };
       /** What the module needs of the session, on the storage of this browser, as items-store.js does it. */
       const read = (): List => readItems(data.get(ITEMS_KEY) ?? null, now) ?? [];
-      let items = read();
+      let items = read(), saved = true;
       const listeners = new Set<() => void>();
       const tell = () => queueMicrotask(() => { if (me.alive) for (const listener of [...listeners]) listener(); });
       const session = {
-        get items() { return items; },
+        get items() { return items; }, get saved() { return saved; },
         change(change: (items: List) => List) {
-          const before = read(), after = change(before);
-          if (after !== before) storage.setItem(ITEMS_KEY, writeItems(after));
+          const before = saved ? read() : items, after = change(before);
+          // Full: what is shown is not what the device keeps, until it accepts again.
+          saved = !me.full;
+          if (saved && after !== before) storage.setItem(ITEMS_KEY, writeItems(after));
           items = after; tell();
           return items;
         },
@@ -208,7 +213,7 @@ function world() {
         storage, locks: manager && { request: (_name, options, callback) => manager.request(me, options, callback) },
         setTimeout: (run, ms) => { const id = ++ids; timers.push({ at: now + ms, id, run: () => { if (me.alive) run(); } }); return id; },
         clearTimeout: id => { timers = timers.filter(timer => timer.id !== id); },
-        now: () => now, random, bytes: count => Uint8Array.from({ length: count }, () => Math.floor(Math.random() * 256)), id: async key => hash(key),
+        now: () => now, random, bytes: count => Uint8Array.from({ length: count }, () => Math.floor(Math.random() * 256)), key: async owner => keyFrom(owner), id: async key => hash(key),
         page: { online: () => me.online, hidden: () => me.hidden, origin: ORIGIN, listen: listener => { page = listener; } },
       };
       const sharing: Sharing = makeSharing(session, deps);
@@ -264,7 +269,7 @@ async function pair(names: string[] = ['Lait', 'Pain']) {
 const sharedNames = (w: ReturnType<typeof world>) => w.hub.only.items.map(item => item.name);
 
 describe('sharing a list', () => {
-  it('creates it: a key and an owner of 32 characters, the list sent once, then the connection', async () => {
+  it('creates it: a key made from the owner, that is not sent, the list sent once, then the connection', async () => {
     const w = world(), one = w.browser(), a = one.open();
     a.add('a0', 'Lait'); a.add('a1', 'Pain');
     expect([a.sharing.state, a.sharing.mine, a.sharing.link, a.sharing.former]).toEqual(['off', false, '', 0]);
@@ -275,11 +280,10 @@ describe('sharing a list', () => {
     const [post] = w.hub.posts, kept = one.kept()!;
     expect(post!.url).toBe(`${ORIGIN}/api/listes`);
     expect(post!.type).toBe('application/json');
-    expect(post!.body.key).toMatch(/^[A-Za-z0-9_-]{32}$/);
+    expect(Object.keys(post!.body).sort()).toEqual(['items', 'owner']);
     expect(post!.body.owner).toMatch(/^[A-Za-z0-9_-]{32}$/);
-    expect(post!.body.owner).not.toBe(post!.body.key);
     expect(post!.body.items).toEqual(shareItems(a.items, []));
-    expect(kept).toEqual({ v: 1, key: post!.body.key, owner: post!.body.owner, base: post!.body.items });
+    expect(kept).toEqual({ v: 1, key: keyFrom(post!.body.owner), owner: post!.body.owner, base: post!.body.items });
     expect([a.sharing.state, a.sharing.mine, a.sharing.link]).toEqual(['synced', true, `${ORIGIN}/#rejoindre=${kept.key}`]);
     expect(linkKey(new URL(a.sharing.link).hash)).toBe(kept.key);
     expect(states).toContain('connecting');
@@ -417,6 +421,22 @@ describe('joining a list', () => {
     expect(d.sharing.restore()).toBe(true);
     expect(d.names).toEqual(['Le mien']);
     expect(a.names).toEqual(['Lait', 'Pain']);
+  });
+  it('sets the present list aside when none is followed, even if an older one waits: it is the one in use', async () => {
+    const { w, a, key } = await pair();
+    const three = w.browser(), c = three.open();
+    c.add('c0', 'Ancienne');
+    await w.wait(c.sharing.join(key));
+    c.sharing.leave();
+    // Weeks later, the copy has become the list of this device.
+    c.add('c1', 'Gâteau');
+    await w.wait(a.sharing.stop());
+    a.add('a9', 'Nouveau');
+    expect(await w.wait(a.sharing.create())).toBe('');
+    await w.settle();
+    expect(await w.wait(c.sharing.join(linkKey(new URL(a.sharing.link).hash)))).toBe('');
+    expect(c.sharing.restore()).toBe(true);
+    expect(c.names).toEqual(['Lait', 'Pain', 'Gâteau']);
   });
   it('changes nothing when the list is not there, or cannot be reached', async () => {
     const { w, key } = await pair();
@@ -670,14 +690,14 @@ describe('keeping the connection', () => {
     await w.advance(400);
     expect([w.hub.wires.length, a.sharing.state, b.names]).toEqual([sockets + 1, 'synced', ['Lait', 'Pain', 'Sel', 'Riz', 'Beurre']]);
   });
-  it('pings every 50 s while the page is seen, and reconnects when no pong came after 10 s', async () => {
+  it('pings every 4 minutes while the page is seen, and reconnects when no pong came after 10 s', async () => {
     const { w, a } = await pair();
     const [wire] = a.live, frames = () => a.wires.reduce((sum, one) => sum + one.said, 0), before = frames();
-    await w.advance(49_000);
+    await w.advance(239_000);
     expect(frames()).toBe(before);
     await w.advance(1500);
     expect(frames()).toBe(before + 1);
-    await w.advance(100_000);
+    await w.advance(480_000);
     expect([frames(), a.live[0], a.sharing.state]).toEqual([before + 3, wire, 'synced']);
     // Hidden: no ping. Seen again: one at once, since nothing says the socket outlived the sleep.
     a.hide();
@@ -688,7 +708,7 @@ describe('keeping the connection', () => {
     expect(frames()).toBe(before + 4);
     // The connection dies without a word.
     a.freeze();
-    await w.advance(50_000);
+    await w.advance(240_000);
     expect(a.live[0]).toBe(wire);
     await w.advance(9000);
     expect(a.live[0]).toBe(wire);
@@ -755,6 +775,42 @@ describe('keeping the connection', () => {
     await w.advance(1000);
     expect(b.sharing.state).toBe('synced');
     expect(w.hub.only.items.some(item => item.id === 'z')).toBe(true);
+  });
+});
+
+describe('the names of a list', () => {
+  it('are those that the server works out, from the owner alone', async () => {
+    // Worked out apart from both; the server has the same in shared-list.test.ts.
+    const key = await ownerKey('owner-of-a-list-for-the-tests-01');
+    expect(key).toBe('wgUGE8ViSRanzg-dGelKdUjd-yLcPWTV');
+    expect(await shareId(key)).toBe('bea4281a2dde11d5033d900b37c6e7f318a0ef0a9ef440183921c312d65fa797');
+  });
+});
+
+describe('a device that keeps nothing more', () => {
+  it('never takes what it could not save for something removed here', async () => {
+    const { w, one, a, b } = await pair();
+    a.me.full = true;
+    b.add('b9', 'Beurre');
+    await w.advance(1000);
+    expect([a.names, a.sharing.state]).toEqual([['Lait', 'Pain', 'Beurre'], 'synced']);
+    expect(one.kept()!.base.map(({ name }) => name)).toEqual(['Lait', 'Pain']);
+    // Opened again, with the list that was saved: nothing of the others goes away.
+    a.close();
+    const again = one.open();
+    await w.advance(2000);
+    expect([again.names, b.names, sharedNames(w)]).toEqual([['Lait', 'Pain', 'Beurre'], ['Lait', 'Pain', 'Beurre'], ['Lait', 'Pain', 'Beurre']]);
+  });
+  it('lasts as long as the page when the list that was joined could not be saved', async () => {
+    const { w, key } = await pair();
+    const three = w.browser(), c = three.open();
+    c.me.full = true;
+    expect(await w.wait(c.sharing.join(key))).toBe('');
+    expect([c.names, three.kept()]).toEqual([['Lait', 'Pain'], null]);
+    c.close();
+    const again = three.open();
+    await w.advance(2000);
+    expect([again.names, again.sharing.state, sharedNames(w)]).toEqual([[], 'off', ['Lait', 'Pain']]);
   });
 });
 
@@ -952,7 +1008,7 @@ describe.each([[2, true], [3, true], [3, false]])('%i tabs of as many devices or
       }
       // Then only pings: no change, no new socket.
       const said = w.hub.changes.length, sockets = w.hub.wires.length, frames = w.hub.frames;
-      await w.advance(600_000);
+      await w.advance(2_880_000);
       expect([w.hub.changes.length, w.hub.wires.length], `seed ${seed}`).toEqual([said, sockets]);
       expect(w.hub.frames - frames, `seed ${seed}`).toBe(12 * count);
     }

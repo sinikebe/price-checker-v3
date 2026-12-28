@@ -293,6 +293,8 @@ export function make(session, go) {
     const item = current(), columns = !!document.querySelector('main[data-columns]');
     for (const node of [need, told, list.element, words, tools]) node.hidden = !item;
     if (!item) {
+      // Somebody who shares the list took it out: the focus does not stay on what goes away.
+      if (title.textContent !== 'Article retiré' && (element.contains(document.activeElement) || bar.contains(document.activeElement))) title.focus({ preventScroll: true });
       write(title, 'Article retiré'); write(lead, 'Cet article n’est plus dans votre liste.'); write(state, ''); lead.hidden = false;
       accept.hidden = missing.hidden = source.hidden = next.hidden = search.hidden = tryWord.hidden = stores.hidden = true; naming(false);
       home.hidden = false; home.className = 'primary'; write(home, 'Revenir à ma liste');

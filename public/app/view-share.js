@@ -15,6 +15,10 @@ const STATES = {
 };
 /** @param {Sharing} sharing */
 export const shareState = sharing => STATES[sharing.state];
+/** What is worth saying aloud: what waits or stops, not each change that leaves. @param {Sharing} sharing */
+export const shareAlert = sharing => (['offline', 'full', 'many', 'ended'].includes(sharing.state) ? shareState(sharing) : '');
+/** Whether a list is followed here. @param {Sharing} sharing */
+export const isShared = sharing => sharing.state !== 'off' && sharing.state !== 'ended';
 /** Why a list could not be shared. @type {Record<string, string>} */
 const WHY = {
   offline: 'Pas de connexion Internet. Réessayez une fois en ligne.', full: 'Le partage a atteint sa limite pour aujourd’hui. Réessayez demain\u00a0: votre liste reste ici.',
@@ -44,20 +48,20 @@ export function make(session, go, sharing) {
   const element = el('div', {}, backToList(), title, lead, said, link, warn, about, kept, former, end, sure);
   const create = button('Créer le lien', { className: 'primary' }), send = button('Envoyer le lien', { className: 'primary' }), copy = button('Copier le lien');
   const bar = el('div', {}, create, send, copy);
-  let busy = false, message = '';
+  let busy = false, stopping = false, message = '';
 
   const update = () => {
-    const { state, mine, link: address, former: count } = sharing, on = state !== 'off' && state !== 'ended';
+    const { state, mine, link: address, former: count } = sharing, on = isShared(sharing);
     put(title, on ? 'Liste partagée' : 'Partager la liste');
     put(lead, on ? `${some(session.items.length, 'article')} · ${shareState(sharing)}` : 'Un lien, sans compte. Toute personne qui l’a voit la liste et peut la modifier.');
     put(said, message || (state === 'ended' ? 'Le partage est arrêté. Vous gardez une copie de la liste.' : '')); said.hidden = !said.textContent;
     link.hidden = warn.hidden = !on; about.hidden = kept.hidden = on;
     if (field.value !== address) field.value = address;
-    end.hidden = !on || !sure.hidden; put(end, mine ? 'Arrêter le partage' : 'Quitter le partage');
+    end.hidden = !on || !sure.hidden || stopping; put(end, mine ? 'Arrêter le partage' : 'Quitter le partage');
     if (!on) sure.hidden = true;
     put(asked, mine ? 'Arrêter le partage pour tout le monde\u00a0? Le lien ne marchera plus. Chacun garde une copie de la liste.' : 'Quitter le partage\u00a0? Vous gardez une copie de la liste. Les autres continuent.');
     put(yes, mine ? 'Arrêter pour tous' : 'Quitter');
-    former.hidden = on || !count; put(formerSaid, `Votre liste d’avant le partage (${some(count, 'article')}) est toujours sur cet appareil.`);
+    former.hidden = on || !count; put(formerSaid, `Votre liste d’avant le partage (${some(count, 'article')}) est toujours sur cet appareil. Elle prendra la place de celle-ci.`);
     create.hidden = on; create.disabled = busy; put(create, busy ? 'Création du lien…' : 'Créer le lien');
     send.hidden = !on || !navigator.share; copy.hidden = !on; copy.className = send.hidden ? 'primary' : 'secondary';
   };
@@ -81,9 +85,11 @@ export function make(session, go, sharing) {
   yes.addEventListener('click', async event => {
     ignoreSecondTap(event); sure.hidden = true; title.focus({ preventScroll: true });
     const { mine } = sharing;
+    if (mine) { stopping = true; say('Arrêt du partage…'); }
     const why = mine ? await sharing.stop() : '';
+    stopping = false;
     if (!mine) sharing.leave();
-    say(why ? (why === 'offline' ? 'Il faut être en ligne pour arrêter le partage. Réessayez une fois connecté.' : 'Le partage n’a pas pu être arrêté. Réessayez dans un moment.') : `${mine ? 'Le partage est arrêté' : 'Vous avez quitté le partage'}. Vous gardez une copie de la liste.`);
+    say(why ? (why === 'offline' ? 'Il faut être en ligne pour arrêter le partage. Réessayez une fois connecté.' : why === 'full' ? 'Le partage a atteint sa limite pour aujourd’hui\u00a0: arrêtez-le demain.' : 'Le partage n’a pas pu être arrêté. Réessayez dans un moment.') : `${mine ? 'Le partage est arrêté' : 'Vous avez quitté le partage'}. Vous gardez une copie de la liste.`);
   });
   restore.addEventListener('click', event => { ignoreSecondTap(event); sharing.restore(); go(''); });
 
@@ -95,27 +101,33 @@ export function make(session, go, sharing) {
 export function makeJoin(session, go, sharing) {
   const title = el('h1', { tabIndex: -1, textContent: 'Rejoindre une liste partagée' }), lead = el('p', { className: 'lead' }), own = el('p', {}), warn = el('p', { className: 'hint', textContent: 'Tout ce que vous y changez change aussi chez les autres. Vos prix et vos magasins restent sur cet appareil.' });
   lead.setAttribute('role', 'status');
-  const element = el('div', {}, backToList(), title, lead, own, warn), join = button('Rejoindre', { className: 'primary' }), again = button('Réessayer'), home = el('a', { className: 'secondary', href: '/', textContent: 'Garder ma liste' });
-  const bar = el('div', {}, join, again, home);
-  /** The key of the link. It leaves the address at once: neither the history nor a screenshot has to show it. */
+  const element = el('div', {}, backToList(), title, lead, own, warn), join = button('Rejoindre', { className: 'primary' }), again = button('Réessayer'), mine = el('a', { className: 'primary', href: '#partage', textContent: 'Voir mon partage' }), home = el('a', { className: 'secondary', href: '/', textContent: 'Garder ma liste' });
+  const bar = el('div', {}, join, mine, again, home);
+  /** The key of the link. It leaves the address at once, so that neither a screenshot nor a copied address gives it. The browser may
+   * have written the link in its history before: a page cannot prevent that. */
   let key = '';
-  /** @type {'looking' | 'joining' | number | 'gone' | 'offline' | 'failed'} */
+  /** `none`: no link was opened here, or it was opened too long ago. @type {'looking' | 'joining' | number | 'gone' | 'offline' | 'failed' | 'none'} */
   let known = 'looking';
 
   const update = () => {
-    const ready = typeof known === 'number', count = session.items.length, same = !!key && sharing.link.endsWith(key);
-    put(lead, known === 'looking' ? 'Lecture de la liste…' : known === 'joining' ? 'Un instant…' : typeof known === 'number' ? (same ? 'Vous suivez déjà cette liste.' : known ? `${some(known, 'article')} dans cette liste.` : 'Cette liste est encore vide.') : known === 'gone' ? GONE : WHY[known]);
-    own.hidden = !ready || same || !count;
-    put(own, sharing.state === 'off' || sharing.state === 'ended' ? `Votre liste actuelle (${some(count, 'article')}) est mise de côté sur cet appareil. Vous pourrez la retrouver en quittant le partage.` : 'Vous quitterez la liste partagée que vous suivez en ce moment.');
-    warn.hidden = !ready || same;
-    join.hidden = !ready; put(join, same ? 'Voir la liste' : 'Rejoindre'); again.hidden = known !== 'offline' && known !== 'failed';
+    const ready = typeof known === 'number', count = session.items.length, same = !!key && sharing.link.endsWith(key), own1 = ready && !same && isShared(sharing) && sharing.mine;
+    put(lead, known === 'looking' ? 'Lecture de la liste…' : known === 'joining' ? 'Un instant…' : typeof known === 'number' ? (same ? 'Vous suivez déjà cette liste.' : known ? `${some(known, 'article')} dans cette liste.` : 'Cette liste est encore vide.') : known === 'gone' ? GONE : known === 'none' ? 'Ouvrez de nouveau le lien que vous avez reçu.' : WHY[known]);
+    own.hidden = !ready || same || (!count && !isShared(sharing));
+    // Only this device can stop the share it created: it must not lose the means to.
+    put(own, own1 ? 'Vous partagez déjà votre propre liste. Arrêtez d’abord ce partage pour rejoindre celle-ci.' : isShared(sharing) ? 'Vous quitterez la liste partagée que vous suivez en ce moment.'
+      : `Votre liste actuelle (${some(count, 'article')}) sera mise de côté sur cet appareil. Vous pourrez la retrouver en quittant le partage.${sharing.former ? ` Elle remplacera celle de ${some(sharing.former, 'article')} qui y est déjà.` : ''}`);
+    warn.hidden = !ready || same || own1;
+    mine.hidden = !own1; join.hidden = !ready || own1; put(join, same ? 'Voir la liste' : 'Rejoindre'); again.hidden = known !== 'offline' && known !== 'failed';
     put(home, count && ready && !same ? 'Garder ma liste' : 'Aller à ma liste'); home.hidden = known === 'joining' || same;
   };
   const look = async () => {
-    const mine = key;
+    const asked = key;
+    if (!asked) { known = 'none'; update(); return; }
+    // The list that is followed here already is known without the network.
+    if (sharing.link.endsWith(asked)) { known = session.items.length; update(); return; }
     known = 'looking'; update();
-    const found = /^[A-Za-z0-9_-]{32}$/.test(mine) ? await sharing.peek(mine) : 'gone';
-    if (mine === key && known === 'looking') { known = found; update(); }
+    const found = asked.length === 32 ? await sharing.peek(asked) : 'gone';
+    if (asked === key && known === 'looking') { known = found; update(); }
   };
   again.addEventListener('click', event => { ignoreSecondTap(event); title.focus({ preventScroll: true }); void look(); });
   join.addEventListener('click', async event => {
@@ -129,8 +141,8 @@ export function makeJoin(session, go, sharing) {
     if (element.isConnected) go('');
   });
   return { element, bar, title: () => title.textContent ?? '', update, open(param) {
-    if (param) { key = param; history.replaceState(null, '', '#rejoindre'); }
-    if (!key) { known = 'gone'; update(); return; }
+    // A messaging application may take the sign after a link for a part of it. The state of the page survives a reload.
+    if (param) { key = /^[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])/.exec(param)?.[0] ?? 'cut'; history.replaceState({ key }, '', '#rejoindre'); } else key = typeof history.state?.key === 'string' ? history.state.key : '';
     void look();
   } };
 }

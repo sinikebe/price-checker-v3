@@ -22,14 +22,17 @@ pris arrivent chez les autres en direct. L’issue de départ est la [#42](https
 
 ## Le lien
 
-`https://…/#rejoindre=<clé>` : 24 octets tirés au hasard. Ce qui suit `#` n’est jamais envoyé au serveur par le navigateur, ni donné
-au site suivant ; la page le retire de l’adresse dès qu’elle l’a lu.
+`https://…/#rejoindre=<clé>` : 24 octets que rien ne permet de deviner. Ce qui suit `#` n’est jamais envoyé au serveur par le
+navigateur, ni donné au site suivant ; la page le retire de l’adresse dès qu’elle l’a lu. Le navigateur peut garder le lien dans son
+historique, comme toute adresse ouverte : une page ne peut pas l’empêcher.
 
 - **Qui a le lien lit et modifie la liste.** Il n’y a ni lien de lecture seule, ni moyen de retirer une seule personne.
-- **Seul l’appareil qui a créé le partage peut l’arrêter** pour tous. Il garde pour cela un second secret, que le lien ne contient
-  pas. Si ses données sont effacées, le partage ne s’arrête plus que par l’oubli après 90 jours.
+- **Seul l’appareil qui a créé le partage peut l’arrêter** pour tous. Il garde pour cela un secret dont la clé du lien est tirée,
+  sans retour possible : qui a le lien ne peut ni arrêter la liste, ni la recréer une fois arrêtée. Si les données de cet appareil sont
+  effacées, le partage ne s’arrête plus que par l’oubli après 90 jours.
 - **Arrêter ou quitter** laisse à chacun une copie de la liste. Un nouveau partage a un nouveau lien.
-- **Rejoindre met sa propre liste de côté** sur l’appareil. On la retrouve en quittant le partage.
+- **Rejoindre met sa propre liste de côté** sur l’appareil. On la retrouve en quittant le partage. Qui partage déjà sa liste doit
+  d’abord arrêter ce partage : l’appareil perdrait sinon le moyen de le faire.
 - L’adresse du serveur ne contient que l’empreinte SHA-256 de la clé, qui ne permet pas de la retrouver. La clé ne passe que dans
   le corps des messages : ni adresse, ni journal.
 
@@ -43,6 +46,9 @@ est à envoyer : il n’y a pas de file d’attente à tenir, et le travail hors
 - **Deux articles du même nom** ne font qu’un, comme dans une liste seule : le premier reste.
 - **Une modification n’est oubliée qu’une fois confirmée** par le serveur. Coupure, rechargement ou onglet fermé : elle repart.
 - **Un seul onglet est connecté** par navigateur. Les autres passent par la liste enregistrée.
+- **Si l’appareil n’enregistre plus la liste**, le dernier état connu n’est pas enregistré non plus : ce qui manque sur l’appareil ne
+  passe jamais pour une suppression.
+- **« Tout décocher » vaut pour tous** quand la liste est partagée. L’écran le dit, et « Rétablir » le défait.
 
 ## Le serveur
 
@@ -51,9 +57,10 @@ le nombre d’articles touchés. L’objet dort entre deux messages, sans couper
 
 - **Un plafond protège les autres usages du compte.** Le partage ne peut pas écrire plus de `SHARED_ROWS_A_DAY` lignes par jour,
   toutes listes réunies (`wrangler.jsonc`) : 20 000 en production, 2 000 par Preview. Chaque ligne est payée avant d’être écrite,
-  par blocs de 20, et une ligne de plus pour 2 000 octets gardés, ce qui borne aussi la place occupée. Au-delà, les appareils
-  gardent leurs changements et les envoient le lendemain (minuit UTC). Les derniers 5 % servent seulement à arrêter un partage :
-  c’est toujours possible.
+  par blocs de 20. Au-delà, les appareils gardent leurs changements et les envoient le lendemain (minuit UTC).
+- **Il borne aussi le reste :** une ligne de plus pour 2 000 octets, à la création et chaque jour d’usage, ce qui limite la place
+  occupée ; une ligne pour 20 messages qui n’écrivent rien, sans quoi la connexion est fermée.
+- **Une réserve de 5 %** sert seulement à arrêter un partage, un jour plein. Si elle est épuisée aussi, il faut réessayer le lendemain.
 - **Une connexion compte pour une requête**, quel que soit le nombre de changements. Un appareil hors connexion attend de plus en
   plus longtemps entre deux essais.
 - **Limites :** 100 articles, 20 appareils à la fois.
@@ -62,7 +69,10 @@ le nombre d’articles touchés. L’objet dort entre deux messages, sans couper
 
 ## Limites
 
-- Le plafond borne ce que le partage écrit, pas les requêtes qu’un robot enverrait au Worker, comme pour toute adresse du site.
+- Le plafond ne borne pas les requêtes qu’un robot enverrait au Worker, ouvertures de connexions comprises, comme pour toute adresse
+  du site.
+- Hors connexion, un article ajouté à une liste qui atteint 100 articles chez les autres n’y entre pas, et disparaît ici.
+- Une page gardée hors ligne d’une version précédente ne comprend pas le lien avant sa mise à jour.
 - Une fois une version avec les objets durables en production, Cloudflare ne permet pas de revenir à une version d’avant par un
   simple retour arrière : il faut déployer une correction.
 - Pas encore essayé : un vrai téléphone, Safari, Firefox, et un grand nombre de listes à la fois.

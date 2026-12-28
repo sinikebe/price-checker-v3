@@ -10,20 +10,27 @@ import { plan, routeStores } from './shopping.js';
 import { ignoreSecondTap } from './steps-view.js';
 import { areaOf, storeId } from './stores.js';
 import { REASONS, naming, price, priceLink, productLabel, put } from './view-where.js';
+import { undoLine } from './undo-line.js';
+import { isShared, shareState } from './view-share.js';
 import { modeName, some } from './words.js';
 
 /** @typedef {import('./totals.js').Line} Line */
 /** @typedef {import('./stores.js').Store} Store */
 
-/** @param {import('./session.js').Session} session @param {import('./app.js').Go} _go @returns {import('./app.js').View} */
-export function make(session, _go) {
+/** @param {import('./session.js').Session} session @param {import('./app.js').Go} _go @param {import('./view-share.js').Sharing} sharing
+ * @returns {import('./app.js').View} */
+export function make(session, _go, sharing) {
   const title = el('h1', { tabIndex: -1 }), back = el('a', { className: 'plain where-back', href: '#ou-acheter' }, el('span', { ariaHidden: 'true', textContent: '‹\u00a0' }), 'Où acheter');
   const said = el('p', { className: 'where-said' }), sections = el('div', { className: 'where-shops' });
   const lacking = el('p', { className: 'hint' }), clear = el('button', { type: 'button', className: 'secondary', textContent: 'Tout décocher' });
   const foot = el('div', { className: 'where-notes' }, lacking, el('p', { className: 'hint', textContent: 'Hors livraison, minimum de commande et cartes de fidélité.' }));
   const all = el('ul', { className: 'stack' });
   all.setAttribute('role', 'list');
-  const element = el('div', {}, title, back, said, sections, all, clear, foot), bar = el('div', {});
+  const shared = el('p', { className: 'hint' });
+  /** What « Tout décocher » unticked: for everybody, when the list is shared. */
+  let unticked = new Set();
+  const undo = undoLine('shopping-said', () => { session.change(items => setTaken(items, unticked, true)); undo.say('Coches rétablies.'); update(); title.focus({ preventScroll: true }); });
+  const element = el('div', {}, title, back, said, shared, undo.element, sections, all, clear, foot), bar = el('div', {});
 
   let param = '';
   /** @type {Map<string, {element: HTMLElement, head: HTMLElement, sum: HTMLElement, list: HTMLElement}>} */
@@ -66,6 +73,8 @@ export function make(session, _go) {
   const update = () => {
     const whole = !param;
     all.hidden = !whole; sections.hidden = foot.hidden = whole; bar.hidden = whole;
+    shared.hidden = !isShared(sharing); put(shared, `Liste partagée · ${shareState(sharing)}`);
+    put(clear, isShared(sharing) ? 'Tout décocher, pour tous' : 'Tout décocher');
     if (whole) { drawAll(); return; }
     const { items, stores } = session, named = routeStores(param, stores);
     back.href = '#ou-acheter';
@@ -120,7 +129,12 @@ export function make(session, _go) {
     sites = nextSites;
     place(bar, [...sites.values()]);
   };
-  clear.addEventListener('click', event => { ignoreSecondTap(event); session.change(items => setTaken(items, shown, false)); update(); title.focus({ preventScroll: true }); });
+  clear.addEventListener('click', event => {
+    ignoreSecondTap(event);
+    unticked = new Set(session.items.filter(({ id, taken }) => taken && shown.has(id)).map(({ id }) => id));
+    session.change(items => setTaken(items, unticked, false)); update();
+    undo.say(`${some(unticked.size, 'article')} décoché${unticked.size > 1 ? 's' : ''}${isShared(sharing) ? ', pour tous' : ''}.`, true); undo.button.focus();
+  });
 
-  return { element, bar, title: () => title.textContent || 'Mes courses', open(what) { param = what; update(); }, update };
+  return { element, bar, title: () => title.textContent || 'Mes courses', open(what) { param = what; undo.say(''); update(); }, update };
 }

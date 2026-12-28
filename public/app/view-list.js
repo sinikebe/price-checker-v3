@@ -12,7 +12,7 @@ import { MAX_STORES } from './session.js';
 import { ignoreSecondTap } from './steps-view.js';
 import { storeId } from './stores.js';
 import { undoLine } from './undo-line.js';
-import { shareState } from './view-share.js';
+import { isShared, shareAlert, shareState } from './view-share.js';
 import { price as euros, some } from './words.js';
 
 /** @typedef {import('./items.js').Item} Item */
@@ -51,18 +51,24 @@ export function make(session, go, sharing) {
   const example = el('div', { className: 'card list-example', hidden: true });
   where.setAttribute('role', 'status'); notice.setAttribute('role', 'status');
   for (const list of [rows, aside]) list.setAttribute('role', 'list');
-  const shared = el('span', { className: 'row-note' }), share = el('a', { className: 'row list-share', href: '#partage' }, el('span', { className: 'row-main' }, el('span', { className: 'row-name', textContent: 'Liste partagée' }), shared));
-  shared.setAttribute('role', 'status');
+  const sharedName = el('span', { className: 'row-name' }), shared = el('span', { className: 'row-note' }), share = el('a', { className: 'row list-share', href: '#partage' }, el('span', { className: 'row-main' }, sharedName, shared));
+  const alert = el('p', { className: 'unseen' });
+  alert.setAttribute('role', 'status');
   /** What can be done with the whole list, whatever is known of its prices. */
   const more = el('div', { className: 'list-more' }, el('a', { className: 'plain', href: '#courses', textContent: 'Cocher mes courses' }), el('a', { className: 'plain', href: '#partage', textContent: 'Partager la liste' }));
-  const element = el('div', {}, title, lead, share, form, undo.element, session.steps.step, notice, aside, rows, more, example, session.steps.log);
+  const element = el('div', {}, title, lead, share, alert, form, undo.element, session.steps.step, notice, aside, rows, more, example, session.steps.log);
 
   const search = el('button', { type: 'button', className: 'primary' }), stop = el('button', { type: 'button', className: 'secondary', textContent: 'Arrêter', hidden: true });
   const answer = el('a', { className: 'primary list-answer', href: '#ou-acheter', textContent: 'Voir où acheter' });
   const start = el('button', { type: 'submit', className: 'primary', textContent: 'Commencer ma liste' }), show = el('button', { type: 'button', className: 'secondary', textContent: 'Voir un exemple' });
   start.setAttribute('form', form.id);
   // Where a search is stands with the button that stops it: the lines of the list stay in place.
-  const bar = el('div', {}, progress, search, answer, stop, start, show);
+  const tick = el('a', { className: 'primary', href: '#courses', textContent: 'Cocher mes courses', hidden: true });
+  const bar = el('div', {}, progress, tick, search, answer, stop, start, show);
+  // A line that is pressed is not drawn again under the finger: somebody else may be changing the list.
+  let pressed = false;
+  rows.addEventListener('pointerdown', () => { pressed = true; });
+  for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => { if (pressed) setTimeout(() => { pressed = false; if (element.isConnected) update(); }); }, true);
 
   /** The articles that the last paste added: they go away together. @type {readonly Item[] | null} */
   let pasted = null;
@@ -149,7 +155,7 @@ export function make(session, go, sharing) {
   /** @param {Map<string, {said: string, node: HTMLElement}>} known @param {string} key @param {string} said @param {() => HTMLElement} draw */
   const keep = (known, key, said, draw) => {
     const old = known.get(key);
-    if (old?.said === said) return old;
+    if (old && (old.said === said || pressed)) return old;
     const node = old?.node ?? el('li', {}), held = node.contains(document.activeElement);
     // The line stays: a press that began on it is not lost.
     node.replaceChildren(draw());
@@ -168,9 +174,12 @@ export function make(session, go, sharing) {
     lead.textContent = empty ? 'Écrivez votre liste. Les prix viennent de vos magasins.' : `${some(items.length, 'article')} · ${stores.length ? some(stores.length, 'magasin') : 'aucun magasin choisi'}${oldest && freshness(oldest).level !== 'today' ? ` · prix d${/^[aeiouh]/.test(freshness(oldest).label) ? '’' : 'e '}${freshness(oldest).label}` : ''}`;
     name.textContent = empty ? 'Premier article' : 'Ajouter un article';
     input.placeholder = empty ? 'Par exemple\u00a0: œufs' : 'Lait, pâtes…';
-    const state = shareState(sharing);
-    share.hidden = !state; if (shared.textContent !== state) shared.textContent = state;
-    more.hidden = empty; /** @type {HTMLElement} */ (more.lastElementChild).hidden = !!state;
+    // Without a share any more, the list set aside before joining is still to be found from here.
+    const state = shareState(sharing), left = !state && sharing.former ? `${some(sharing.former, 'article')}, toujours sur cet appareil` : '', aloud = shareAlert(sharing);
+    share.hidden = !state && !left; sharedName.textContent = left ? 'Votre liste d’avant le partage' : 'Liste partagée';
+    if (shared.textContent !== (state || left)) shared.textContent = state || left;
+    if (alert.textContent !== aloud) alert.textContent = aloud;
+    more.hidden = empty; /** @type {HTMLElement} */ (more.lastElementChild).hidden = !!state || !!left;
     add.hidden = empty; start.hidden = show.hidden = !empty; if (!empty) example.hidden = true;
 
     const lines = new Map(items.map(item => {
@@ -183,7 +192,7 @@ export function make(session, go, sharing) {
       return [item.id, keep(drawn, item.id, said, () => {
         const line = el('a', { className: 'row', href: `#article=${encodeURIComponent(item.id)}` },
           el('span', { className: 'row-main' }, el('span', { className: 'row-name' }, item.name, ...(row.need ? [' ', el('small', { textContent: row.need })] : [])),
-            el('span', { className: 'row-note' }, ...(item.taken ? ['Pris'] : [...(row.at && age(row.at).dataset.level !== 'today' ? [age(row.at), ' · '] : []), note]))),
+            el('span', { className: 'row-note' }, ...(item.taken ? [`Pris${note ? ` · ${note}` : ''}`] : [...(row.at && age(row.at).dataset.level !== 'today' ? [age(row.at), ' · '] : []), note]))),
           el('span', { className: 'row-price' }, price, ...(store ? [' ', el('small', { textContent: store })] : [])));
         line.toggleAttribute('data-done', !!item.taken);
         return line;
@@ -223,6 +232,9 @@ export function make(session, go, sharing) {
     const priced = all.filter(({ state }) => state === 'priced').length, todo = !stores.length || session.todo() > 0;
     search.hidden = empty || !!running || !todo;
     search.textContent = priced ? 'Mettre à jour les prix' : 'Chercher les prix';
+    // Who received a list, without any store here, comes to tick it.
+    tick.hidden = empty || !!stores.length || !isShared(sharing); /** @type {HTMLElement} */ (more.firstElementChild).hidden = !tick.hidden;
+    search.className = tick.hidden ? 'primary' : 'secondary';
     answer.hidden = empty || !!running || !priced;
     answer.className = `${todo ? 'secondary' : 'primary'} list-answer`;
     typing(); tellGone();
@@ -234,6 +246,8 @@ export function make(session, go, sharing) {
     element, bar, update,
     title: () => (session.items.length ? 'Ma liste' : 'Où acheter sa liste de courses'),
     open(_, from) {
+      // What was said of another list is of no use any more.
+      if (from?.startsWith('rejoindre') || from?.startsWith('partage')) say('');
       update();
       // Back from an article: on its line.
       return from?.startsWith('article=') ? [...drawn.keys()].filter(id => from.slice(8) === encodeURIComponent(id)).map(link)[0] : null;

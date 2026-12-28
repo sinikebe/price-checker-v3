@@ -1,7 +1,7 @@
 import { SELF, evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { BLOCK, KEPT_MS, LAST, WEIGHT, type SharedItem } from "../src/shared-list";
+import { BLOCK, FREE, KEPT_MS, LAST, WEIGHT, nameOf, ownerKey, type SharedItem } from "../src/shared-list";
 
 const DAY_MS = 86_400_000, LIMIT = env.SHARED_ROWS_A_DAY, MOST = Math.floor(LIMIT * (1 - LAST));
 /** The rows that the weight of a list costs. */
@@ -14,10 +14,6 @@ afterAll(() => { vi.useRealTimers(); });
 
 let keys = 0;
 const newKey = () => `${keys++}`.padStart(32, "k");
-async function nameOf(key: string) {
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
-  return [...new Uint8Array(hash)].map(byte => byte.toString(16).padStart(2, "0")).join("");
-}
 const item = (id: string, more: Partial<SharedItem> = {}): SharedItem => ({ id, pos: 1, name: `article ${id}`, words: [], need: null, picks: null, taken: null, ...more });
 const budget = () => exports.Budget.getByName("budget");
 const listOf = async (key: string) => exports.SharedList.getByName(await nameOf(key));
@@ -28,8 +24,8 @@ function post(body: unknown, type = "application/json") {
 
 /** A new list, and what names it. */
 async function shared(items: SharedItem[] = []) {
-  const key = newKey(), owner = newKey();
-  expect((await post({ key, owner, items })).status).toBe(201);
+  const owner = newKey(), key = await ownerKey(owner);
+  expect((await post({ owner, items })).status).toBe(201);
   return { key, owner, name: await nameOf(key) };
 }
 
@@ -61,14 +57,14 @@ async function read(name: string, key: string): Promise<SharedItem[]> {
 
 /** Every write of an object, in the order they happen: the cursors of its SQL, and one row for each alarm set or removed, as
  * the pricing page counts them. Lost when the object leaves memory: watch again then. */
-type Write = { list: boolean; rows: () => number; charged?: number };
+type Write = { list: boolean; rows: () => number; read?: () => number; charged?: number };
 function watch(stub: DurableObjectStub, writes: Write[], list: boolean) {
   return runInDurableObject(stub, (_, state) => {
     const { storage } = state, { sql } = storage, exec = sql.exec.bind(sql), setAlarm = storage.setAlarm.bind(storage), deleteAll = storage.deleteAll.bind(storage);
     sql.exec = ((query: string, ...bindings: unknown[]) => {
       const cursor = exec(query, ...bindings);
       // The Budget writes what the day was charged so far as the last value of its only INSERT.
-      writes.push({ list, rows: () => cursor.rowsWritten, ...(!list && query.startsWith("INSERT") && { charged: bindings[1] as number }) });
+      writes.push({ list, rows: () => cursor.rowsWritten, read: () => cursor.rowsRead, ...(!list && query.startsWith("INSERT") && { charged: bindings[1] as number }) });
       return cursor;
     }) as typeof sql.exec;
     storage.setAlarm = (...args: Parameters<typeof setAlarm>) => { writes.push({ list, rows: () => 1 }); return setAlarm(...args); };
@@ -88,6 +84,13 @@ function account(writes: Write[]) {
   return { written, charged, list };
 }
 
+/** What a stretch of messages cost: the rows that the lists wrote and read, and the calls of the Budget, which makes two SELECT each. */
+function cost(writes: Write[]) {
+  const sum = (all: Write[], of: "rows" | "read") => all.reduce((total, write) => total + (write[of]?.() ?? 0), 0);
+  const lists = writes.filter(write => write.list), calls = writes.filter(write => !write.list && write.read && write.charged === undefined);
+  return { written: sum(lists, "rows"), read: sum(lists, "read"), calls: calls.filter(call => !call.rows()).length / 2 };
+}
+
 const spent = () => runInDurableObject(budget(), (_, state) => state.storage.sql.exec<{ day: string; rows: number }>("SELECT day, rows FROM spent").one());
 const paid = (stub: DurableObjectStub) => runInDurableObject(stub, (_, state) => state.storage.sql.exec<{ paid: number }>("SELECT paid FROM list").one().paid);
 const stored = (stub: DurableObjectStub) => runInDurableObject(stub, (_, state) => state.storage.sql.exec<{ items: string }>("SELECT items FROM list").one().items);
@@ -96,7 +99,7 @@ const tables = (stub: DurableObjectStub) => runInDurableObject(stub, (_, state) 
 describe("the budget of rows", () => {
   it("charges every row before it is written, over a scripted day, a new day and the alarm", async () => {
     newDay();
-    const key = newKey(), owner = newKey(), name = await nameOf(key), list = await listOf(key);
+    const owner = newKey(), key = await ownerKey(owner), name = await nameOf(key), list = await listOf(key);
     const writes: Write[] = [];
     await watch(budget(), writes, false);
     await watch(list, writes, true);
@@ -110,7 +113,7 @@ describe("the budget of rows", () => {
 
     // The creation of 100 articles: the table, the row and the alarm of the list; the table and the row of the Budget.
     const items = Array.from({ length: 100 }, (_, at) => item(`a${at}`, { pos: at }));
-    expect((await post({ key, owner, items })).status).toBe(201);
+    expect((await post({ owner, items })).status).toBe(201);
     let heavy = weight(items);
     expect(heavy).toBeGreaterThan(0);
     expect(account(writes)).toEqual({ written: 4 + 3, charged: BLOCK + 3, list: 4 });
@@ -142,17 +145,18 @@ describe("the budget of rows", () => {
     }
     expect(account(writes)).toEqual({ written, charged, list: rows });
 
-    // A new day: what was paid is lost, the first use pushes the alarm back, once.
+    // A new day: what was paid is lost, the first use pushes the alarm back, once, and pays again for what the list weighs.
     vi.setSystemTime(Date.now() + DAY_MS);
     writes.length = 0;
+    heavy = weight(await stored(list));
     expect(await device.change(1, { op: "del", id: "nobody" })).toEqual({ type: "changed", items: [], gone: [], n: 1 });
-    expect(account(writes)).toEqual({ written: 2 + 1, charged: BLOCK + 1, list: 2 });
+    expect(account(writes)).toEqual({ written: 2 + 1, charged: Math.ceil((2 + heavy) / BLOCK) * BLOCK + 1, list: 2 });
     expect(await device.change(2, { op: "del", id: "a0" }, { op: "del", id: "nobody" })).toEqual({ type: "changed", items: [], gone: ["a0"], n: 2 });
     expect(await other.next()).toEqual({ type: "changed", items: [], gone: ["a0"] });
     expect(await read(name, key)).toHaveLength(99);
     ({ written, charged } = account(writes));
     expect(written).toBe(2 + 1 + 1);
-    expect(charged).toBe(written + await paid(list));
+    expect(charged).toBe(written + heavy + await paid(list));
     expect(await spent()).toEqual({ day: new Date().toISOString().slice(0, 10), rows: charged });
     expect(await runInDurableObject(list, (_, state) => state.storage.getAlarm())).toBe(Date.now() + KEPT_MS);
 
@@ -175,7 +179,7 @@ describe("the budget of rows", () => {
     const first = await shared([item("a")]);
     let made = 1;
     for (;; made++) {
-      const response = await post({ key: newKey(), owner: newKey(), items: [] });
+      const response = await post({ owner: newKey(), items: [] });
       if (response.status !== 201) { expect([response.status, await response.json()]).toEqual([429, { error: "full" }]); break; }
     }
     expect(made).toBe(Math.floor(MOST / (BLOCK + 1)));
@@ -213,13 +217,13 @@ describe("the budget of rows", () => {
   it("charges what a list weighs, at its creation and when it grows", async () => {
     newDay();
     const picks = Array(10).fill({ id: "p".repeat(60), name: "é".repeat(60), brand: "b".repeat(20), quantity: "1 kg" });
-    const items = Array.from({ length: 100 }, (_, at) => item(`a${at}`, { picks })), key = newKey(), list = await listOf(key), writes: Write[] = [];
+    const items = Array.from({ length: 100 }, (_, at) => item(`a${at}`, { picks })), owner = newKey(), key = await ownerKey(owner), list = await listOf(key), writes: Write[] = [];
     // A new day: nothing was charged yet.
     const heavy = weight(items), from = 0, blocks = Math.ceil((4 + heavy) / BLOCK) * BLOCK;
     expect(heavy).toBeGreaterThan(80);
     await watch(budget(), writes, false);
     await watch(list, writes, true);
-    expect((await post({ key, owner: newKey(), items })).status).toBe(201);
+    expect((await post({ owner, items })).status).toBe(201);
     // Never less than the rows really written: those, the weight, and what the list may still write.
     expect(account(writes).list).toBe(4);
     expect((await spent()).rows - from).toBe(blocks + 1);
@@ -257,23 +261,32 @@ describe("the budget of rows", () => {
 describe("POST /api/listes", () => {
   it("creates a list once, and refuses what is not one", async () => {
     newDay();
-    const key = newKey(), owner = newKey(), good = { key, owner, items: [item("b", { pos: 2 }), item("a", { pos: 2 }), item("c", { pos: -1 })] };
+    const owner = newKey(), key = await ownerKey(owner), good = { owner, items: [item("b", { pos: 2 }), item("a", { pos: 2 }), item("c", { pos: -1 })] };
     const created = await post(good);
     expect([created.status, await created.json(), created.headers.get("cache-control")]).toEqual([201, { ok: true }, "no-store"]);
-    expect([(await post(good)).status, await (await post({ ...good, owner: newKey(), items: [] })).json()]).toEqual([409, { error: "exists" }]);
+    expect([(await post(good)).status, await (await post({ owner, items: [] })).json()]).toEqual([409, { error: "exists" }]);
     // Sorted by pos, then id.
     expect((await read(await nameOf(key), key)).map(({ id }) => id)).toEqual(["c", "a", "b"]);
 
     const before = (await spent()).rows;
-    const bad: unknown[] = [null, [], "{", {}, { ...good, key: "short" }, { ...good, key: 5 }, { ...good, owner: `${owner}=` }, { ...good, items: {} },
-      { key: newKey(), owner, items: [item("a"), item("a")] }, { key: newKey(), owner, items: Array.from({ length: 101 }, (_, at) => item(`${at}`)) },
-      { key: newKey(), owner, items: [{ ...item("a"), name: "x" }] }, { key: newKey(), owner }];
+    const bad: unknown[] = [null, [], "{", {}, { ...good, owner: "short" }, { ...good, owner: 5 }, { ...good, owner: `${newKey()}=` }, { owner: newKey(), items: {} },
+      { owner: newKey(), items: [item("a"), item("a")] }, { owner: newKey(), items: Array.from({ length: 101 }, (_, at) => item(`${at}`)) },
+      { owner: newKey(), items: [{ ...item("a"), name: "x" }] }, { owner: newKey() }, { key: newKey(), items: [] }];
     for (const body of bad) expect([(await post(body)).status, body]).toEqual([400, body]);
     // Another site can only send what needs no preflight.
-    expect((await post({ ...good, key: newKey() }, "text/plain")).status).toBe(400);
-    const large = await post({ key: newKey(), owner, items: [], more: "x".repeat(200_000) });
+    expect((await post({ ...good, owner: newKey() }, "text/plain")).status).toBe(400);
+    const large = await post({ owner: newKey(), items: [], more: "x".repeat(200_000) });
     expect([large.status, await large.json()]).toEqual([413, { error: "large" }]);
     expect((await spent()).rows).toBe(before);
+  });
+
+  it("makes the key of a list from its owner", async () => {
+    // The vector that the page tests too.
+    const owner = "owner-of-a-list-for-the-tests-01", key = await ownerKey(owner);
+    expect([key, await nameOf(key)]).toEqual(["wgUGE8ViSRanzg-dGelKdUjd-yLcPWTV", "bea4281a2dde11d5033d900b37c6e7f318a0ef0a9ef440183921c312d65fa797"]);
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(owner)));
+    expect(Uint8Array.from(atob(key.replaceAll("-", "+").replaceAll("_", "/")), character => character.charCodeAt(0))).toEqual(hash.subarray(0, 24));
+    for (let at = 0; at < 200; at++) expect(await ownerKey(newKey() + at)).toMatch(/^[A-Za-z0-9_-]{32}$/);
   });
 
   it("answers 426 without an upgrade, and 404 for what does not name a list", async () => {
@@ -429,27 +442,80 @@ describe("the socket of a list", () => {
     const late = await connect(name);
     late.say({ type: "hello", key });
     expect(await late.next()).toEqual({ closed: 4404 });
-    expect((await post({ key, owner, items: [] })).status).toBe(201);
+    // Who has the link has the key, not the owner: what they create is another list.
+    expect((await post({ owner: key, items: [item("theirs")] })).status).toBe(201);
+    expect((await post({ key, owner: key, items: [item("theirs")] })).status).toBe(409);
+    expect(await tables(stub)).toBe(0);
+    expect((await post({ owner, items: [] })).status).toBe(201);
     expect(await read(name, key)).toEqual([]);
   });
 
-  it("removes at the next hello a list whose alarm rang on a day that was full", async () => {
+  it("says when a stop cannot be paid, and rings again the next day for a removal that cannot", async () => {
     newDay();
-    const { key, name } = await shared([item("a")]), stub = await listOf(key), device = await connect(name, key);
+    const { key, owner, name } = await shared([item("a")]), stub = await listOf(key), device = await connect(name, key);
+    const fill = () => runInDurableObject(budget(), (_, state) => { state.storage.sql.exec("UPDATE spent SET day = ?, rows = ?", new Date().toISOString().slice(0, 10), LIMIT); });
+    // Ninety days later, a day that has nothing left, not even for removals.
     vi.setSystemTime(Date.now() + KEPT_MS);
-    // The day of the alarm has nothing left.
-    await runInDurableObject(budget(), (_, state) => { state.storage.sql.exec("UPDATE spent SET day = ?, rows = ?", new Date().toISOString().slice(0, 10), LIMIT); });
+    await fill();
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect([await tables(stub), await runInDurableObject(stub, (_, state) => state.storage.getAlarm()), (await spent()).rows]).toEqual([1, Date.now() + DAY_MS, LIMIT]);
+    device.say({ type: "stop", owner });
+    expect(await device.next()).toEqual({ type: "refused", reason: "full" });
+    expect(await read(name, key)).toEqual([item("a")]);
+    // The next day can.
+    vi.setSystemTime(Date.now() + DAY_MS);
     expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect(await device.next()).toEqual({ closed: 4410 });
-    expect(await tables(stub)).toBe(1);
-    const early = await connect(name);
-    early.say({ type: "hello", key });
-    expect(await early.next()).toEqual({ closed: 4410 });
-    expect([await tables(stub), (await spent()).rows]).toEqual([1, LIMIT]);
-    vi.setSystemTime(Date.now() + DAY_MS);
-    const late = await connect(name);
-    late.say({ type: "hello", key });
-    expect(await late.next()).toEqual({ closed: 4410 });
-    expect(await tables(stub)).toBe(0);
+    expect([await tables(stub), (await spent()).rows]).toEqual([0, 2 + 1]);
   });
+
+  it("makes a socket pay a row for each 20 messages that write nothing, and closes it when it cannot", async () => {
+    newDay();
+    const { key, name } = await shared([item("a")]), stub = await listOf(key), device = await connect(name, key), writes: Write[] = [];
+    await watch(budget(), writes, false);
+    await watch(stub, writes, true);
+    // A normal day: pings, changes that alter nothing and changes that are refused, none of which reads a row.
+    const idle = (n: number) => (n % 3 === 0 ? "ping" : { type: "change", n, changes: n % 3 === 1 ? [] : [{ op: "set", id: "a", fields: { pos: 1 } }] });
+    const THOUSANDS = 3000;
+    for (let n = 0; n < THOUSANDS; n++) device.say(idle(n));
+    for (let n = 0; n < THOUSANDS; n++) expect(await device.next()).toEqual(n % 3 === 0 ? "pong" : n % 3 === 1 ? { type: "refused", n, reason: "invalid" } : { type: "changed", items: [], gone: [], n });
+    // An UPDATE reads the row that it writes, and nothing else is read.
+    expect(cost(writes)).toEqual({ written: THOUSANDS / FREE, read: THOUSANDS / FREE, calls: Math.ceil((THOUSANDS / FREE - (BLOCK - 4)) / BLOCK) });
+    // It sleeps with the socket: 19 messages before, one after.
+    for (let n = 0; n < FREE - 1; n++) device.say("ping");
+    for (let n = 0; n < FREE - 1; n++) expect(await device.next()).toBe("pong");
+    const before = await paid(stub);
+    await evictDurableObject(stub);
+    device.say("ping");
+    expect([await device.next(), await paid(stub)]).toEqual(["pong", before - 1]);
+    // A message that writes is not counted.
+    for (let n = 0; n < FREE + 5; n++) expect((await device.change(n, { op: "set", id: "a", fields: { pos: n + 2 } })).type).toBe("changed");
+    expect(await paid(stub)).toBe((before - 1 - FREE - 5 + 10 * BLOCK) % BLOCK);
+
+    // A day that is full: what the list paid already lets it go on, then one call, and the socket is closed.
+    while ((await budget().take(BLOCK)) !== null) { /* until the ordinary rows are spent */ }
+    // A device that stays and says nothing keeps the object awake between the others.
+    await connect(name, key);
+    const left = await paid(stub), total = (await spent()).rows;
+    await evictDurableObject(stub);
+    // The Budget did not leave memory: it is watched still.
+    writes.length = 0;
+    await watch(stub, writes, true);
+    for (let n = 0; n < THOUSANDS; n++) device.say(idle(n));
+    let answers = 0;
+    while (!(await device.next()).closed) answers++;
+    expect(answers).toBe((left + 1) * FREE);
+    // Sockets that come back get 20 messages each, changes that are refused included, and nobody is asked any more.
+    for (let again = 0; again < 20; again++) {
+      const other = await connect(name, key);
+      for (let n = 0; n < FREE; n++) other.say(n % 2 ? "ping" : { type: "change", n, changes: [{ op: "set", id: "a", fields: { pos: -n - 1 } }] });
+      for (let n = 0; n < FREE; n++) expect(await other.next()).toEqual(n % 2 ? "pong" : { type: "refused", n, reason: "full" });
+      expect(await other.next()).toEqual({ closed: 4429 });
+    }
+    // Three rows read to wake up, two of them to look for the table, and one for each row written; the 20 hellos read none.
+    expect(cost(writes)).toEqual({ written: left, read: left + 3, calls: 1 });
+    // Creations too stop asking, as long as the Worker remembers.
+    for (let n = 0; n < 20; n++) expect((await post({ owner: newKey(), items: [] })).status).toBe(429);
+    expect([cost(writes).calls, (await spent()).rows]).toEqual([2, total]);
+  }, 60_000);
 });

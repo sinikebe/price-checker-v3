@@ -10,8 +10,8 @@ import { record } from './stores.js';
 /** @typedef {import('./items.js').Item} Item */
 /** @typedef {import('./shared.js').SharedItem} SharedItem */
 /** @typedef {import('./shared.js').Change} Change */
-/** What is needed of the session: the list, a way to change it from what is saved, and a word after each change.
- * @typedef {{readonly items: readonly Item[], change(change: (items: readonly Item[]) => readonly Item[]): readonly Item[], on(listener: () => void): () => void}} Lists */
+/** What is needed of the session: the list, a way to change it from what is saved, whether the device keeps it, and a word after each change.
+ * @typedef {{readonly items: readonly Item[], readonly saved?: boolean, change(change: (items: readonly Item[]) => readonly Item[]): readonly Item[], on(listener: () => void): () => void}} Lists */
 /** `off`: not shared. `sending`: something changed here that the server did not answer yet. `offline`: no connection for now, it
  * comes back by itself. `full`: the budget of the day is used up, changes wait. `many`: more than 100 articles, some have to go.
  * `ended`: stopped or expired, the list stays here as a copy. `elsewhere`: another tab of this browser holds the connection.
@@ -22,11 +22,11 @@ import { record } from './stores.js';
 /** What the page tells: it is seen again or hidden, the network is back or gone, another tab saved something about sharing.
  * @typedef {{online(): boolean, hidden(): boolean, origin: string, listen(listener: (what: 'visible' | 'hidden' | 'online' | 'offline' | 'storage') => void): void}} Page */
 /** Everything that reaches outside, replaceable in tests. `locks: null` is a browser without any; `random` spreads the delays,
- * `bytes` makes the keys, `id` is the SHA-256 of a key.
+ * `bytes` makes the owners, `key` a key from an owner, `id` the SHA-256 of a key.
  * @typedef {{WebSocket?: new (url: string) => Socket, fetch?: (url: string, init: {method: string, headers: Record<string, string>, body: string}) => Promise<{status: number}>,
  *   storage?: {getItem(key: string): string | null, setItem(key: string, value: string): void, removeItem(key: string): void}, locks?: Locks | null,
  *   setTimeout?: (run: () => void, ms: number) => unknown, clearTimeout?: (timer: any) => void, now?: () => number, random?: () => number,
- *   bytes?: (count: number) => Uint8Array, id?: (key: string) => Promise<string>, page?: Page}} Deps */
+ *   bytes?: (count: number) => Uint8Array, key?: (owner: string) => Promise<string>, id?: (key: string) => Promise<string>, page?: Page}} Deps */
 /** What is kept of a share. `owner` is only known by the device that created it. `sent`: the changes on their way when it was saved.
  * @typedef {{v: 1, key: string, owner: string | null, base: SharedItem[], sent?: Change[]}} Kept */
 /** @typedef {ReturnType<typeof makeSharing>} Sharing */
@@ -37,7 +37,7 @@ export const SHARE_KEY = 'price-checker.partage', FORMER_KEY = SHARE_KEY + '.ava
 export const LOCK = 'price-checker-partage';
 const KEY = /^[A-Za-z0-9_-]{32}$/;
 /** Quick changes go together; a ping while the page is seen, and how long its answer, a hello's or a change's may take. */
-const GROUP_MS = 300, PING_MS = 50_000, PONG_MS = 10_000, ANSWER_MS = 20_000;
+const GROUP_MS = 300, PING_MS = 240_000, PONG_MS = 10_000, ANSWER_MS = 20_000;
 /** A lost connection is tried again after one second, then twice as long each time, up to this. */
 const FIRST_WAIT = 1000, MAX_WAIT = 180_000;
 /** What one message holds at most, under what the server accepts. */
@@ -51,6 +51,11 @@ export const linkKey = hash => /^#rejoindre=([A-Za-z0-9_-]{32})$/.exec(hash)?.[1
 export async function shareId(key) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/** The key of a list, which its owner makes: who only has the link cannot create the list again once it was stopped. @param {string} owner */
+export async function ownerKey(owner) {
+  return base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(owner)))).slice(0, 32);
 }
 
 /** @param {Uint8Array} bytes */
@@ -103,7 +108,7 @@ export function makeSharing(session, deps = {}) {
   const locks = deps.locks === undefined ? /** @type {Locks | undefined} */ (web.navigator?.locks) ?? null : deps.locks;
   const later = deps.setTimeout ?? ((run, ms) => setTimeout(run, ms)), cancel = deps.clearTimeout ?? (timer => clearTimeout(timer));
   const now = deps.now ?? Date.now, random = deps.random ?? Math.random;
-  const bytes = deps.bytes ?? (count => crypto.getRandomValues(new Uint8Array(count))), idOf = deps.id ?? shareId;
+  const bytes = deps.bytes ?? (count => crypto.getRandomValues(new Uint8Array(count))), idOf = deps.id ?? shareId, keyOf = deps.key ?? ownerKey;
   const page = deps.page ?? browserPage();
   /** @param {string} key */
   const address = async key => `${page.origin.replace(/^http/, 'ws')}/api/listes/${await idOf(key)}/direct`;
@@ -112,7 +117,9 @@ export function makeSharing(session, deps = {}) {
   const saved = () => { try { return readKept(storage.getItem(SHARE_KEY), now()); } catch { return null; } };
   /** What this page knows of the share. The tab that holds the connection is the only one to change `base` and `sent`. */
   let kept = saved();
-  const keep = () => { try { if (kept) storage.setItem(SHARE_KEY, JSON.stringify(kept)); else storage.removeItem(SHARE_KEY); } catch { /* It lasts as long as the page. */ } };
+  /** Never ahead of the list: what `base` has and the saved list has not would be taken for removed here, and removed for everybody. When the
+   * browser refuses the list, the share lasts as long as the page too, or goes on from what was saved before. */
+  const keep = () => { try { if (kept && session.saved === false) return; if (kept) storage.setItem(SHARE_KEY, JSON.stringify(kept)); else storage.removeItem(SHARE_KEY); } catch { /* It lasts as long as the page. */ } };
   /** Whether the share was stopped or expired since the page is open. */
   let over = false;
   /** Whether this tab is the one that connects, and what gives the lock back. */
@@ -356,14 +363,14 @@ export function makeSharing(session, deps = {}) {
 
   /** One socket for one question. `then` is told the list once the key is accepted, and ends it or lets the server close.
    * @template T @param {string} key @param {(items: SharedItem[], ws: Socket, end: (answer: T) => void) => void} then
-   * @returns {Promise<T | 'gone' | 'offline' | 'failed'>} `gone`: no such list, or it was stopped. */
+   * @returns {Promise<T | 'gone' | 'offline' | 'full' | 'failed'>} `gone`: no such list, or it was stopped. */
   const once = (key, then) => new Promise(resolve => {
     if (!page.online()) { resolve('offline'); return; }
     void (async () => {
       /** @type {Socket} */
       let ws;
       try { ws = new Socket(await address(key)); } catch { resolve('failed'); return; }
-      /** @param {T | 'gone' | 'offline' | 'failed'} answer */
+      /** @param {T | 'gone' | 'offline' | 'full' | 'failed'} answer */
       const done = answer => { cancel(timer); silence(ws); resolve(answer); };
       const failed = () => done(page.online() ? 'failed' : 'offline');
       const timer = later(failed, PONG_MS);
@@ -371,6 +378,7 @@ export function makeSharing(session, deps = {}) {
       ws.onmessage = ({ data }) => {
         let message;
         try { message = JSON.parse(String(data)); } catch { return; }
+        if (record(message) && message.type === 'refused') return done('full');
         if (record(message) && message.type === 'list') { try { then(readShared(message.items, now()), ws, done); } catch { failed(); } }
       };
       ws.onclose = ({ code }) => (code === 4404 || code === 4410 ? done('gone') : failed());
@@ -424,11 +432,11 @@ export function makeSharing(session, deps = {}) {
     async create() {
       if (kept) return '';
       if (!page.online()) return 'offline';
-      const key = base64url(bytes(24)), owner = base64url(bytes(24));
+      const owner = base64url(bytes(24)), key = await keyOf(owner);
       // A list too long for one request: the rest goes as changes.
       const items = fitting(shareItems(session.items, []));
       let status = 0;
-      try { ({ status } = await ask(`${page.origin}/api/listes`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, owner, items }) })); }
+      try { ({ status } = await ask(`${page.origin}/api/listes`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ owner, items }) })); }
       catch { return page.online() ? 'failed' : 'offline'; }
       if (status !== 201) return status === 429 ? 'full' : 'failed';
       // Another tab joined or created one meanwhile: that one counts, this one expires by itself.
@@ -441,7 +449,8 @@ export function makeSharing(session, deps = {}) {
      * @returns {Promise<number | 'gone' | 'offline' | 'failed'>} */
     async peek(key) {
       if (!KEY.test(key)) return 'gone';
-      return once(key, /** @type {(items: SharedItem[], ws: Socket, end: (answer: number) => void) => void} */ ((items, _, end) => end(items.length)));
+      const answer = await once(key, /** @type {(items: SharedItem[], ws: Socket, end: (answer: number) => void) => void} */ ((items, _, end) => end(items.length)));
+      return answer === 'full' ? 'failed' : answer;
     },
     /** Joins a list: the present one is set aside when it has articles, then replaced by the shared one. Nothing changes when
      * the list is not there, or is the one shared here already. @param {string} key @returns {Promise<'' | 'gone' | 'offline' | 'failed'>} */
@@ -449,10 +458,10 @@ export function makeSharing(session, deps = {}) {
       if (!KEY.test(key)) return 'gone';
       if (kept?.key === key) return '';
       const remote = await once(key, /** @type {(items: SharedItem[], ws: Socket, end: (answer: SharedItem[]) => void) => void} */ ((items, _, end) => end(items)));
-      if (typeof remote === 'string') return remote;
+      if (typeof remote === 'string') return remote === 'full' ? 'failed' : remote;
       if (kept?.key === key) return '';
-      // The oldest list set aside is the visitor's own: it is not replaced by the copy of a list joined since.
-      try { if (session.items.length && storage.getItem(FORMER_KEY) === null) storage.setItem(FORMER_KEY, writeItems(session.items)); }
+      // While a list is followed, the one set aside is the visitor's own, and the present one a copy. Otherwise the present one is theirs.
+      try { if (session.items.length && (!kept || storage.getItem(FORMER_KEY) === null)) storage.setItem(FORMER_KEY, writeItems(session.items)); }
       catch { return 'failed'; }
       quit(); kept = null; keep();
       session.change(() => received([], { base: [], sent: [], remote, mine: false }));
@@ -466,12 +475,12 @@ export function makeSharing(session, deps = {}) {
       quit(); kept = null; keep(); over = false;
       show(); tell();
     },
-    /** Stops for everybody. Only the device that created the share can. @returns {Promise<'' | 'offline' | 'failed'>} */
+    /** Stops for everybody. Only the device that created the share can. `full`: not today. @returns {Promise<'' | 'offline' | 'full' | 'failed'>} */
     async stop() {
       if (!kept?.owner) return 'failed';
       const { key, owner } = kept;
       const answer = await once(key, /** @type {(items: SharedItem[], ws: Socket, end: (answer: never) => void) => void} */ ((_, ws) => ws.send(JSON.stringify({ type: 'stop', owner }))));
-      if (answer !== 'gone') return answer === 'offline' ? 'offline' : 'failed';
+      if (answer !== 'gone') return answer === 'offline' || answer === 'full' ? answer : 'failed';
       // The tab that holds the connection may have been told first, and have forgotten the share for all the tabs.
       if (!kept || kept.key === key) end();
       return '';

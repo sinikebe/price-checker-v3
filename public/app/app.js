@@ -107,7 +107,9 @@ function show(moved = true) {
     one.node.scrollTop = 0;
   }
   shown = next.map(({ name: which, one }) => ({ name: which, one })).sort((a, b) => Number(b.name === name) - Number(a.name === name));
-  for (const link of document.querySelectorAll('.tabs a')) if (link.getAttribute('href') === TAB[name]) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+  // The whole list to tick belongs to the list, not to the answer.
+  const tab = name === 'courses' && !param ? '/' : TAB[name];
+  for (const link of document.querySelectorAll('.tabs a')) if (link.getAttribute('href') === tab) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   document.title = `${shown[0].one.view.title()} — Price Checker`;
   if (moved) {
     if (!columns) scrollTo({ top: name === '' ? listTop : 0, behavior: 'instant' });

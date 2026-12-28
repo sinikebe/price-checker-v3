@@ -61,6 +61,8 @@ export function makeSession() {
   let released = Promise.resolve();
   /** Whether a price could not be saved, and whether what is kept was read once. */
   let refused = false, recalled = false;
+  /** Whether the list on screen is the one the device keeps. */
+  let saved = true;
 
   /** @type {Set<() => void>} */
   const listeners = new Set();
@@ -106,7 +108,7 @@ export function makeSession() {
   };
 
   /** Changes the saved list. @param {(items: readonly Item[]) => readonly Item[]} change */
-  const save = change => { const done = changeItems(change); items = done.items; if (!done.saved) refused = true; };
+  const save = change => { const done = changeItems(change); items = done.items; saved = done.saved; if (!saved) refused = true; };
   /**
    * What the site proposes for these articles, put in the list. Only after something that this page did itself: an answer it got, records
    * it looked up, a change the visitor made here. What another tab saved is never worked out again, or two tabs that do not know
@@ -303,6 +305,7 @@ export function makeSession() {
     get refusal() { return refusal; }, get extension() { return extension; }, get records() { return records; },
     /** Whether the browser refused to save something since the page is open. */
     get refused() { return refused; },
+    get saved() { return saved; },
     /** Whether what the device keeps was read: before that, nothing says that an article has no price. */
     get recalled() { return recalled; },
     kept: /** @type {ReadonlyMap<string, readonly Shown[]>} */ (kept), found: { get: foundOf }, reasons: /** @type {ReadonlyMap<string, string>} */ (reasons),
