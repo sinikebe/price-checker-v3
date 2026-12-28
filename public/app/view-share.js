@@ -41,9 +41,9 @@ export function make(session, go, sharing) {
   said.setAttribute('role', 'status');
   const about = el('dl', { className: 'share-about' }, el('dt', { textContent: 'Partagé' }), el('dd', { textContent: 'Les articles, les quantités, les produits retenus avec leurs prix, vos magasins et ce qui est pris.' }),
     el('dt', { textContent: 'Jamais partagé' }), el('dd', { textContent: 'L’adresse que vous tapez pour chercher vos magasins.' }));
-  const kept = el('p', { className: 'hint', textContent: 'La liste est alors gardée sur le serveur de Price Checker, qui peut la lire. Elle y est effacée après 90 jours sans usage.' });
+  const kept = el('p', { className: 'hint', textContent: 'Vos magasins montrent à peu près où vous faites vos courses\u00a0: ne donnez le lien qu’à des proches. La liste est gardée sur le serveur de Price Checker, qui peut la lire, et effacée après 90 jours sans usage.' });
   const field = el('input', { id: 'share-link', type: 'text', readOnly: true }), link = el('div', { className: 'field' }, el('label', { htmlFor: field.id, textContent: 'Lien de la liste' }), field);
-  const warn = el('p', { className: 'hint', textContent: 'Toute personne qui a ce lien peut lire et modifier la liste. Vos magasins montrent à peu près où vous faites vos courses.' });
+  const warn = el('p', { className: 'hint', textContent: 'Toute personne qui a ce lien peut lire et modifier la liste, avec ses prix et ses magasins.' });
   const end = button('', { className: 'plain' }), asked = el('p', { tabIndex: -1 }), yes = button(''), no = button('Annuler');
   const sure = el('div', { className: 'card warn', hidden: true }, asked, el('div', { className: 'actions' }, yes, no));
   const former = el('div', { className: 'card' }), formerSaid = el('p', {}), restore = button('Retrouver cette liste');

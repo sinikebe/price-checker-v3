@@ -743,36 +743,135 @@ describe('the products and the prices of a shared list', () => {
     await w.advance(350);
     expect(w.hub.changes).toHaveLength(5);
   });
-  it('keeps what a hidden page goes on finding until a page of the browser is seen again, and sends from the page that writes what another one found or chose', async () => {
-    const { w, one, a, b } = await shops();
-    a.edit(all => choose(all, 'a0', [reference('ean:1', { prices: [] })]));
-    await w.advance(400);
-    const read = (tab: typeof a, value: number) => tab.alone(all => all.map(item => (item.id === 'a0' ? { ...item, references: item.references.map(each => ({ ...each, prices: [seen(u, value, new Date(w.now).toISOString())] })) } : item)));
-    const price = (tab: typeof a) => tab.items[0]!.references[0]!.prices[0]?.price;
-    a.search(true);
-    read(a, 2);
-    await w.advance(1000);
-    // Hidden while it searches: what it had found leaves at once, and it has no socket any more.
-    a.hide();
-    await w.settle();
-    expect([price(b), a.live.length]).toEqual([2, 0]);
-    await w.advance(1000);
-    read(a, 3);
-    await w.advance(60_000);
-    a.search(false);
-    await w.advance(10_000);
-    expect([price(b), price(a)]).toEqual([2, 3]);
-    // Another page of the browser is opened: it sends what the first one found, and what is chosen on a page that does not write.
-    const second = one.open();
-    await w.advance(400);
-    expect([price(b), second.sharing.state]).toEqual([3, 'synced']);
-    a.show();
-    await w.settle();
-    expect([a.live.length, second.live.length]).toEqual([1, 0]);
-    read(second, 4);
-    second.choose([second.stores[1]!, second.stores[0]!]);
-    await w.advance(400);
-    expect([price(b), b.stores.map(storeId), w.hub.only.stores]).toEqual([4, [inter, u].map(storeId), shareStores([inter, u])]);
+  describe('a page that searches while it is hidden', () => {
+    type Tab = Awaited<ReturnType<typeof shops>>['a'];
+    const read = (tab: Tab, value: number, now: number) => tab.alone(all => all.map(item => (item.id === 'a0' ? { ...item, references: item.references.map(each => ({ ...each, prices: [seen(u, value, new Date(now).toISOString())] })) } : item)));
+    const price = (tab: Tab) => tab.items[0]!.references[0]!.prices[0]?.price;
+    const searching = async () => {
+      const all = await shops();
+      all.a.edit(list => choose(list, 'a0', [reference('ean:1', { prices: [] })]));
+      await all.w.advance(400);
+      all.w.hub.changes = [];
+      all.a.search(true);
+      return all;
+    };
+    it('keeps its connection and goes on sending every 5 s, then lets go once the search ended and what it found was answered', async () => {
+      const { w, one, a, b } = await searching();
+      const [wire] = a.live;
+      a.hide();
+      for (let at = 1; at <= 12; at++) { read(a, at, w.now); await w.advance(1000); }
+      expect([a.live[0], w.hub.changes.length, price(b), a.sharing.state]).toEqual([wire, 2, 10, 'sending']);
+      // What the others change still comes to it.
+      b.add('b0', 'Riz');
+      await w.advance(400);
+      expect(a.names).toContain('Riz');
+      read(a, 13, w.now);
+      a.search(false);
+      await w.settle();
+      // The last prices left at once, were answered, and the page holds nothing any more.
+      expect([price(b), a.live.length, w.hub.only.sockets.size, one.kept()!.sent]).toEqual([13, 0, 1, undefined]);
+      b.add('b1', 'Sel');
+      await w.advance(60_000);
+      expect([a.names.includes('Sel'), a.live.length]).toEqual([false, 0]);
+      a.show();
+      await w.settle();
+      expect([a.names.includes('Sel'), a.sharing.state]).toEqual([true, 'synced']);
+    });
+    it('lets go 20 s after the search ended at most, when the server does not answer what it found', async () => {
+      const { w, one, a } = await searching();
+      a.hide();
+      read(a, 2, w.now);
+      await w.advance(1000);
+      w.hub.deaf = true;
+      a.search(false);
+      await w.advance(19_000);
+      expect([a.live.length, one.kept()!.sent?.length]).toEqual([1, 1]);
+      await w.advance(1000);
+      expect(a.live.length).toBe(0);
+      // Nothing starts again from it: it is hidden, and searches nothing.
+      await w.advance(600_000);
+      expect([a.live.length, w.hub.wires.filter(wire => a.wires.includes(wire)).length]).toEqual([0, 1]);
+      w.hub.deaf = false;
+      a.show();
+      await w.advance(400);
+      expect([a.sharing.state, w.hub.only.items[0]!.picks!.list[0]!.prices[0]!.price]).toEqual(['synced', 2]);
+    });
+    it('gives the lock to a page of the browser that becomes seen, waits behind it, and writes again when that page goes away before the end', async () => {
+      const { w, one, a, b } = await searching();
+      a.hide();
+      read(a, 2, w.now);
+      await w.advance(6000);
+      const second = one.open();
+      await w.settle();
+      expect([a.live.length, second.live.length, w.hub.only.sockets.size, price(b)]).toEqual([0, 1, 2, 2]);
+      // What it finds meanwhile leaves through the saved list, by the page that is seen.
+      read(a, 3, w.now);
+      await w.advance(400);
+      expect([price(b), price(second)]).toEqual([3, 3]);
+      // That page is hidden in turn: the one that searches writes again, still hidden.
+      second.hide();
+      await w.settle();
+      expect([a.live.length, second.live.length, w.hub.only.sockets.size]).toEqual([1, 0, 2]);
+      read(a, 4, w.now);
+      await w.advance(5000);
+      expect(price(b)).toBe(4);
+      // Seen again before the end, the other page takes it back; the search ends, and the hidden page waits for nothing any more.
+      second.show();
+      await w.settle();
+      read(a, 5, w.now);
+      a.search(false);
+      await w.advance(400);
+      expect([price(b), a.live.length, second.live.length]).toEqual([5, 0, 1]);
+      second.close();
+      await w.advance(60_000);
+      expect([a.live.length, w.hub.only.sockets.size]).toEqual([0, 1]);
+    });
+    it('connects again while the search lasts, when it lost its connection or never had one', async () => {
+      const { w, one, a, b } = await searching();
+      a.hide();
+      const sockets = a.wires.length;
+      a.cut();
+      read(a, 2, w.now);
+      await w.advance(600);
+      expect([a.wires.length, a.sharing.state]).toEqual([sockets, 'offline']);
+      await w.advance(400);
+      expect([a.wires.length, a.sharing.state, price(b)]).toEqual([sockets + 1, 'synced', 2]);
+      a.search(false);
+      await w.settle();
+      expect(a.live.length).toBe(0);
+      // A page that was hidden before it searched: it connects when the search starts, if no page that is seen writes.
+      a.search(true);
+      await w.settle();
+      expect([a.live.length, a.sharing.state]).toEqual([1, 'synced']);
+      read(a, 3, w.now);
+      await w.advance(5000);
+      expect(price(b)).toBe(3);
+      a.search(false);
+      await w.settle();
+      const second = one.open();
+      await w.settle();
+      a.search(true);
+      await w.settle();
+      // A page that is seen writes: the search of the hidden one goes through it.
+      expect([a.live.length, second.live.length]).toEqual([0, 1]);
+      read(a, 4, w.now);
+      await w.advance(400);
+      expect(price(b)).toBe(4);
+      a.search(false);
+      await w.advance(60_000);
+      expect([a.live.length, second.live.length]).toEqual([0, 1]);
+    });
+    it('sends from the page that writes what a page that does not found or chose', async () => {
+      const { w, one, a, b } = await searching();
+      a.search(false);
+      const second = one.open();
+      await w.settle();
+      read(a, 4, w.now);
+      a.choose([a.stores[1]!, a.stores[0]!]);
+      await w.advance(400);
+      expect([a.live.length, price(b), b.stores.map(storeId), w.hub.only.stores]).toEqual([0, 4, [inter, u].map(storeId), shareStores([inter, u])]);
+      expect(second.sharing.state).toBe('synced');
+    });
   });
   it('never lets what a device proposes while it searches replace a choice made by somebody at the same time', async () => {
     for (const first of ['choice', 'proposal'] as const) {
@@ -1442,8 +1541,8 @@ describe('several tabs of one browser', () => {
     const [list] = [...w.hub.lists.values()];
     expect(list!.items.map(item => item.name).sort()).toEqual(['Lait', 'Pain', 'Riz']);
     expect(a.names.slice().sort()).toEqual(['Lait', 'Pain', 'Riz']);
-    expect(w.hub.changes).toEqual([]);
-    expect(first.live.length).toBe(0);
+    // Without locks, a page that was told follows the other list at once; with them, the page that joined writes.
+    if (locks || !told) expect([w.hub.changes, first.live.length]).toEqual([[], 0]);
     // Looked at again. Told of the other list in time, it shows it, and what was typed is for that one. Not told, it has nothing of
     // that list, and would take all its articles for removed: it follows nothing any more.
     first.me.deaf = false;
@@ -1688,12 +1787,13 @@ describe.each([2, 3])('%i devices of one to three tabs, some asleep, some hidden
           else seen.edit(all => choose(all, some.id, below(3) ? [reference(`ean:${below(4)}`, { prices: [] })] : []));
         }
         // A search on this page: what it proposes where nobody chose, the prices it reads, each device at its own moment.
-        else if (kind === 18) { if (seen) seen.search(!seen.session.running); }
+        else if (kind === 18) { if (tab) tab.search(!tab.session.running); }
         else if (kind === 19) {
-          if (!seen || !some) continue;
+          const finder = tab && (seen || tab.session.running) ? tab : undefined;
+          if (!finder || !some) continue;
           const read = (id: string) => reference(id, { prices: [u, inter, auchan].filter(() => below(3) > 0).map(store => seen1(store, below(4) ? 1 + below(2) / 10 : null, new Date(w.now - below(3) * 1000).toISOString())) });
-          if (!some.chosen && below(2)) seen.edit(all => propose(all, some.id, [read(`ean:${below(4)}`), read(`ean:${4 + below(2)}`)]));
-          else seen.edit(all => all.map(item => (item.id !== some.id ? item : { ...item, references: item.references.map(each => ({ ...each, prices: [...each.prices.filter(mine => mine.store === storeId(auchan)), ...read(each.id).prices.filter(mine => mine.store !== storeId(auchan))] })) })));
+          if (!some.chosen && below(2)) finder.alone(all => propose(all, some.id, [read(`ean:${below(4)}`), read(`ean:${4 + below(2)}`)]));
+          else finder.alone(all => all.map(item => (item.id !== some.id ? item : { ...item, references: item.references.map(each => ({ ...each, prices: [...each.prices.filter(mine => mine.store === storeId(auchan)), ...read(each.id).prices.filter(mine => mine.store !== storeId(auchan))] })) })));
         }
         else if (kind === 20) { if (seen) seen.choose([[u], [u, inter], [inter, u], [inter]][below(4)]!.map(store => seen.stores.find(mine => storeId(mine) === storeId(store)) ?? store)); }
 

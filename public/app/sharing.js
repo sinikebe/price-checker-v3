@@ -4,6 +4,7 @@
  * are kept on the device, so that nothing changed here is forgotten before the server answered it, whatever closes meanwhile.
  * One page writes for the whole browser, and it is always one that is seen: the one that holds the lock has the socket, merges and
  * saves. A page takes the lock from whoever has it each time it is seen, so that one the browser put to sleep holds nothing back.
+ * A page that searches prices is the one exception: it goes on writing while it is hidden, since nobody looks at the computer that searches.
  * The key of the list never goes in an address, a log or an error: the address of the socket holds its SHA-256. */
 import { MAX_ITEMS, named, readItems, writeItems } from './items.js';
 import { applied, changesOf, localStores, readChanges, readShared, readSharedStores, received, receivedStores, shareItems, shareStores } from './shared.js';
@@ -164,6 +165,8 @@ export function makeSharing(session, deps = {}) {
     try { if (text) storage.setItem(STATE_KEY, text); else storage.removeItem(STATE_KEY); } catch { /* The other pages then take it for up to date. */ }
   };
   const forget = () => { saying = '?'; say(); };
+  /** Whether this page may not write: nobody sees it, and it does not search prices either. */
+  const away = () => page.hidden() && !session.running;
   /** Whether the share was stopped or expired since the page is open. */
   let over = false;
   /** Whether this page is the one that writes for the browser, and what gives the lock back. */
@@ -190,9 +193,9 @@ export function makeSharing(session, deps = {}) {
   /** The breaker: when the last changes left that nobody asked for, until when nothing is sent, how many times it stopped, and when last. */
   let unasked = /** @type {number[]} */ ([]), stopped = 0, stops = 0, lastStop = 0;
   /** Timers: the next try, the changes that wait to go together, the next ping, its answer or a hello's, the answer to a change, the next day,
-   * the end of a stop.
-   * @type {Record<'again' | 'group' | 'beat' | 'pong' | 'answer' | 'day' | 'stop', unknown>} */
-  const timers = { again: undefined, group: undefined, beat: undefined, pong: undefined, answer: undefined, day: undefined, stop: undefined };
+   * the end of a stop, the last moment for a hidden page whose search ended to let go.
+   * @type {Record<'again' | 'group' | 'beat' | 'pong' | 'answer' | 'day' | 'stop' | 'leave', unknown>} */
+  const timers = { again: undefined, group: undefined, beat: undefined, pong: undefined, answer: undefined, day: undefined, stop: undefined, leave: undefined };
   /** @param {keyof typeof timers} name */
   const halt = name => { if (timers[name] !== undefined) cancel(timers[name]); timers[name] = undefined; };
   /** @param {keyof typeof timers} name @param {number} ms @param {() => void} run */
@@ -313,7 +316,7 @@ export function makeSharing(session, deps = {}) {
   /** Stops writing for the browser, without forgetting the share: the socket is closed and the lock given back. */
   const quit = () => {
     cut();
-    halt('again');
+    halt('again'); halt('leave');
     blocked = ''; attempt = 0; single = false; holding = false; turn++;
     refused.clear();
     release?.(); release = null;
@@ -386,6 +389,7 @@ export function makeSharing(session, deps = {}) {
       if (blocked !== 'full' || mine) blocked = '';
       // A search goes on: what it found since waits with what it finds next.
       if (session.running && !blocked) { group(); show(); } else flush();
+      letGo();
     } else if (message.type === 'refused' && flying !== null && message.n === flying) {
       // Nothing of it was applied: it is still what differs from `base`, to send again when it can be.
       flying = null; halt('answer');
@@ -406,6 +410,7 @@ export function makeSharing(session, deps = {}) {
         tell();
       }
       flush();
+      letGo();
     }
   };
 
@@ -446,11 +451,14 @@ export function makeSharing(session, deps = {}) {
     void connect(); show();
     return new Promise(resolve => { release = resolve; });
   };
-  /** Waits for the page that writes to be hidden or closed. Never more: two windows side by side would take it from each other. */
+  /** Waits for the page that writes to be hidden or closed. Never more: two windows side by side would take it from each other. A hidden
+   * page that searches waits too: it writes again if the page that was looked at goes away before the search ends. */
   function queue() {
-    if (!locks || !kept || holding || page.hidden()) return;
+    if (!kept || holding || away()) return;
+    // Without locks, each page that may write does.
+    if (!locks) { void hold(); return; }
     const mine = ++turn, { signal } = waiting = new AbortController();
-    locks.request(LOCK, { signal }, () => { if (mine !== turn || !kept || page.hidden()) return undefined; waiting = null; return hold(); })
+    locks.request(LOCK, { signal }, () => { if (mine !== turn || !kept || away()) return undefined; waiting = null; return hold(); })
       // Taken by a page that was seen after this one.
       .catch(() => { if (mine === turn && holding) { quit(); queue(); show(); } });
   }
@@ -512,9 +520,19 @@ export function makeSharing(session, deps = {}) {
     })();
   });
 
+  /** The search of a hidden page ended: it lets go as any hidden page does, once what it found was sent and answered, or a little later. */
+  const letGo = () => {
+    if (!kept || !away()) return;
+    if (holding) flush();
+    if (!holding || flying === null) { quit(); show(); return; }
+    if (timers.leave === undefined) start('leave', ANSWER_MS, () => { if (away()) { quit(); show(); } });
+  };
   session.on(() => {
-    const ended = searching && !session.running;
+    const ended = searching && !session.running, begun = !searching && !!session.running;
     searching = !!session.running;
+    // A search that starts on a hidden page: it writes when no page that is seen does.
+    if (begun && kept && !holding && !waiting && page.hidden()) queue();
+    if (ended && page.hidden()) { seen = session.items; seenStores = session.stores; letGo(); return; }
     if (session.items === seen && session.stores === seenStores && !ended) return;
     seen = session.items; seenStores = session.stores;
     // A page that does not write changes the saved list and stores: the one that writes sends them.
@@ -528,20 +546,21 @@ export function makeSharing(session, deps = {}) {
     if (what === 'storage') return look();
     if (!kept) return undefined;
     if (what === 'hidden') {
-      // The browser may put the page to sleep at any moment, and a page that sleeps must hold nothing: what waits leaves now, the socket
-      // closes without waiting for the answer, which the next connection settles, and another page may write.
+      // The computer that searches prices is often covered by another window, or left: it goes on as if it were seen until the search
+      // ends. Otherwise the browser may put the page to sleep at any moment, and a page that sleeps must hold nothing: what waits leaves
+      // now, the socket closes without waiting for the answer, which the next connection settles, and another page may write.
+      if (session.running) { if (!holding && !waiting) queue(); return undefined; }
       if (holding) flush();
       quit(); show();
     } else if (what === 'offline') {
       // The browser says the network is gone: no answer will come on this socket, and the state says so at once.
       if (socket) lost(socket, 0);
-    } else if (page.hidden()) {
-      return undefined;
     } else if (what === 'online') {
       if (holding && !socket) { attempt = 0; void connect(); }
-    } else {
+    } else if (!page.hidden()) {
       // Seen again, or brought back as it was left: nothing says that the socket outlived it, nor that another page does not sleep on the lock.
       if (what === 'restored') { look(); quit(); }
+      halt('leave');
       if (holding) { if (!socket) { attempt = 0; void connect(); } } else claim();
     }
     return undefined;

@@ -49,12 +49,15 @@ est à envoyer : il n’y a pas de file d’attente à tenir, et le travail hors
 - **Une suppression l’emporte** sur une modification du même article.
 - **Un choix l’emporte sur une proposition.** Ce que le site propose sur un appareil qui cherche ne remplace pas ce que quelqu’un a choisi.
 - **Un prix ne fait que rajeunir.** Pour chaque produit et chaque magasin, le plus récent reste, d’où qu’il vienne.
-- **Pendant une recherche de prix**, les changements partent toutes les 5 secondes au plus, puis une fois à la fin.
+- **Pendant une recherche de prix**, les changements partent toutes les 5 secondes au plus, puis une fois à la fin. La page qui cherche
+  reste connectée même cachée.
 - **Deux articles du même nom** ne font qu’un, comme dans une liste seule : le premier reste.
 - **Une modification n’est oubliée qu’une fois confirmée** par le serveur. Coupure, rechargement ou onglet fermé : elle repart.
-- **Chaque page visible a sa propre connexion.** Elle ne dépend d’aucun autre onglet : un téléphone endort ceux qui sont derrière, et
-  une page qui attendrait leurs nouvelles resterait figée. Une page cachée envoie ce qui restait, puis se déconnecte après une minute.
-  Revue après plus de 20 secondes, elle se reconnecte aussitôt.
+- **Une page connectée par navigateur, toujours une page visible.** Elle prend la place dès qu’elle s’affiche, même à un onglet que le
+  téléphone a endormi, et la rend dès qu’elle est cachée. Une autre fenêtre visible suit par la liste enregistrée. Deux pages connectées à la
+  fois se répondraient sans fin.
+- **Un coupe-circuit.** Une page qui envoie plus de 30 changements en une minute sans que personne n’y touche s’arrête une minute, puis de
+  plus en plus longtemps. Elle continue de recevoir.
 - **Un article que le serveur refuse ne bloque pas les autres.** L’écran dit combien ne sont pas partagés.
 - **Si l’appareil n’enregistre plus la liste**, le dernier état connu n’est pas enregistré non plus : ce qui manque sur l’appareil ne
   passe jamais pour une suppression.
@@ -70,6 +73,8 @@ le nombre d’articles touchés. L’objet dort entre deux messages, sans couper
   par blocs de 20. Au-delà, les appareils gardent leurs changements et les envoient le lendemain (minuit UTC).
 - **Il borne aussi le reste :** une ligne de plus pour 2 000 octets, à la création et chaque jour d’usage, ce qui limite la place
   occupée ; une ligne pour 20 messages qui n’écrivent rien, sans quoi la connexion est fermée.
+- **Une liste seule ne peut pas tout prendre :** au plus 1 500 lignes par jour. Une page qui s’emballerait n’arrête que sa liste, jusqu’au
+  lendemain.
 - **Une réserve de 5 %** sert seulement à arrêter un partage, un jour plein. Si elle est épuisée aussi, il faut réessayer le lendemain.
 - **Une connexion compte pour une requête**, quel que soit le nombre de changements. Un appareil hors connexion attend de plus en
   plus longtemps entre deux essais.
@@ -88,4 +93,5 @@ le nombre d’articles touchés. L’objet dort entre deux messages, sans couper
 - Une page gardée hors ligne d’une version précédente ne comprend pas le lien avant sa mise à jour.
 - Une fois une version avec les objets durables en production, Cloudflare ne permet pas de revenir à une version d’avant par un
   simple retour arrière : il faut déployer une correction.
+- Un article « à choisir » se choisit sur l’appareil qui a cherché : les autres ne reçoivent que les produits retenus.
 - Pas encore essayé : un vrai téléphone, Safari, Firefox, et un grand nombre de listes à la fois.
