@@ -1,7 +1,7 @@
 import { SELF, evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { BLOCK, FREE, KEPT_MS, LAST, WEIGHT, nameOf, ownerKey, type SharedItem } from "../src/shared-list";
+import { BLOCK, FREE, KEPT_MS, LAST, LIST_ROWS, WEIGHT, nameOf, ownerKey, type SharedItem } from "../src/shared-list";
 
 const DAY_MS = 86_400_000, LIMIT = env.SHARED_ROWS_A_DAY, MOST = Math.floor(LIMIT * (1 - LAST));
 /** The rows that the weight of a list costs. */
@@ -213,6 +213,23 @@ describe("the budget of rows", () => {
     await shared();
     expect((await spent()).rows).toBe(BLOCK + 1);
   }, 60_000);
+
+  it("stops a list that writes without end, and it alone", async () => {
+    newDay();
+    const { key, name } = await shared([item("a")]), device = await connect(name, key);
+    let n = 0;
+    // As two tabs that answer each other would do.
+    for (;; n++) if ((await device.change(n, { op: "set", id: "a", fields: { pos: n + 1 } })).type === "refused") break;
+    expect(n).toBeLessThan(LIST_ROWS);
+    expect(n).toBeGreaterThan(LIST_ROWS - BLOCK - 5);
+    const { rows } = await spent();
+    expect(rows).toBeLessThanOrEqual(LIST_ROWS * (1 + 1 / BLOCK));
+    // The others go on; so does this one the next day.
+    const other = await shared([item("b")]), calm = await connect(other.name, other.key);
+    expect((await calm.change(1, { op: "del", id: "b" })).gone).toEqual(["b"]);
+    vi.setSystemTime(Date.now() + DAY_MS);
+    expect((await device.change(1, { op: "del", id: "a" })).gone).toEqual(["a"]);
+  }, 30_000);
 
   it("charges what a list weighs, at its creation and when it grows", async () => {
     newDay();
@@ -427,6 +444,26 @@ describe("the socket of a list", () => {
     expect(await late.next()).toEqual({ closed: 4429 });
     expect((await devices[19].change(1, { op: "put", item: item("a") })).items).toEqual([item("a")]);
     for (const device of devices.slice(0, 19)) expect(await device.next()).toEqual({ type: "changed", items: [item("a")], gone: [] });
+  });
+
+  it("gives the place of the device that has been silent for the longest, once it sleeps", async () => {
+    newDay();
+    const { key, name } = await shared(), devices = [];
+    for (let at = 0; at < 20; at++) devices.push(await connect(name, key));
+    // Everybody spoke a moment ago: nobody has to leave.
+    expect(await (await connect(name)).next()).toEqual({ closed: 4429 });
+    vi.setSystemTime(Date.now() + 6 * 60_000);
+    for (const [at, device] of devices.entries()) if (at !== 7) { device.say("ping"); expect(await device.next()).toBe("pong"); }
+    const late = await connect(name, key);
+    expect(await devices[7]!.next()).toEqual({ closed: 4429 });
+    expect((await late.change(1, { op: "put", item: item("a") })).items).toEqual([item("a")]);
+  });
+
+  it("knows a device whose socket slept through the deployment of this version", async () => {
+    newDay();
+    const { key, name } = await shared(), device = await connect(name, key);
+    await runInDurableObject(exports.SharedList.getByName(name), (_, state) => { for (const socket of state.getWebSockets()) socket.serializeAttachment(3); });
+    expect((await device.change(1, { op: "put", item: item("a") })).items).toEqual([item("a")]);
   });
 
   it("stops for the owner only, at once, and the key may be shared again", async () => {

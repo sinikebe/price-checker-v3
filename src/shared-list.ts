@@ -13,6 +13,11 @@ type Row = { name: string; day: string; paid: number; items: string };
 const KEY = /^[A-Za-z0-9_-]{32}$/;
 export const MAX_ITEMS = 100, MAX_MESSAGE = 200_000;
 const MAX_CHANGES = 200, MAX_ITEM = 6_000, MAX_DEVICES = 20;
+/** The rows that one list may buy in a day, removal aside: a page that went wrong must not close sharing for everybody else. A long
+ * day of shopping and searches takes a few hundred. */
+export const LIST_ROWS = 1_500;
+/** A page that is seen says something every few minutes: one that is silent for longer sleeps, and gives its place. */
+const ASLEEP_MS = 5 * 60_000;
 /** Rows are bought from the Budget this many at a time: one call for twenty changes. */
 export const BLOCK = 20;
 /** The storage of the account is shared too. One more row is charged for each of these bytes that a creation stores, that a
@@ -116,6 +121,16 @@ function tell(socket: WebSocket, message: unknown): void {
   try { socket.send(typeof message === "string" ? message : JSON.stringify(message)); } catch { /* gone */ }
 }
 
+/** What a socket that said hello is known by, asleep or not: how many of its messages wrote nothing since it last paid, and when it
+ * last said something. Nothing before its hello. */
+type Heard = { count: number; at: number };
+function heard(socket: WebSocket): Heard | null {
+  const kept: unknown = socket.deserializeAttachment();
+  // A socket outlives a deployment in its sleep: the first version only kept the count.
+  return typeof kept === "number" ? { count: kept, at: 0 } : kept as Heard | null;
+}
+const hear = (socket: WebSocket, count: number): void => socket.serializeAttachment({ count, at: Date.now() } satisfies Heard);
+
 function shut(socket: WebSocket, code: number, reason: string): void {
   try { socket.close(code, reason); } catch { /* closed already */ }
 }
@@ -126,6 +141,8 @@ export class SharedList extends DurableObject<Env> {
   private last: Promise<unknown> = Promise.resolve();
   /** The row as it is stored, once read: only this object writes it. Null when there is no list. */
   private row?: Row | null;
+  /** What this list bought on a day. Only in memory: what goes wrong keeps the object awake, and a list that slept was calm. */
+  private bought = { day: "", rows: 0 };
   /** The smallest count of ordinary rows that the Budget refused, and its day: a day only fills up, so it is not asked again
    * for as many. Forgotten with the memory, which costs one call. */
   private refused = { day: "", rows: 0 };
@@ -155,10 +172,13 @@ export class SharedList extends DurableObject<Env> {
     if (paid < rows) {
       const more = last ? rows - paid : Math.ceil((rows - paid) / BLOCK) * BLOCK;
       if (!last && this.refused.day === day && more >= this.refused.rows) return null;
+      const bought = this.bought.day === day ? this.bought.rows : 0;
+      if (!last && bought + more > LIST_ROWS) return null;
       const charged = await this.ctx.exports.Budget.getByName("budget").take(more, last);
       if (charged === null && !last) this.refused = { day, rows: more };
       // Charged on a day that ended while asking: those rows are lost rather than written on the next one.
       if (charged !== day || today() !== day) return null;
+      if (!last) this.bought = { day, rows: bought + more };
       paid += more;
     }
     return paid - rows;
@@ -209,29 +229,34 @@ export class SharedList extends DurableObject<Env> {
   }
 
   /** A socket is taken whatever the object holds, and told nothing before its hello: the address alone must not tell whether
-   * a list is there. Its attachment is then the count of its messages that wrote nothing, which sleeps with it. */
+   * a list is there. Its attachment is then what it is known by (`Heard`), which sleeps with it. */
   override async fetch(): Promise<Response> {
     const sockets = this.ctx.getWebSockets(), { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    // A socket that never said hello gives its place: who only has the address must not keep the devices out.
-    if (sockets.length >= MAX_DEVICES) shut(sockets.find(socket => typeof socket.deserializeAttachment() !== "number") ?? server, 4429, "many");
+    if (sockets.length >= MAX_DEVICES) {
+      // A socket that never said hello gives its place: who only has the address must not keep the devices out. Then the one
+      // that has been silent for the longest, when it sleeps.
+      const silent = sockets.find(socket => !heard(socket)), [oldest] = sockets.sort((a, b) => (heard(a)?.at ?? 0) - (heard(b)?.at ?? 0));
+      shut(silent ?? (oldest && (heard(oldest)?.at ?? 0) < Date.now() - ASLEEP_MS ? oldest : server), 4429, "many");
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
 
   override webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
     return this.alone(async () => {
       const said = typeof message === "string" && message.length <= MAX_MESSAGE && message !== "ping" ? parsed(message) : null;
-      const list = this.load(), count: unknown = socket.deserializeAttachment();
-      if (typeof count !== "number") {
+      const list = this.load(), before = heard(socket);
+      if (!before) {
         const key = record(said) && said.type === "hello" && text(said.key, 32) && KEY.test(said.key) ? said.key : "";
         if (!list || (await nameOf(key)) !== list.name) return shut(socket, 4404, "unknown");
-        socket.serializeAttachment(0);
+        hear(socket, 0);
         // A day that is full does not keep anybody from reading.
         await this.save(list);
         const items = (JSON.parse(list.items) as SharedItem[]).sort((a, b) => a.pos - b.pos || (a.id < b.id ? -1 : 1));
         return tell(socket, { type: "list", items });
       }
       if (!list) return shut(socket, 4410, "gone");
+      hear(socket, before.count);
       if (message === "ping") tell(socket, "pong");
       else if (record(said) && said.type === "stop") {
         // A wrong owner is told nothing. The right one hears when the day cannot hold the removal, and tries again later.
@@ -242,8 +267,8 @@ export class SharedList extends DurableObject<Env> {
       } else if (!record(said) || said.type !== "change" || !finite(said.n)) return shut(socket, 4400, "unreadable");
       else if (await this.change(socket, list, said.n, said.changes)) return;
       // This message wrote nothing.
-      if (count + 1 < FREE) return socket.serializeAttachment(count + 1);
-      if (await this.save(this.row ?? list, undefined, true)) socket.serializeAttachment(0);
+      if (before.count + 1 < FREE) return hear(socket, before.count + 1);
+      if (await this.save(this.row ?? list, undefined, true)) hear(socket, 0);
       else shut(socket, 4429, "many");
     });
   }
@@ -272,7 +297,7 @@ export class SharedList extends DurableObject<Env> {
     if (saved === null && any) return refuse("full");
     tell(socket, { type: "changed", items: altered, gone, n });
     for (const other of any ? this.ctx.getWebSockets() : []) {
-      if (other !== socket && typeof other.deserializeAttachment() === "number") tell(other, { type: "changed", items: altered, gone });
+      if (other !== socket && heard(other)) tell(other, { type: "changed", items: altered, gone });
     }
     return saved === true;
   }
