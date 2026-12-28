@@ -83,7 +83,7 @@ l’index est refait à la fusion sous un autre nom, et le site de l’autre bra
   trouvé reste en mémoire le temps de la page (`public/app/session.js`).
 - **Quels codes.** Seulement le code-barres sûr d’une offre, de 8 ou 13 chiffres. Jamais un numéro qu’une enseigne se donne
   (préfixes 02, 04 et 2), une liste de codes possibles, un nom, ni un code de 12 ou 14 chiffres. Auchan ne donne pas de code-barres dans ses
-  résultats : l’extension, depuis la 0.18.0, ajoute ceux des fiches produit que le visiteur a ouvertes. Les autres produits Auchan n’ont pas de fiche.
+  résultats : l’extension, depuis la 0.18.0, ajoute ceux qu’elle a pu lire sans doute sur les fiches produit ouvertes par le visiteur. Les autres produits Auchan n’ont pas de fiche.
 - **Trois réponses, jamais confondues.** Une fiche, pas de fiche dans l’index, pas de code-barres utilisable. Une lecture qui échoue
   n’est jamais retenue comme « pas de fiche » : elle est refaite au retour du réseau, dès qu’une autre
   lecture réussit, ou à la recherche suivante après dix secondes au moins. Dans une fiche, ce qu’Open Food Facts
