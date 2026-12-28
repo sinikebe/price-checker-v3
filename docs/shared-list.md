@@ -6,7 +6,7 @@ pris arrivent chez les autres en direct. L’issue de départ est la [#42](https
 | Quoi | Où |
 |---|---|
 | Ce qui est partagé, et la réunion de deux listes | `public/app/shared.js` |
-| La connexion, ce qui reste à envoyer, un onglet à la fois | `public/app/sharing.js` |
+| La connexion et ce qui reste à envoyer | `public/app/sharing.js` |
 | « Partager la liste », « Rejoindre une liste » | `public/app/view-share.js` |
 | Le serveur : un objet par liste, et le plafond du jour | `src/shared-list.ts` |
 
@@ -46,7 +46,10 @@ est à envoyer : il n’y a pas de file d’attente à tenir, et le travail hors
 - **Une suppression l’emporte** sur une modification du même article.
 - **Deux articles du même nom** ne font qu’un, comme dans une liste seule : le premier reste.
 - **Une modification n’est oubliée qu’une fois confirmée** par le serveur. Coupure, rechargement ou onglet fermé : elle repart.
-- **Un seul onglet est connecté** par navigateur. Les autres passent par la liste enregistrée.
+- **Chaque page visible a sa propre connexion.** Elle ne dépend d’aucun autre onglet : un téléphone endort ceux qui sont derrière, et
+  une page qui attendrait leurs nouvelles resterait figée. Une page cachée envoie ce qui restait, puis se déconnecte après une minute.
+  Revue après plus de 20 secondes, elle se reconnecte aussitôt.
+- **Un article que le serveur refuse ne bloque pas les autres.** L’écran dit combien ne sont pas partagés.
 - **Si l’appareil n’enregistre plus la liste**, le dernier état connu n’est pas enregistré non plus : ce qui manque sur l’appareil ne
   passe jamais pour une suppression.
 - **« Tout décocher » vaut pour tous** quand la liste est partagée. L’écran le dit, et « Rétablir » le défait.
@@ -64,7 +67,8 @@ le nombre d’articles touchés. L’objet dort entre deux messages, sans couper
 - **Une réserve de 5 %** sert seulement à arrêter un partage, un jour plein. Si elle est épuisée aussi, il faut réessayer le lendemain.
 - **Une connexion compte pour une requête**, quel que soit le nombre de changements. Un appareil hors connexion attend de plus en
   plus longtemps entre deux essais.
-- **Limites :** 100 articles, 20 appareils à la fois.
+- **Limites :** 100 articles, 20 pages connectées à la fois. Quand il n’y a plus de place, celle qui n’a rien dit depuis le plus longtemps la
+  laisse, si elle dort depuis plus de cinq minutes.
 - **Une adresse qui ne mène à rien n’écrit rien.** Une clé fausse et une liste inconnue ont la même réponse.
 - **Previews :** chaque Preview, `dev` compris, a ses propres listes, effacées avec elle.
 
