@@ -192,7 +192,7 @@ export function make(session, go, sharing) {
       return [item.id, keep(drawn, item.id, said, () => {
         const line = el('a', { className: 'row', href: `#article=${encodeURIComponent(item.id)}` },
           el('span', { className: 'row-main' }, el('span', { className: 'row-name' }, item.name, ...(row.need ? [' ', el('small', { textContent: row.need })] : [])),
-            el('span', { className: 'row-note' }, ...(item.taken ? [`Pris${note ? ` · ${note}` : ''}`] : [...(row.at && age(row.at).dataset.level !== 'today' ? [age(row.at), ' · '] : []), note]))),
+            el('span', { className: 'row-note' }, ...(item.taken ? [`Pris${note && (chosen.length || row.state === 'priced') ? ` · ${note}` : ''}`] : [...(row.at && age(row.at).dataset.level !== 'today' ? [age(row.at), ' · '] : []), note]))),
           el('span', { className: 'row-price' }, price, ...(store ? [' ', el('small', { textContent: store })] : [])));
         line.toggleAttribute('data-done', !!item.taken);
         return line;

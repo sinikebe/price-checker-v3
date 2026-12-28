@@ -3,7 +3,7 @@
  * puts in it what the others changed, beside it. What the server last said (`base`) and what was sent and not answered (`sent`)
  * are kept on the device, so that nothing changed here is forgotten before the server answered it, whatever closes meanwhile.
  * The key of the list never goes in an address, a log or an error: the address of the socket holds its SHA-256. */
-import { readItems, writeItems } from './items.js';
+import { MAX_ITEMS, named, readItems, writeItems } from './items.js';
 import { applied, changesOf, readChanges, readShared, received, shareItems } from './shared.js';
 import { record } from './stores.js';
 
@@ -31,8 +31,8 @@ import { record } from './stores.js';
  * @typedef {{v: 1, key: string, owner: string | null, base: SharedItem[], sent?: Change[]}} Kept */
 /** @typedef {ReturnType<typeof makeSharing>} Sharing */
 
-/** Where the share is kept, and the list that was there before joining one. */
-export const SHARE_KEY = 'price-checker.partage', FORMER_KEY = SHARE_KEY + '.avant';
+/** Where the share is kept, the list that was there before joining one, and the articles of the copy that a share left here. */
+export const SHARE_KEY = 'price-checker.partage', FORMER_KEY = SHARE_KEY + '.avant', COPY_KEY = SHARE_KEY + '.copie';
 /** What the tab that holds the connection holds. */
 export const LOCK = 'price-checker-partage';
 const KEY = /^[A-Za-z0-9_-]{32}$/;
@@ -226,8 +226,22 @@ export function makeSharing(session, deps = {}) {
     release?.(); release = null;
     waiting?.abort(); waiting = null;
   };
+  /** What the visitor has of their own, to set aside when another list is joined: nothing is lost. A copy that a share left here is not
+   * theirs as long as they added nothing to it; what they added goes with the list that waits already. @returns {readonly Item[]} */
+  const own = () => {
+    /** @type {readonly Item[]} */
+    let waiting = [];
+    /** @type {unknown} */
+    let copy = null;
+    try { waiting = readItems(storage.getItem(FORMER_KEY), now()) ?? []; copy = JSON.parse(storage.getItem(COPY_KEY) ?? 'null'); } catch { /* None can be read. */ }
+    if (!waiting.length) return session.items;
+    const added = kept ? [] : session.items.filter(item => !(Array.isArray(copy) && copy.includes(item.id)) && !named(waiting, item.name) && !waiting.some(({ id }) => id === item.id));
+    return added.length ? [...waiting, ...added].slice(0, MAX_ITEMS) : waiting;
+  };
+  /** The list stays here as a copy. @param {boolean} [copied] */
+  const copied = (copied = true) => { try { if (copied) storage.setItem(COPY_KEY, JSON.stringify(session.items.map(({ id }) => id))); else storage.removeItem(COPY_KEY); } catch { /* It is then taken for the visitor's own. */ } };
   /** The share is over for everybody: the list stays here as a copy. */
-  const end = () => { quit(); kept = null; keep(); over = true; show(); tell(); };
+  const end = () => { quit(); copied(); kept = null; keep(); over = true; show(); tell(); };
 
   /** The socket closed, or does not answer. @param {Socket} ws @param {number} code */
   function lost(ws, code) {
@@ -428,9 +442,10 @@ export function makeSharing(session, deps = {}) {
     /** Called when one of the above changed. @param {() => void} listener @returns {() => void} Stops it. */
     on(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     /** Shares the present list: makes its key and its owner, and sends it. Nothing changes when a list is shared here already.
-     * @returns {Promise<'' | 'offline' | 'full' | 'failed'>} */
+     * `unsaved`: this device keeps nothing, and could not stop the share later. @returns {Promise<'' | 'offline' | 'full' | 'failed' | 'unsaved'>} */
     async create() {
       if (kept) return '';
+      try { if (session.saved === false) return 'unsaved'; storage.setItem(SHARE_KEY, ''); storage.removeItem(SHARE_KEY); } catch { return 'unsaved'; }
       if (!page.online()) return 'offline';
       const owner = base64url(bytes(24)), key = await keyOf(owner);
       // A list too long for one request: the rest goes as changes.
@@ -460,18 +475,22 @@ export function makeSharing(session, deps = {}) {
       const remote = await once(key, /** @type {(items: SharedItem[], ws: Socket, end: (answer: SharedItem[]) => void) => void} */ ((items, _, end) => end(items)));
       if (typeof remote === 'string') return remote === 'full' ? 'failed' : remote;
       if (kept?.key === key) return '';
-      // While a list is followed, the one set aside is the visitor's own, and the present one a copy. Otherwise the present one is theirs.
-      try { if (session.items.length && (!kept || storage.getItem(FORMER_KEY) === null)) storage.setItem(FORMER_KEY, writeItems(session.items)); }
+      const mine = own();
+      try { if (mine.length) storage.setItem(FORMER_KEY, writeItems(mine)); }
       catch { return 'failed'; }
       quit(); kept = null; keep();
       session.change(() => received([], { base: [], sent: [], remote, mine: false }));
+      copied(false);
       seen = session.items;
       over = false; kept = { v: 1, key, owner: null, base: remote }; keep();
       claim(); show(); tell();
       return '';
     },
+    /** How many articles joining another list would set aside. */
+    get aside() { return own().length; },
     /** Stops here only: the list stays as a copy, the others go on. */
     leave() {
+      if (kept) copied();
       quit(); kept = null; keep(); over = false;
       show(); tell();
     },
@@ -494,6 +513,7 @@ export function makeSharing(session, deps = {}) {
       if (!list) return false;
       quit(); kept = null; keep(); over = false;
       session.change(() => list);
+      copied(false);
       seen = session.items;
       try { storage.removeItem(FORMER_KEY); } catch { /* It stays, and can be brought back again. */ }
       show(); tell();

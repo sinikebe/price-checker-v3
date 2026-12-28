@@ -31,8 +31,9 @@ historique, comme toute adresse ouverte : une page ne peut pas l’empêcher.
   sans retour possible : qui a le lien ne peut ni arrêter la liste, ni la recréer une fois arrêtée. Si les données de cet appareil sont
   effacées, le partage ne s’arrête plus que par l’oubli après 90 jours.
 - **Arrêter ou quitter** laisse à chacun une copie de la liste. Un nouveau partage a un nouveau lien.
-- **Rejoindre met sa propre liste de côté** sur l’appareil. On la retrouve en quittant le partage. Qui partage déjà sa liste doit
-  d’abord arrêter ce partage : l’appareil perdrait sinon le moyen de le faire.
+- **Rejoindre met sa propre liste de côté** sur l’appareil. On la retrouve en quittant le partage. Si une liste
+  attend déjà, elle reste, avec ce que le visiteur a ajouté depuis à la copie d’un ancien partage : rien ne se perd. Qui partage déjà
+  sa liste doit d’abord arrêter ce partage : l’appareil perdrait sinon le moyen de le faire.
 - L’adresse du serveur ne contient que l’empreinte SHA-256 de la clé, qui ne permet pas de la retrouver. La clé ne passe que dans
   le corps des messages : ni adresse, ni journal.
 
@@ -71,6 +72,8 @@ le nombre d’articles touchés. L’objet dort entre deux messages, sans couper
 
 - Le plafond ne borne pas les requêtes qu’un robot enverrait au Worker, ouvertures de connexions comprises, comme pour toute adresse
   du site.
+- Deux articles du même nom sont réunis pour tous : si quelqu’un renomme le second au même moment, sans connexion, ce changement est
+  perdu.
 - Hors connexion, un article ajouté à une liste qui atteint 100 articles chez les autres n’y entre pas, et disparaît ici.
 - Une page gardée hors ligne d’une version précédente ne comprend pas le lien avant sa mise à jour.
 - Une fois une version avec les objets durables en production, Cloudflare ne permet pas de revenir à une version d’avant par un

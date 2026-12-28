@@ -22,6 +22,7 @@ export const isShared = sharing => sharing.state !== 'off' && sharing.state !== 
 /** Why a list could not be shared. @type {Record<string, string>} */
 const WHY = {
   offline: 'Pas de connexion Internet. Réessayez une fois en ligne.', full: 'Le partage a atteint sa limite pour aujourd’hui. Réessayez demain\u00a0: votre liste reste ici.',
+  unsaved: 'Votre navigateur n’enregistre rien ici\u00a0: vous ne pourriez plus arrêter le partage.',
   failed: 'Le partage ne répond pas. Réessayez dans un moment\u00a0: votre liste reste ici.',
 };
 const GONE = 'Ce lien ne marche plus\u00a0: le partage a été arrêté, ou le lien est incomplet. Demandez-en un nouveau.';
@@ -115,7 +116,7 @@ export function makeJoin(session, go, sharing) {
     own.hidden = !ready || same || (!count && !isShared(sharing));
     // Only this device can stop the share it created: it must not lose the means to.
     put(own, own1 ? 'Vous partagez déjà votre propre liste. Arrêtez d’abord ce partage pour rejoindre celle-ci.' : isShared(sharing) ? 'Vous quitterez la liste partagée que vous suivez en ce moment.'
-      : `Votre liste actuelle (${some(count, 'article')}) sera mise de côté sur cet appareil. Vous pourrez la retrouver en quittant le partage.${sharing.former ? ` Elle remplacera celle de ${some(sharing.former, 'article')} qui y est déjà.` : ''}`);
+      : `Votre liste (${some(sharing.aside, 'article')}) sera mise de côté sur cet appareil. Vous pourrez la retrouver en quittant le partage.`);
     warn.hidden = !ready || same || own1;
     mine.hidden = !own1; join.hidden = !ready || own1; put(join, same ? 'Voir la liste' : 'Rejoindre'); again.hidden = known !== 'offline' && known !== 'failed';
     put(home, count && ready && !same ? 'Garder ma liste' : 'Aller à ma liste'); home.hidden = known === 'joining' || same;

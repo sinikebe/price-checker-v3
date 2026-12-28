@@ -185,8 +185,8 @@ export class SharedList extends DurableObject<Env> {
     // it is given nothing to delete.
     if ((await this.pay(list, 2, true)) === null) return false;
     this.ctx.storage.sql.exec("DELETE FROM list");
-    await this.ctx.storage.deleteAll();
     this.row = null;
+    await this.ctx.storage.deleteAll();
     for (const socket of this.ctx.getWebSockets()) shut(socket, 4410, "gone");
     return true;
   }

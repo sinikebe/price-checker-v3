@@ -422,7 +422,7 @@ describe('joining a list', () => {
     expect(d.names).toEqual(['Le mien']);
     expect(a.names).toEqual(['Lait', 'Pain']);
   });
-  it('sets the present list aside when none is followed, even if an older one waits: it is the one in use', async () => {
+  it('loses nothing of their own when an older list waits already: what was added to the copy goes with it', async () => {
     const { w, a, key } = await pair();
     const three = w.browser(), c = three.open();
     c.add('c0', 'Ancienne');
@@ -436,7 +436,25 @@ describe('joining a list', () => {
     await w.settle();
     expect(await w.wait(c.sharing.join(linkKey(new URL(a.sharing.link).hash)))).toBe('');
     expect(c.sharing.restore()).toBe(true);
-    expect(c.names).toEqual(['Lait', 'Pain', 'Gâteau']);
+    expect(c.names).toEqual(['Ancienne', 'Gâteau']);
+  });
+  it('keeps the list set aside when the owner stops, then sends another link', async () => {
+    const { w, a, key } = await pair();
+    const three = w.browser(), c = three.open();
+    c.add('c0', 'Le mien');
+    await w.wait(c.sharing.join(key));
+    await w.settle();
+    await w.wait(a.sharing.stop());
+    await w.advance(1000);
+    expect([c.sharing.state, c.names, c.sharing.former, c.sharing.aside]).toEqual(['ended', ['Lait', 'Pain'], 1, 1]);
+    // Ticked or taken out since: still nothing of their own.
+    c.edit(all => removeItem(all, all[0]!.id));
+    await w.wait(a.sharing.create());
+    await w.settle();
+    expect(await w.wait(c.sharing.join(linkKey(new URL(a.sharing.link).hash)))).toBe('');
+    expect(c.names).toEqual(['Lait', 'Pain']);
+    expect(c.sharing.restore()).toBe(true);
+    expect(c.names).toEqual(['Le mien']);
   });
   it('changes nothing when the list is not there, or cannot be reached', async () => {
     const { w, key } = await pair();
@@ -800,6 +818,13 @@ describe('a device that keeps nothing more', () => {
     const again = one.open();
     await w.advance(2000);
     expect([again.names, b.names, sharedNames(w)]).toEqual([['Lait', 'Pain', 'Beurre'], ['Lait', 'Pain', 'Beurre'], ['Lait', 'Pain', 'Beurre']]);
+  });
+  it('shares nothing that it could not stop later', async () => {
+    const w = world(), a = w.browser().open();
+    a.add('a0', 'Lait');
+    a.me.full = true;
+    a.add('a1', 'Pain');
+    expect([await a.sharing.create(), a.sharing.state, w.hub.posts.length]).toEqual(['unsaved', 'off', 0]);
   });
   it('lasts as long as the page when the list that was joined could not be saved', async () => {
     const { w, key } = await pair();
