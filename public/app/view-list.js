@@ -210,7 +210,10 @@ export function make(session, go, sharing) {
     })]));
     place(aside, [...failed.values()].map(({ node }) => node));
     aside.hidden = !missing.length;
-    const refused = running ? '' : WHY[session.refusal] ?? '', done = running ? '' : refused || (session.refused ? 'Votre navigateur n’enregistre rien ici\u00a0: votre liste partira avec cette page.' : '') || (ended?.stopped ? 'Recherche arrêtée. Les prix déjà trouvés sont gardés.' : ended && !missing.length ? 'Recherche terminée.' : '');
+    const refused = running ? '' : WHY[session.refusal] ?? '';
+    const summary = ended?.stopped ? 'Recherche arrêtée. Les prix déjà trouvés sont gardés.' : ended && !missing.length ? 'Recherche terminée.' : '';
+    const reused = ended?.reused ? `${some(ended.reused, 'recherche')} reprise${ended.reused > 1 ? 's' : ''} depuis les sites marchands.` : '';
+    const done = running ? '' : refused || (session.refused ? 'Votre navigateur n’enregistre rien ici\u00a0: votre liste partira avec cette page.' : '') || [summary, reused].filter(Boolean).join(' ');
     if (said.textContent !== done) said.textContent = done;
     const way = refused ? THERE[session.refusal] : undefined;
     there.hidden = !way; if (way) [there.href, there.textContent] = way;

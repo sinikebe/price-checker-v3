@@ -2,10 +2,11 @@
 // Public offer contract only. Extraction and merchant navigation belong to the extension.
 import { productPage } from './retailers.js';
 import { record, text } from './stores.js';
+import { freshness } from './freshness.js';
 /** @typedef {import('./stores.js').Store} Store */
 /** `at` is when it was read, if it was not with the rest of the results: a later search showed it too.
  * @typedef {{ean: string, ean_options: string[], reference: string, name: string, brand: string, quantity: string, url: string, price: number | null, available: boolean, unit_price_label: string, at?: string}} Offer */
-/** @typedef {{items: Offer[], partial: boolean, skipped: number, catalogue: boolean, observedAt: string}} Results */
+/** @typedef {{items: Offer[], partial: boolean, skipped: number, catalogue: boolean, observedAt: string, fromManual?: true}} Results */
 /** @param {string} value */
 const identity = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^carrefour\s+/, '').replace(/\bfrance\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 /** @param {unknown} value @returns {value is string} */
@@ -18,8 +19,8 @@ export function validEan(value) {
 export function searchTarget(extension, store) {
   return extension.searchTargets?.find(t => t.adapter === store.brand && (t.channel === store.channel || (t.selection === 'session' && store.channel === 'drive')));
 }
-/** @param {unknown} value @param {Store} store @returns {Results} */
-export function parseResults(value, store) {
+/** @param {unknown} value @param {Store} store @param {boolean} reuseManual @returns {Results} */
+export function parseResults(value, store, reuseManual = false) {
   if (!record(value) || !record(value.context)) throw new Error('invalid_response');
   const c = value.context;
   if (c.channel !== store.channel || !text(c.name, 250)) throw new Error('wrong_store');
@@ -35,7 +36,12 @@ export function parseResults(value, store) {
       if (!record(c.delivery_area) || !store.delivery_area || c.delivery_area.city !== store.delivery_area.city || c.delivery_area.postcode !== store.delivery_area.postcode) throw new Error('wrong_store');
     } else if (c.verified !== true) throw new Error('context_unconfirmed');
   }
-  return {...parseOffers(value, store),catalogue,observedAt:new Date().toISOString()};
+  const now = Date.now(), offers = parseOffers(value, store);
+  if (value.observed_at === undefined) return { ...offers, catalogue, observedAt: new Date(now).toISOString() };
+  const at = value.observed_at;
+  if (!reuseManual || !date(at) || Date.parse(at) > now || freshness(at, now).level !== 'today' ||
+      !offers.items.some(offer => offer.available && offer.price !== null)) throw new Error('invalid_response');
+  return { ...offers, catalogue, observedAt: at, fromManual: true };
 }
 /** @param {unknown} value @returns {value is string} */
 const date = value => text(value,40) && !Number.isNaN(Date.parse(value));

@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Ajouter l’extension — Price Checker</title>
-    <meta name="description" content="Installer l’extension de test Price Checker dans Chrome ou Edge et vérifier sa connexion.">
+    <title>Installer et tester l’extension — Price Checker</title>
+    <meta name="description" content="Installer l’extension Price Checker, vérifier sa connexion et essayer une recherche de prix dans Ma liste.">
     <meta name="theme-color" content="#005e53">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="icon" href="/favicon.ico" sizes="64x64">
@@ -20,44 +20,34 @@
       <nav class="tabs" aria-label="Pages du site"><a href="/">Ma liste</a><a href="/#ou-acheter">Où acheter</a><a href="/#magasins">Magasins</a></nav>
     </header>
     <main class="extension-test">
-      <h1>Ajouter l’extension</h1>
-      <p class="lead">Les magasins n’affichent leurs prix que sur leur site. L’extension les lit pour vous, seulement quand vous le demandez. Elle s’ajoute à Chrome et Edge sur ordinateur, à la main pendant les essais.</p>
+      <h1>Installer et tester l’extension</h1>
+      <p class="lead">L’extension lit les magasins et les prix pour votre liste de courses.</p>
 
-      <h2>1. Télécharger l’extension</h2>
-      <p><a id="download-extension" class="primary download-link" href="/extension/price-checker-extension-0.17.2-chromium-shared-07029642678b.zip" download="price-checker-extension-0.17.2-chromium-shared-07029642678b.zip">Télécharger le ZIP pour Chrome et Edge</a></p>
-      <p>Version 0.17.2 · ZIP de 89 Ko. Aucun compte requis. Une connexion Internet est nécessaire.</p>
-      <p class="package-name"><strong>Paquet de cette campagne :</strong> <span id="package-filename">Price Checker pour Chrome et Edge</span></p>
-      <p>Extrayez tout le ZIP dans un dossier que vous conserverez. Il contient une notice <code>LISEZ-MOI.txt</code> et un sous-dossier <code>extension</code>.</p>
-
-      <h2>2. Installer dans votre navigateur</h2>
-      <ol class="steps">
-        <li>Copiez dans la barre d’adresse <code>chrome://extensions</code> pour Chrome, ou <code>edge://extensions</code> pour Edge.</li>
-        <li>Activez le <strong>mode développeur</strong>, puis cliquez sur <strong>Charger l’extension non empaquetée</strong>.</li>
-        <li>Sélectionnez le sous-dossier <code>extension</code>, celui qui contient <code>manifest.json</code>.</li>
-        <li>Gardez le mode développeur activé, puis <strong>rechargez cette page</strong> avant de vérifier la connexion.</li>
-      </ol>
-      <details>
-        <summary>Essai sur Vivaldi Android</summary>
-        <p>Utilisez le même ZIP décompressé. Dans Vivaldi, activez « Site pour ordinateur » pour l’installation, puis ouvrez Extensions → Gérer les extensions → Mode développeur → Charger l’extension non empaquetée et choisissez le dossier <code>extension</code>. <a href="https://help.vivaldi.com/android/android-tools/extensions-on-android/" target="_blank" rel="noopener noreferrer">Instructions Vivaldi</a>.</p>
-        <p>Ouvrez Price Checker dans ce même navigateur. Revenez dans son onglet pour confirmer une suggestion d’adresse ou lire les résultats. Si le marchand demande un choix de cookies, une connexion ou un contrôle, terminez cette étape dans son onglet : la recherche reprend ensuite, ou Price Checker vous dit comment la relancer.</p>
-        <p>Le parcours tactile a été testé avec des pages simulées. Le fonctionnement sur un appareil Android réel, notamment Vivaldi 8.3, reste à confirmer.</p>
+      <section id="store-install" hidden aria-labelledby="store-install-title">
+        <h2 id="store-install-title">Installer depuis le Chrome Web Store</h2>
+        <ol class="steps">
+          <li>Ouvrez le lien de la bêta non répertoriée qui vous a été transmis, puis cliquez sur <strong>Ajouter à Chrome</strong>.</li>
+          <li>Si vous aviez installé Price Checker depuis un ZIP, désactivez cette version depuis la page des extensions.</li>
+          <li>Revenez sur cette page avec le même navigateur et rechargez-la. Chrome installe les mises à jour de la bêta automatiquement.</li>
+        </ol>
+      </section>
+      <details id="zip-install">
+        <summary>Installer le ZIP de test pour Chrome et Edge</summary>
+        <p><a id="download-extension" class="primary download-link" href="/extension/price-checker-extension-0.17.2-chromium-shared-07029642678b.zip" download="price-checker-extension-0.17.2-chromium-shared-07029642678b.zip">Télécharger le ZIP pour Chrome et Edge</a></p>
+        <p>Version 0.17.2 · ZIP de 89 Ko. Aucun compte requis. Une connexion Internet est nécessaire.</p>
+        <ol class="steps">
+          <li>Extrayez le ZIP et gardez le dossier sur votre appareil.</li>
+          <li>Copiez dans la barre d’adresse <code>chrome://extensions</code> pour Chrome, ou <code>edge://extensions</code> pour Edge.</li>
+          <li>Activez le <strong>mode développeur</strong>, cliquez sur <strong>Charger l’extension non empaquetée</strong> et choisissez le dossier <code>extension</code>.</li>
+          <li>Si vous avez chargé un nouveau dossier pour une mise à jour, désactivez l’ancienne copie de Price Checker sur la page des extensions.</li>
+          <li>Rechargez cette page et vérifiez la connexion.</li>
+        </ol>
+        <p id="preview-address" hidden>Dans le menu de l’extension chargée depuis le ZIP, collez <code id="preview-origin"></code>, cliquez sur <strong>Autoriser cette adresse</strong>, puis confirmez et rechargez cette page.</p>
+        <p>Pour un essai sur Vivaldi Android, suivez <a href="https://help.vivaldi.com/android/android-tools/extensions-on-android/">les instructions de Vivaldi</a>. Le parcours reste à valider sur un téléphone.</p>
       </details>
-      <p>Dev et prod sont inclus dans le même paquet :</p>
-      <ul>
-        <li><a href="https://dev.price-checker.siniverse.cc/tester-extension">Site de développement</a></li>
-        <li><a href="https://price-checker.siniverse.cc/tester-extension">Site de production</a></li>
-      </ul>
-      <h2>Autoriser une prévisualisation</h2>
-      <ol class="steps">
-        <li>Ouvrez le menu des extensions du navigateur, puis cliquez sur <strong>Price Checker</strong>.</li>
-        <li>Collez l’URL de la prévisualisation, cliquez sur <strong>Autoriser cette adresse</strong> puis confirmez l’autorisation demandée par le navigateur.</li>
-        <li>Rechargez cette page, puis vérifiez la connexion ci-dessous.</li>
-      </ol>
-      <p id="preview-address" hidden>Adresse à coller pour cette prévisualisation : <code id="preview-origin"></code></p>
-      <p>Seules les prévisualisations HTTPS sous <code>price-checker.siniverse.cc</code> sont acceptées, une adresse à la fois. Vous pouvez retirer chaque autorisation dans le même menu. Un autre navigateur ou profil demande sa propre autorisation.</p>
 
-      <h2>3. Vérifier la connexion</h2>
-      <p>Ce test vérifie que l’extension répond et qu’il s’agit du paquet prévu. Il ne consulte aucun magasin et ne modifie aucun panier.</p>
+      <h2>Vérifier la connexion</h2>
+      <p>Le test indique la version de l’extension et les fonctions disponibles dans ce navigateur.</p>
       <noscript><p class="notice">Activez JavaScript pour lancer la vérification. Les instructions d’installation restent consultables sans JavaScript.</p></noscript>
       <button class="primary" id="check-extension" type="button" disabled>Vérifier la connexion</button>
       <p id="extension-status" class="probe-status" role="status" aria-live="polite">Prêt à vérifier.</p>
@@ -70,12 +60,21 @@
         <button id="copy-report" type="button">Copier le diagnostic</button>
         <p id="copy-status" role="status"></p>
       </details>
-      <p class="notice">Une connexion réussie ne prouve pas encore que les prix seront trouvés chez chaque magasin.</p>
-
-      <h2>Mettre à jour ou retirer l’extension</h2>
-      <p>Les ZIP de test ne se mettent pas à jour automatiquement. Pour un nouveau paquet, extrayez-le, supprimez l’ancienne extension depuis la page des extensions, puis chargez le nouveau dossier et rechargez cette page. Gardez une seule version active.</p>
-      <p>Pour arrêter le test, utilisez simplement le bouton « Supprimer » de sa carte dans le navigateur.</p>
-      <p><a class="primary" href="/#magasins">Choisir mes magasins</a></p>
+      <h2>Essayer avec Ma liste</h2>
+      <ol class="steps">
+        <li>Dans <a href="/#magasins">Magasins</a>, cherchez votre commune et choisissez un magasin.</li>
+        <li>Dans <a href="/">Ma liste</a>, ajoutez un article puis cliquez sur <strong>Chercher les prix</strong>. Ouvrez <a href="/#ou-acheter">Où acheter</a> pour voir le résultat de la comparaison.</li>
+      </ol>
+      <details>
+        <summary>Vérifier la reprise d’une recherche manuelle</summary>
+        <p>La bêta du Chrome Web Store permet cet essai sur dev. Si vous utilisez un ZIP de test, vérifiez que le menu de l’extension propose l’option ci-dessous.</p>
+        <ol class="steps">
+          <li>Dans le menu de l’extension, cochez <strong>Mémoriser mes recherches sur ces sites</strong>.</li>
+          <li>Sur le site de l’enseigne, recherchez un produit que Price Checker n’a pas encore cherché aujourd’hui, dans le magasin choisi. Ouvrez les détails du magasin si son identité reste masquée.</li>
+          <li>Ajoutez les mêmes mots dans <strong>Ma liste</strong>, puis cliquez sur <strong>Chercher les prix</strong>. La liste signale la reprise quand le magasin et le mode correspondent.</li>
+        </ol>
+        <p>Décochez l’option pour effacer les recherches mémorisées par l’extension. <a href="/confidentialite">Confidentialité de l’extension</a>.</p>
+      </details>
     </main>
     <!-- site-footer -->
   </body>

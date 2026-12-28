@@ -70,14 +70,16 @@ function request(win, extension, store, asked, signal, timeout, guide, read) {
   });
 }
 /** @param {import('./extension-probe.js').ProbeHost} win @param {import('./extension-probe.js').ExtensionInfo} extension
- * @param {import('./stores.js').Store} store @param {string} query @param {AbortSignal} signal @param {number} [timeout] @param {import('./steps.js').Guide} [guide] @returns {Promise<import('./products.js').Results>} */
-export function findProducts(win, extension, store, query, signal, timeout = 120000, guide) {
+ * @param {import('./stores.js').Store} store @param {string} query @param {AbortSignal} signal @param {number} [timeout] @param {import('./steps.js').Guide} [guide]
+ * @param {boolean} [reuseManual] @returns {Promise<import('./products.js').Results>} */
+export function findProducts(win, extension, store, query, signal, timeout = 120000, guide, reuseManual = false) {
   if (!text(query,100,2)) return Promise.reject(new Error(searchTarget(extension,store) ? 'invalid_request' : 'unsupported'));
   /** @type {import('./products.js').Results | undefined} */
   let result;
-  return request(win,extension,store,{query:query.trim()},signal,timeout,guide,m => {
+  const manual = reuseManual && extension.manualCache === true;
+  return request(win,extension,store,{query:query.trim(), ...(manual ? { reuse_manual: true } : {})},signal,timeout,guide,m => {
     if (m.type !== 'search-results') return false;
-    result=parseResults(m,store);return true;
+    result=parseResults(m,store,manual);return true;
   }).then(() => /** @type {import('./products.js').Results} */ (result));
 }
 /** Several searches in one store, with one request, for an extension that says it takes them (`batch`). Each answer is given as
@@ -87,16 +89,17 @@ export function findProducts(win, extension, store, query, signal, timeout = 120
  * @param {import('./extension-probe.js').ProbeHost} win @param {import('./extension-probe.js').ExtensionInfo} extension
  * @param {import('./stores.js').Store} store @param {readonly string[]} queries @param {AbortSignal} signal
  * @param {(index: number, result: import('./products.js').Results) => void} part @param {number} [timeout] @param {import('./steps.js').Guide} [guide]
- * @returns {Promise<void>} Once every search was answered. */
-export function findBatch(win, extension, store, queries, signal, part, timeout = 120000, guide) {
+ * @param {boolean} [reuseManual] @returns {Promise<void>} Once every search was answered. */
+export function findBatch(win, extension, store, queries, signal, part, timeout = 120000, guide, reuseManual = false) {
   const asked = queries.map(query => query.trim());
   if (!searchTarget(extension,store) || !extension.batch) return Promise.reject(new Error('unsupported'));
   if (!asked.length || asked.length > extension.batch || new Set(asked.map(shopLook)).size < asked.length || !asked.every(query => text(query,100,2))) return Promise.reject(new Error('invalid_request'));
   const given = new Set();
-  return request(win,extension,store,{queries:asked},signal,timeout,guide,(m,again) => {
+  const manual = reuseManual && extension.manualCache === true;
+  return request(win,extension,store,{queries:asked, ...(manual ? { reuse_manual: true } : {})},signal,timeout,guide,(m,again) => {
     if (m.type === 'search-done') { if (given.size < asked.length) throw new Error('invalid_response'); return true; }
     if (m.type !== 'search-part' || typeof m.index !== 'number' || !Number.isSafeInteger(m.index) || m.index < 0 || m.index >= asked.length || given.has(m.index)) return false;
-    const result = parseResults(m,store);
+    const result = parseResults(m,store,manual);
     given.add(m.index);again();part(m.index,result);
     return false;
   });

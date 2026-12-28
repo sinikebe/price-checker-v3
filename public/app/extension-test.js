@@ -13,10 +13,11 @@ const copy = /** @type {HTMLButtonElement} */ (document.querySelector('#copy-rep
 const copied = /** @type {HTMLElement} */ (document.querySelector('#copy-status'));
 
 const messages = /** @type {Record<ProbeState, string>} */ ({
-  connected: 'Extension connectée : le paquet prévu répond correctement.',
-  'different-package': 'Une autre version du paquet répond. Installez le ZIP fourni pour cette campagne, puis rechargez cette page.',
+  connected: 'Extension connectée. Le ZIP de test répond correctement.',
+  compatible: 'Extension connectée. La mémorisation des recherches marchandes est disponible.',
+  'different-package': 'Une autre version de Price Checker répond. Vérifiez la version installée, puis rechargez cette page.',
   multiple: 'Plusieurs réponses reçues. Gardez une seule extension Price Checker active, puis rechargez cette page.',
-  incompatible: 'Une extension répond, mais son format est incompatible. Installez le ZIP fourni puis rechargez cette page.',
+  incompatible: 'Une extension répond, mais son format est incompatible. Installez l’extension indiquée sur cette page, puis rechargez-la.',
   absent: 'Aucune réponse. Vérifiez que l’extension est activée. Sur une prévisualisation, autorisez aussi cette adresse dans le menu de l’extension, puis rechargez cette page.',
   'wrong-site': 'Cette adresse n’est pas prise en charge par ce paquet. Utilisez dev, prod ou une prévisualisation Price Checker autorisée.',
   error: 'Le test n’a pas pu être lancé. Rechargez cette page puis réessayez.',
@@ -40,8 +41,10 @@ function render(state, replies = []) {
   copied.textContent = '';
 }
 
-const filename = document.querySelector('#package-filename');
-if (filename) filename.textContent = TEST_PACKAGE.filename;
+const storeInstall = /** @type {HTMLElement} */ (document.querySelector('#store-install'));
+const zipInstall = /** @type {HTMLDetailsElement} */ (document.querySelector('#zip-install'));
+storeInstall.hidden = location.origin !== 'https://dev.price-checker.siniverse.cc';
+zipInstall.open = storeInstall.hidden;
 const kind = siteKind(location.origin, TEST_PACKAGE);
 const preview = /** @type {HTMLElement} */ (document.querySelector('#preview-address'));
 if (kind === 'preview') {
