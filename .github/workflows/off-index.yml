@@ -60,7 +60,8 @@ jobs:
       # Un index à refaire qui ne l'est pas ne reste pas silencieux.
       - name: Signaler la tentative déjà faite
         if: steps.age.outputs.due == 'true' && steps.tentative.outputs.cache-hit == 'true'
-        run: echo "::warning::L'index est à refaire, mais une tentative a déjà eu lieu aujourd'hui (${{ steps.age.outputs.jour }}) : rien n'est fabriqué avant une fusion d'un autre jour."
+        run: |
+          echo "::warning::L'index est à refaire, mais une tentative a déjà eu lieu aujourd'hui : rien n'est fabriqué avant une fusion d'un autre jour."
       - name: Noter la tentative
         id: noter
         if: steps.age.outputs.due == 'true' && steps.tentative.outputs.cache-hit != 'true'
