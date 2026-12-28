@@ -1,0 +1,53 @@
+/* « Mes magasins »: the first steps, the chosen stores and the search of others. */
+
+/* The view itself keeps in place what is under the finger when stores arrive (view-stores.js): the browser does not do it too. */
+.stores-view { overflow-anchor: none; }
+.stores-part { display: flex; flex-direction: column; gap: 1rem; }
+.stores-part:empty { display: none; }
+.stores-view h2 { margin-top: 0.5rem; }
+.stores-view h2:focus { outline: none; }
+
+/* What comes after the step: said, not asked yet. */
+.stores-next { display: flex; flex-direction: column; gap: 0.5rem; }
+.stores-next li { padding: 0.75rem; font-weight: 600; color: var(--muted); border: 1.5px solid var(--line); border-radius: 0.75rem; }
+
+/* What is missing or went wrong, in words; the colour only underlines it. */
+.stores-why { font-weight: 600; color: var(--warn); }
+.stores-why:empty { display: none; }
+.stores-view .field .hint { font-weight: 400; }
+
+/* Drive or delivery, and how far. */
+.stores-ways { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.25rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.stores-ways label, .stores-guidance label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; cursor: pointer; }
+.stores-ways select { flex: 1 1 9rem; width: auto; }
+
+/* One line for each retailer. Each has the height of its button from the start, so that the list under them stays where it is
+ * when one fails. */
+.stores-doing { min-height: 1.45em; }
+.stores-doing:empty { display: none; }
+.stores-lines { font-size: var(--small); line-height: 1.4; border-bottom: 1px solid var(--line); }
+.stores-lines li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; min-height: 2.75rem; padding: 0.1rem 0; border-top: 1px solid var(--line); }
+.stores-lines li:focus { outline: none; }
+.stores-lines p { flex: 1 1 9rem; min-width: 0; color: var(--muted); }
+.stores-lines strong { color: var(--text); }
+.stores-lines li:is([data-state="failed"], [data-state="waiting"], [data-state="asking"]) p { color: var(--warn); }
+.stores-lines .plain { flex: none; font-size: var(--body); }
+.stores-choices { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.25rem 0 0.6rem; font-size: var(--body); }
+.stores-choices .secondary { flex: 1 1 12rem; min-height: 2.75rem; }
+.stores-view [role="status"]:focus { outline: none; }
+
+/* A store with its box: the whole line is pressed. */
+.stores-pick { cursor: pointer; }
+.stores-view .row .plain { flex: none; }
+
+.stores-undo { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; }
+.stores-undo:not(:has(p:not(:empty))) { display: none; }
+
+.stores-options { border-top: 1px solid var(--line); }
+.stores-options > .stores-part { padding: 0.5rem 0 0.25rem; }
+.stores-guidance { display: flex; flex-direction: column; margin: 0; padding: 0; border: 0; }
+.stores-guidance legend { padding: 0; font-weight: 600; }
+.stores-options .plain { align-self: start; }
+
+/* The room of what a store asks takes no gap while it is empty; it stays in the page, so that its first words are read out. */
+.stores-part > .step:not([data-waiting]) { margin-top: -1rem; }

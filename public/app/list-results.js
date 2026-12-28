@@ -3,13 +3,13 @@
  * item showed, put together. Nothing here asks a shop for anything. No DOM and no storage here, so it can be tested on its own. */
 import { productKey } from './by-product.js';
 import { freshness } from './freshness.js';
-import { itemSearches, listSearches } from './list.js';
+import { itemSearches, listSearches } from './items.js';
 import { searchKey, shopKey } from './price-cache.js';
 import { shopLook } from './product-search.js';
 
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./selection.js').Shown} Shown */
-/** @typedef {import('./list.js').Item} Item */
+/** @typedef {import('./items.js').Item} Item */
 /** What is kept of each search, under the name a cache gives it (`searchKey`), for the stores that showed something.
  * @typedef {ReadonlyMap<string, readonly Shown[]>} Kept */
 /** What is still to search in one store, in groups that are asked for at once. @typedef {{store: Store, groups: string[][]}} ToSearch */
@@ -43,7 +43,7 @@ export function grouped(queries, max) {
 /**
  * What a search of the list asks for: store after store, every search of the list that was not read there today, in groups of
  * `max` at most (`grouped`). A store with nothing left is not there. A search that stopped goes on where it was this way.
- * @param {import('./list.js').List} list @param {readonly Store[]} stores @param {Kept} kept @param {number} max @param {number} [now]
+ * @param {readonly Pick<Item, 'name' | 'words'>[]} list @param {readonly Store[]} stores @param {Kept} kept @param {number} max @param {number} [now]
  * @returns {ToSearch[]}
  */
 export function toSearch(list, stores, kept, max, now = Date.now()) {
@@ -61,7 +61,7 @@ export const searchCount = plan => plan.reduce((sum, { groups }) => sum + groups
  * What the searches of one item showed, as one result for each store: each product once, as it was last read, in the order
  * of the searches then of the site. It goes to `byProduct` and to the results view as the results of one search do.
  * A store is there once one search of the item was read in it, at any date; `read` is under `searches` when some were not.
- * @param {Item} item @param {readonly Store[]} stores @param {Kept} kept
+ * @param {Pick<Item, 'name' | 'words'>} item @param {readonly Store[]} stores @param {Kept} kept
  * @returns {{searches: number, shown: ItemShown[]}}
  */
 export function itemResults(item, stores, kept) {

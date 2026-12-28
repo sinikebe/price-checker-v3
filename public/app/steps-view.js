@@ -133,6 +133,8 @@ export function stepsView(rest) {
       write((waiting ? `À vous d’agir${why && ` (${why})`} : ` : '') + next.text);
       if (waiting) draw('', next.text); else draw(next.text);
     },
+    /** A line for the detail only. @param {string} line */
+    note(line) { write(line); },
     /** @param {string} outcome */
     end(outcome) { write(outcome); draw(''); actions = null; },
   };

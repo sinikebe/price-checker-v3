@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { Article } from '../public/app/basket.js';
 import type { Need } from '../public/app/quantity.js';
 import type { Reference, SeenPrice } from '../public/app/selection.js';
 import { storeId, type Store } from '../public/app/stores.js';
-import { basketTotals, coverageLabel, unseen, type Total } from '../public/app/totals.js';
+import { basketTotals, coverageLabel, unseen, type Article, type Total } from '../public/app/totals.js';
 
 const store = (key: string, more: Partial<Store> = {}): Store => ({ brand: 'auchan', key, channel: 'drive', name: `Magasin ${key}`, address: '1 rue Exemple 75001 Paris',
   distance_km: 1, identification: 'store_id', services: [], searched_from: '75001 Paris', ...more });
@@ -29,6 +28,37 @@ describe('the basket in one store', () => {
     const [total] = basketTotals([article('Mayonnaise', [small, large], { amount: 1000, unit: 'g' })], [a]);
     expect([total?.lines[0]?.reference.id, total?.cents]).toEqual([large.id, 300]);
     expect(basketTotals([article('Mayonnaise', [small, large])], [a])[0]?.lines[0]).toMatchObject({ reference: { id: small.id }, cents: 125, content: null });
+  });
+  it('counts, without a quantity, the product that costs the least for a kilogram when all those of the store say it', () => {
+    const small = reference([seen(a, 1.25, { unit: '2,66 €/kg' }), seen(b, 1.25, { unit: '2,66 €/kg' })], '470 g'), large = reference([seen(a, 2, { unit: '2,00 €/kg' }), seen(b, 2)], '1 kg');
+    const [first, second] = basketTotals([article('Mayonnaise', [small, large])], [a, b]);
+    expect([first?.store.key, first?.lines[0]?.reference.id, first?.cents]).toEqual(['b', small.id, 125]);
+    // In store a, the large one is dearer to pay and cheaper for what it holds: one package of it.
+    expect(second?.lines[0]).toMatchObject({ reference: { id: large.id }, count: 1, cents: 200, content: null });
+    for (const references of [[small, large], [large, small]]) expect(basketTotals([article('Mayonnaise', references)], [a])[0]?.lines[0]?.reference.id).toBe(large.id);
+  });
+  it('goes by the price to pay as soon as one of them says nothing, or says it in another unit', () => {
+    const small = reference([seen(a, 1.25, { unit: '2,66 €/kg' })]), large = reference([seen(a, 2, { unit: '2,00 €/kg' })]);
+    for (const other of [reference([seen(a, 3)]), reference([seen(a, 3, { unit: '0,10 €/l' })]), reference([seen(a, 3, { unit: '0,50 € la pièce' })])])
+      for (const references of [[small, large, other], [other, large, small]]) expect(basketTotals([article('Mayonnaise', references)], [a])[0]?.lines[0]?.reference.id).toBe(small.id);
+    // What is not on sale there, or was read for another store, is not compared.
+    expect(basketTotals([article('Mayonnaise', [small, large, reference([seen(a, null)]), reference([seen(b, 3)])])], [a])[0]?.lines[0]?.reference.id).toBe(large.id);
+  });
+  it('takes the cheapest to pay, then the price read last, between two that cost the same for a kilogram', () => {
+    const dear = reference([seen(a, 4, { unit: '2,00 €/kg' })]), old = reference([seen(a, 2, { unit: '2,00 €/kg', at: '2026-10-01T10:00:00.000Z' })]), recent = reference([seen(a, 2, { unit: '2,00 €/kg' })]);
+    for (const references of [[dear, old, recent], [recent, old, dear]]) expect(basketTotals([article('Riz', references)], [a])[0]?.lines[0]?.reference).toBe(recent);
+  });
+  it('counts a number of packages of that same product, whatever they hold', () => {
+    const small = reference([seen(a, 1.25, { unit: '2,66 €/kg' })], '470 g'), large = reference([seen(a, 2, { unit: '2,00 €/kg' })], ''), need: Need = { amount: 3, unit: 'pack' };
+    expect(basketTotals([article('Mayonnaise', [small, large], need)], [a])[0]).toMatchObject({ cents: 600, about: false, lines: [{ reference: { id: large.id }, count: 3, cents: 600, content: null }] });
+    expect(basketTotals([article('Mayonnaise', [small, reference([seen(a, 2)])], need)], [a])[0]).toMatchObject({ cents: 375, lines: [{ reference: { id: small.id }, count: 3 }] });
+    // Nothing has to be read on a packaging, and what is not on sale is still not counted.
+    expect(basketTotals([article('Pain', [reference([seen(a, 1.15)], 'environ 500 g')], need)], [a])[0]).toMatchObject({ cents: 345, about: false, missing: [] });
+    expect(basketTotals([article('Pain', [reference([seen(a, null)])], need)], [a])[0]?.missing[0]?.why).toBe('unavailable');
+  });
+  it('says how many packages a weight takes', () => {
+    expect(basketTotals([article('Mayonnaise', [reference([seen(a, 1.25)], '470 g')], { amount: 1000, unit: 'g' })], [a])[0]?.lines[0]).toMatchObject({ count: 3, cents: 375 });
+    expect(basketTotals([article('Mayonnaise', [reference([seen(a, 1.25)], '470 g')])], [a])[0]?.lines[0]?.count).toBe(1);
   });
   it('takes the price read last between two that cost the same', () => {
     const old = reference([seen(a, 2, { at: '2026-10-01T10:00:00.000Z' })]), recent = reference([seen(a, 2)]), again = reference([seen(a, 2)]);

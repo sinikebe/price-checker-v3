@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MOST, amountLabel, contentOf, likelyUnit, needLabel, packagesFor, readAmount, readHolds, readNeed, readPieces, toAsk, typedAmount, type Need, type Unit } from '../public/app/quantity.js';
+import { MOST, NEEDS, UNITS, amountLabel, contentOf, needLabel, packagesFor, readAmount, readHolds, readNeed, readPieces, toAsk, typedAmount, type Need, type Unit } from '../public/app/quantity.js';
 import type { Reference, SeenPrice } from '../public/app/selection.js';
 
 const seen = (price: number | null, unit = '', store = 's1'): SeenPrice => ({ store, name: `Magasin ${store}`, channel: 'drive', area: '', catalogue: false, price, unit, at: '2026-12-22T10:00:00.000Z' });
@@ -160,7 +160,7 @@ describe('what a package holds', () => {
 });
 
 describe('how many packages', () => {
-  const bought = (wanted: Need, quantity: string, price: number | null, more: Partial<Reference> = {}) => packagesFor(wanted, contentOf(reference(quantity, [], more), wanted.unit), seen(price));
+  const bought = (wanted: Need & { unit: Unit }, quantity: string, price: number | null, more: Partial<Reference> = {}) => packagesFor(wanted, contentOf(reference(quantity, [], more), wanted.unit), seen(price));
   it('buys whole packages and counts what is paid', () => {
     expect(bought({ amount: 1000, unit: 'g' }, '470 g', 1.25)).toEqual({ count: 3, milli: 1_410_000, cents: 375 });
     expect(bought({ amount: 1000, unit: 'g' }, '4 pots de 125 g', 1.1)).toEqual({ count: 2, milli: 1_000_000, cents: 220 });
@@ -174,6 +174,14 @@ describe('how many packages', () => {
     expect(bought({ amount: 1000, unit: 'g' }, '', 1.25)).toBeNull();
     expect(bought({ amount: 1000, unit: 'g' }, '1 l', 1.25)).toBeNull();
     expect(packagesFor({ amount: 1000, unit: 'g' }, contentOf(reference('1 l'), 'ml'), seen(1))).toBeNull();
+    expect(packagesFor({ amount: 1000, unit: 'g' }, null, seen(1))).toBeNull();
+  });
+  it('buys the number of packages asked for, whatever they hold', () => {
+    expect(packagesFor({ amount: 3, unit: 'pack' }, null, seen(1.15))).toEqual({ count: 3, milli: null, cents: 345 });
+    // Neither an unknown content nor a disputed one matters.
+    expect(packagesFor({ amount: 2, unit: 'pack' }, contentOf(reference('', [seen(1.76, '4,00 €/kg')]), 'g'), seen(1.76, '4,00 €/kg'))).toMatchObject({ count: 2, cents: 352 });
+    expect(packagesFor({ amount: 2, unit: 'pack' }, contentOf(reference('800 g', [seen(1.76, '4,00 €/kg')]), 'g'), seen(1.76, '4,00 €/kg'))).toMatchObject({ count: 2, cents: 352 });
+    expect(packagesFor({ amount: 3, unit: 'pack' }, null, seen(null))).toBeNull();
   });
 });
 
@@ -187,17 +195,25 @@ describe('the wanted quantity', () => {
       expect(plain(typedAmount(raw, unit).refusal), raw).toMatch(unit === 'piece' ? /de 1 à 999 pièces/ : /de 1 à 1 000 000 g/);
     }
   });
-  it('proposes the unit the references are sold in', () => {
-    expect(likelyUnit([reference(''), reference('6 x 1 L')])).toBe('ml');
-    expect(likelyUnit([reference('12 œufs')])).toBe('piece');
-    expect(['vendu à la pièce', '12 + 4 rouleaux', '30 L x 20'].map(text => likelyUnit([reference(text)]))).toEqual(['piece', 'piece', 'piece']);
-    expect(likelyUnit([reference('')])).toBe('g');
+  it('may be a number of packages, 99 at most', () => {
+    expect([typedAmount('2', 'pack'), typedAmount('99', 'pack')]).toEqual([{ amount: 2, refusal: '' }, { amount: 99, refusal: '' }]);
+    for (const raw of ['100', '0', '1,5']) expect(plain(typedAmount(raw, 'pack').refusal), raw).toMatch(/de 1 à 99 paquets\.$/);
+    expect(MOST.pack).toBe(99);
+  });
+  it('compares in three units only: packages are counted, never compared', () => {
+    expect(UNITS).toEqual(['g', 'ml', 'piece']);
+    expect(NEEDS).toEqual(['pack', 'g', 'ml', 'piece']);
+    expect(readHolds({ pack: 2, g: 5 })).toEqual({ g: 5 });
   });
   it('is written in French', () => {
-    expect([needLabel({ amount: 1000, unit: 'g' }), needLabel({ amount: 1, unit: 'piece' }), needLabel({ amount: 12, unit: 'piece' }), amountLabel(1500, 'ml')].map(plain)).toEqual(['1 000 g', '1 pièce', '12 pièces', '1,5 ml']);
+    expect([needLabel({ amount: 1000, unit: 'g' }), needLabel({ amount: 1, unit: 'piece' }), needLabel({ amount: 12, unit: 'piece' }), amountLabel(1500, 'ml')].map(plain)).toEqual(['1 kg', '1 pièce', '12 pièces', '1,5 ml']);
+    expect([amountLabel(999_000, 'g'), amountLabel(1_250_000, 'g'), amountLabel(6_000_000, 'ml')].map(plain)).toEqual(['999 g', '1,25 kg', '6 l']);
+    expect([needLabel({ amount: 1, unit: 'pack' }), needLabel({ amount: 2, unit: 'pack' })]).toEqual(['1\u00a0paquet', '2\u00a0paquets']);
   });
   it('is read back only when it is one', () => {
     expect(readNeed({ amount: 500, unit: 'g', cookie: 'private' })).toEqual({ amount: 500, unit: 'g' });
+    expect(readNeed({ amount: 99, unit: 'pack' })).toEqual({ amount: 99, unit: 'pack' });
+    expect(readNeed({ amount: 100, unit: 'pack' })).toBeUndefined();
     for (const value of [undefined, null, 500, {}, { amount: '500', unit: 'g' }, { amount: 1.5, unit: 'g' }, { amount: 0, unit: 'g' }, { amount: MOST.piece + 1, unit: 'piece' }, { amount: 5, unit: 'kg' }, { amount: 5, unit: 'constructor' }]) expect(readNeed(value)).toBeUndefined();
     expect(readHolds({ g: 500, ml: -1, piece: 6, kg: 1 })).toEqual({ g: 500, piece: 6 });
     for (const value of [undefined, null, [], {}, { g: 0 }, { g: '5' }]) expect(readHolds(value)).toBeUndefined();

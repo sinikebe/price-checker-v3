@@ -1,0 +1,77 @@
+/* One article of the list, and a look at the prices of some words: the products that the stores show, cheapest first. */
+
+/* The view keeps what the visitor reads in place by itself when results come (product-list.js): the browser keeps out of it. */
+.article-view { overflow-anchor: none; }
+.article-view > h1 { overflow-wrap: anywhere; }
+/* The way back takes no more room than its words, and is as easy to press as any link. */
+.article-back { align-self: flex-start; margin: -0.75rem 0 -1rem; font-weight: 400; text-decoration: none; }
+main[data-columns] .article-back { display: none; }
+/* Two lines are kept for what is said above the products, whatever it says: they stay where they are while a search goes on. */
+.article-top { display: flex; flex-direction: column; align-items: flex-start; min-height: 3em; margin-top: -0.5rem; }
+.article-view .lead:empty, .article-view .hint:empty { display: none; }
+
+/* The quantity wanted: one line. */
+.article-need { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; }
+.article-need label { font-weight: 600; }
+.article-need input { flex: 0 1 4.5rem; width: 4.5rem; }
+.article-need select { flex: 0 1 7.5rem; width: 7.5rem; }
+.article-need .hint { flex-basis: 100%; }
+.article-view [aria-invalid="true"] ~ .hint { color: var(--warn); }
+
+/* The products. */
+.article-products, .article-group, .article-lines { display: flex; flex-direction: column; gap: 0.5rem; }
+.article-line { padding: 0 0.75rem; background: var(--page); border: 1.5px solid var(--line); border-radius: 0.75rem; }
+.article-line[data-on] { background: var(--soft); border-color: var(--accent); }
+.article-pick { display: flex; align-items: flex-start; gap: 0.75rem; min-height: 2.75rem; padding: 0.6rem 0 0.5rem; }
+label.article-pick { cursor: pointer; }
+.article-pick input { margin-top: 0.1rem; }
+.article-what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.article-what .row-name { overflow-wrap: anywhere; }
+.article-tag { font-size: var(--small); color: var(--accent); white-space: nowrap; }
+.article-tag:not(:empty)::before { content: " · "; color: var(--muted); }
+/* What each store asks: a link to the product there, the cheapest first. */
+.article-prices { display: flex; flex-direction: column; padding-bottom: 0.25rem; border-top: 1px solid var(--line); }
+.article-prices li, .article-table td { font-size: var(--small); color: var(--muted); }
+.article-prices li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; }
+.article-price { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 0.35rem; min-height: 2.75rem; font-size: var(--body); color: var(--accent); text-decoration: none; }
+.article-price strong, .article-none { color: var(--text); }
+.article-price .article-store { text-decoration: underline; text-underline-offset: 0.2em; }
+span.article-price .article-store { color: var(--muted); text-decoration: none; }
+.article-none { font-size: var(--small); }
+.article-low { font-weight: 600; color: var(--accent); }
+.article-more { width: 100%; font: inherit; }
+
+/* What a package holds, asked under a ticked product. */
+.article-holds { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.5rem 0 0.75rem; border-top: 1px solid var(--line); }
+.article-holds .field { font-size: var(--small); }
+.article-holds .field input { max-width: 8rem; font-size: var(--body); }
+.article-holds .field button { font-size: var(--body); }
+.article-holds .plain { min-height: 2.75rem; font-size: var(--small); }
+
+/* With several stores and room for them: one column for each. The widths are those of roomy() in product-list.js. */
+.article-frame { overflow-x: auto; }
+.article-table { width: 100%; border-collapse: collapse; }
+.article-table th, .article-table td { padding: 0.25rem 0.5rem; text-align: end; vertical-align: top; border-bottom: 1px solid var(--line); }
+.article-table thead th { padding-block: 0.5rem; font-size: var(--small); font-weight: 600; vertical-align: bottom; }
+.article-table thead small { display: block; font-weight: 400; }
+.article-table th:first-child { min-width: 11rem; padding-inline-start: 0; text-align: start; font-weight: 400; }
+.article-table td { min-width: 5.5rem; }
+.article-table td .article-price { justify-content: flex-end; padding: 0 0.5rem; margin-inline-end: -0.5rem; border-radius: 0.5rem; }
+.article-table td > span { display: block; }
+.article-table td[data-low] .article-price { background: var(--soft); }
+.article-table td[data-low] .article-price strong { color: var(--accent); }
+.article-table tr[data-on] th .row-name { color: var(--accent); }
+.article-table .article-holds { border: 0; padding-inline-start: 2.25rem; }
+
+/* What does not look like the article, other words, and what is done to the article itself. */
+.article-away > summary, .article-fold > summary { overflow-wrap: anywhere; }
+.article-away > .article-group { margin-top: 0.25rem; }
+.article-fold { display: flex; flex-direction: column; }
+.article-fold > .field { margin: 0.25rem 0 0.5rem; }
+.article-words { display: flex; flex-direction: column; }
+.article-words li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.article-tools { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.article-credit a { color: inherit; }
+/* The next article and the way back stand side by side when they fit. */
+[data-view="article"] > .view-bar { flex-direction: row; flex-wrap: wrap; }
+[data-view="article"] > .view-bar > * { flex: 1 1 9rem; width: auto; }

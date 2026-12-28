@@ -1,0 +1,222 @@
+// @ts-check
+/* « Ma liste »: what the visitor buys, one line each, with the price found for it. The search of the whole list starts here, and its
+ * prices come in their lines. */
+import { el, place } from './dom.js';
+import { rowOf } from './item-row.js';
+import { MAX_ITEMS, MAX_NAME, addItem, itemName, pastedLines, putBackItem } from './items.js';
+import { searchError } from './product-search.js';
+import { age } from './price-age.js';
+import { shopNames } from './by-product.js';
+import { MAX_STORES } from './session.js';
+import { ignoreSecondTap } from './steps-view.js';
+import { storeId } from './stores.js';
+import { undoLine } from './undo-line.js';
+import { price as euros, some } from './words.js';
+
+/** @typedef {import('./items.js').Item} Item */
+/** @typedef {import('./item-row.js').Row} Row */
+
+const REFUSED = 'Votre navigateur a refusé l’enregistrement. La liste n’a pas changé.';
+/** Why nothing was asked of the stores. @type {Partial<Record<import('./session.js').Refusal, string>>} */
+const WHY = {
+  busy: 'Une recherche est déjà en cours.', offline: 'Pas de connexion Internet\u00a0: les magasins ne peuvent pas répondre.',
+  many: `Une recherche prend ${MAX_STORES} magasins au plus. Gardez-en moins dans «\u00a0Magasins\u00a0».`,
+  nothing: 'Tous les prix sont déjà ceux d’aujourd’hui.', failed: 'L’extension n’a pas répondu. Réessayez.',
+  extension: 'L’extension ne répond pas.', extensions: 'Plusieurs extensions répondent. Gardez-en une seule.', stores: 'Choisissez d’abord un magasin.',
+};
+/** What is put right in the place of the stores. */
+const THERE = ['extension', 'extensions', 'stores', 'many'];
+
+/** What a line says under the name of its article. @param {Row} row @param {string} store */
+function noteOf({ state, product, proposed, count }, store) {
+  if (state === 'priced') return `${product}${proposed ? ', proposé' : ''} · ${store}`;
+  if (state === 'choose') return count ? `${some(count, 'produit')} possible${count > 1 ? 's' : ''}` : 'Rien de sûr\u00a0: à vérifier';
+  return { searching: 'Recherche en cours…', waiting: 'En attente', elsewhere: 'Pas de prix dans vos magasins', none: 'Rien trouvé', new: 'Pas encore de prix' }[state];
+}
+
+/** @param {import('./session.js').Session} session @param {import('./app.js').Go} go @returns {import('./app.js').View} */
+export function make(session, go) {
+  const title = el('h1', { tabIndex: -1 }), lead = el('p', { className: 'lead' });
+  const input = el('input', { id: 'list-new', type: 'text', maxLength: MAX_NAME, autocomplete: 'off', enterKeyHint: 'done' });
+  const name = el('label', { htmlFor: input.id }), add = el('button', { type: 'submit', className: 'secondary', textContent: 'Ajouter' });
+  const look = el('a', { className: 'plain list-look', hidden: true });
+  const form = el('form', { id: 'list-form', className: 'field' }, name, el('div', {}, input, add), look);
+  const undo = undoLine('list-said', () => putBack());
+  const rows = el('ul', { className: 'stack list-rows' }), aside = el('ul', { className: 'stack' });
+  const where = el('p', {}), track = el('div', { className: 'list-track', ariaHidden: 'true' });
+  const progress = el('div', { className: 'list-progress', tabIndex: -1, hidden: true }, where, track, session.steps.doing);
+  const said = el('span', {}), there = el('a', { href: '#magasins', textContent: 'Voir dans «\u00a0Magasins\u00a0»', hidden: true }), notice = el('p', { className: 'hint' }, said, ' ', there);
+  const example = el('div', { className: 'card list-example', hidden: true });
+  where.setAttribute('role', 'status'); notice.setAttribute('role', 'status');
+  for (const list of [rows, aside]) list.setAttribute('role', 'list');
+  const element = el('div', {}, title, lead, form, undo.element, session.steps.step, notice, aside, rows, example, session.steps.log);
+
+  const search = el('button', { type: 'button', className: 'primary' }), stop = el('button', { type: 'button', className: 'secondary', textContent: 'Arrêter', hidden: true });
+  const answer = el('a', { className: 'primary list-answer', href: '#ou-acheter', textContent: 'Voir où acheter' });
+  const start = el('button', { type: 'submit', className: 'primary', textContent: 'Commencer ma liste' }), show = el('button', { type: 'button', className: 'secondary', textContent: 'Voir un exemple' });
+  start.setAttribute('form', form.id);
+  // Where a search is stands with the button that stops it: the lines of the list stay in place.
+  const bar = el('div', {}, progress, search, answer, stop, start, show);
+
+  /** The articles that the last paste added: they go away together. @type {readonly Item[] | null} */
+  let pasted = null;
+  /** @type {Map<string, {said: string, node: HTMLElement}>} */
+  let drawn = new Map();
+
+  /** The article taken out that was told already. @type {typeof session.removed} */
+  let gone = null;
+  /** An article was taken out in its own view: it is said here, with the way back. */
+  const tellGone = () => {
+    if (!session.removed || session.removed === gone) return;
+    gone = session.removed; pasted = null;
+    say(`«\u00a0${gone.item.name}\u00a0» retiré de la liste.`, true);
+    // Once the shell has given the focus: the button that took it out is gone.
+    queueMicrotask(() => undo.button.focus());
+  };
+  /** @param {string} message @param {boolean} [undoable] */
+  const say = (message, undoable = false) => {
+    if (!undoable) { session.removed = null; pasted = null; }
+    undo.button.textContent = pasted ? 'Annuler l’ajout' : 'Rétablir';
+    undo.say(message, undoable);
+  };
+  const typing = () => {
+    const words = itemName(input.value);
+    look.hidden = !words || !session.stores.length;
+    look.textContent = `Voir seulement les prix de «\u00a0${words}\u00a0»`;
+    look.href = `#prix=${encodeURIComponent(words)}`;
+  };
+  /** @param {string} [raw] What was pasted, when it is several lines. */
+  const added = (raw = input.value) => {
+    const lines = /[\r\n]/.test(raw.trim()) ? pastedLines(raw) : [], many = lines.length > 1, known = new Set(session.items.map(({ id }) => id));
+    const list = session.change(all => (many ? lines : [raw]).reduce((next, line) => addItem(next, crypto.randomUUID(), line), all));
+    input.focus();
+    if (!list) { say(REFUSED); return; }
+    const news = list.filter(({ id }) => !known.has(id)), words = itemName(raw);
+    if (many) {
+      session.removed = null; pasted = news.length ? news : null;
+      const left = lines.length - news.length;
+      say([news.length ? `${some(news.length, 'article')} ajouté${news.length > 1 ? 's' : ''}.` : 'Aucun article ajouté.', left ? `${some(left, 'ligne')} laissée${left > 1 ? 's' : ''} de côté\u00a0: déjà dans la liste, ou trop courte${left > 1 ? 's' : ''}.` : ''].filter(Boolean).join(' '), !!news.length);
+      return;
+    }
+    if (!news.length) { say(!words ? 'Écrivez au moins deux caractères.' : list.length >= MAX_ITEMS ? `La liste est limitée à ${MAX_ITEMS} articles.` : `«\u00a0${words}\u00a0» est déjà dans la liste.`); return; }
+    input.value = ''; typing(); say(`«\u00a0${words}\u00a0» ajouté.`);
+  };
+  const putBack = () => {
+    const gone = session.removed, paste = pasted;
+    if (paste) {
+      // Not what was changed since, here or in another tab.
+      const list = session.change(all => all.filter(item => !paste.some(({ id, name }) => id === item.id && name === item.name && !item.words.length && !item.chosen)));
+      say(list ? 'Ajout annulé.' : REFUSED); input.focus();
+    } else if (gone) {
+      const list = session.change(all => putBackItem(all, gone.item, gone.at)), back = list?.some(({ id }) => id === gone.item.id);
+      say(!list ? REFUSED : back ? `«\u00a0${gone.item.name}\u00a0» rétabli.` : `«\u00a0${gone.item.name}\u00a0» n’a pas pu être rétabli\u00a0: la liste est pleine, ou un article porte ce nom.`);
+      (back ? link(gone.item.id) ?? input : input).focus();
+    }
+  };
+  /** @param {string} id @returns {HTMLElement | null} */
+  const link = id => drawn.get(id)?.node.querySelector('a') ?? null;
+
+  form.addEventListener('submit', event => { event.preventDefault(); added(); });
+  input.addEventListener('input', typing);
+  input.addEventListener('paste', event => {
+    const text = event.clipboardData?.getData('text') ?? '';
+    if (/[\r\n]/.test(text.trim())) { event.preventDefault(); added(text); }
+  });
+  /** @param {{items?: readonly Item[], stores?: readonly import('./stores.js').Store[]}} [what] */
+  const ask = async what => {
+    // What is missing is asked for where it is given, and the list waits.
+    if (!session.stores.length || ['extension', 'extensions'].includes(await session.search(what))) go('magasins');
+  };
+  search.addEventListener('click', event => { ignoreSecondTap(event); void ask(); });
+  stop.addEventListener('click', event => { ignoreSecondTap(event); session.stop(); });
+  show.addEventListener('click', () => {
+    if (!example.children.length) example.append(el('p', { className: 'hint', textContent: 'Exemple, avec des prix inventés.' }),
+      el('div', { className: 'answer' }, el('span', { textContent: 'Tout chez Magasin A' }), el('strong', { textContent: '12,27\u00a0€' }), el('span', { textContent: '4 articles sur 4' })),
+      ...[['Œufs plein air', 'x12', '3,30\u00a0€'], ['Lait demi-écrémé', '6 bouteilles', '5,88\u00a0€'], ['Pâtes', '2 paquets', '1,90\u00a0€'], ['Mayonnaise', '1 pot', '1,19\u00a0€']].map(([what, size, price]) =>
+        el('div', { className: 'row' }, el('span', { className: 'row-main' }, el('span', { className: 'row-name', textContent: what }), el('span', { className: 'row-note', textContent: size })), el('span', { className: 'row-price', textContent: price }))));
+    example.hidden = !example.hidden;
+    show.textContent = example.hidden ? 'Voir un exemple' : 'Masquer l’exemple';
+    show.setAttribute('aria-expanded', String(!example.hidden));
+    if (!example.hidden) example.scrollIntoView({ block: 'nearest' });
+  });
+  show.setAttribute('aria-expanded', 'false');
+
+  /** @param {Map<string, {said: string, node: HTMLElement}>} known @param {string} key @param {string} said @param {() => HTMLElement} draw */
+  const keep = (known, key, said, draw) => {
+    const old = known.get(key);
+    if (old?.said === said) return old;
+    const node = old?.node ?? el('li', {}), held = node.contains(document.activeElement);
+    // The line stays: a press that began on it is not lost.
+    node.replaceChildren(draw());
+    if (held) /** @type {HTMLElement | null} */ (node.querySelector('a, button'))?.focus({ preventScroll: true });
+    return { said, node };
+  };
+
+  /** @type {Map<string, {said: string, node: HTMLElement}>} */
+  let failed = new Map();
+  const update = () => {
+    const { items, stores, running, ended, reasons } = session, empty = !items.length, held = bar.contains(document.activeElement) ? document.activeElement : null;
+    const names = shopNames(stores), seen = new Map(items.map(item => [item.id, rowOf(item, session)])), all = [...seen.values()];
+    title.textContent = empty ? 'Où vos courses coûtent-elles le moins cher\u00a0?' : 'Ma liste';
+    lead.textContent = empty ? 'Écrivez votre liste. Les prix viennent de vos magasins.' : `${some(items.length, 'article')} · ${stores.length ? some(stores.length, 'magasin') : 'aucun magasin choisi'}`;
+    name.textContent = empty ? 'Premier article' : 'Ajouter un article';
+    input.placeholder = empty ? 'Par exemple\u00a0: œufs' : 'Lait, pâtes…';
+    add.hidden = empty; start.hidden = show.hidden = !empty; if (!empty) example.hidden = true;
+
+    const lines = new Map(items.map(item => {
+      const row = /** @type {Row} */ (seen.get(item.id)), store = row.store ? names.get(storeId(row.store))?.name ?? row.store.name : '';
+      const note = session.recalled || row.state !== 'new' ? noteOf(row, store) : '';
+      const price = row.cents !== null ? euros(row.cents) : row.state === 'choose' ? 'Choisir' : row.state === 'none' ? 'Changer' : '';
+      const said = JSON.stringify([item.name, row.need, note, price, row.at.slice(0, 10), new Date().toDateString()]);
+      return [item.id, keep(drawn, item.id, said, () => {
+        const line = el('a', { className: 'row', href: `#article=${encodeURIComponent(item.id)}` },
+          el('span', { className: 'row-main' }, el('span', { className: 'row-name' }, item.name, ...(row.need ? [' ', el('small', { textContent: row.need })] : [])),
+            el('span', { className: 'row-note' }, note, ...(row.at && age(row.at).dataset.level !== 'today' ? [' ', age(row.at)] : []))),
+          el('span', { className: 'row-price', textContent: price }));
+        return line;
+      })];
+    }));
+    drawn = lines;
+    place(rows, [...lines.values()].map(({ node }) => node));
+    const open = location.hash.startsWith('#article=') ? decodeURIComponent(location.hash.slice(9)) : '';
+    for (const [id, { node }] of lines) node.firstElementChild?.toggleAttribute('aria-current', id === open);
+
+    // The search: which store, out of how many, and what waits for the visitor.
+    progress.hidden = !running; stop.hidden = !running;
+    const at = !running ? '' : running.store ? `Magasin ${running.shop} sur ${running.shops}\u00a0: ${names.get(storeId(running.store))?.name ?? running.store.name}` : 'Connexion à l’extension…';
+    if (where.textContent !== at) where.textContent = at;
+    if (running && track.children.length !== running.shops) track.replaceChildren(...Array.from({ length: running.shops }, () => el('span', {})));
+    [...track.children].forEach((part, at) => part.toggleAttribute('data-done', !!running && at < running.shop - 1));
+    const missing = running ? [] : stores.filter(store => reasons.has(storeId(store)));
+    failed = new Map(missing.map(store => [storeId(store), keep(failed, storeId(store), JSON.stringify([store.name, reasons.get(storeId(store))]), () => {
+      const again = el('button', { type: 'button', className: 'secondary', textContent: 'Réessayer', ariaLabel: `Réessayer ${store.name}` });
+      again.addEventListener('click', event => { ignoreSecondTap(event); void ask({ stores: [store] }); });
+      return el('div', { className: 'card warn' }, el('div', {}, el('strong', { textContent: `${store.name}\u00a0: prix manquants` }), el('p', { className: 'hint', textContent: searchError(reasons.get(storeId(store)) ?? '') })), again);
+    })]));
+    place(aside, [...failed.values()].map(({ node }) => node));
+    aside.hidden = !missing.length;
+    const refused = running ? '' : WHY[session.refusal] ?? '', done = running ? '' : refused || (ended?.stopped ? 'Recherche arrêtée. Les prix déjà trouvés sont gardés.' : ended && !missing.length ? 'Recherche terminée.' : '') || (session.refused ? 'Votre navigateur refuse d’enregistrer les prix\u00a0: ils partiront avec cette page.' : '');
+    if (said.textContent !== done) said.textContent = done;
+    there.hidden = !refused || !THERE.includes(session.refusal); notice.hidden = !done;
+
+    // One main action: ask for the prices that are missing, otherwise see the answer.
+    const priced = all.filter(({ state }) => state === 'priced').length, todo = !stores.length || session.todo() > 0;
+    search.hidden = empty || !!running || !todo;
+    search.textContent = priced && all.every(({ state }) => state === 'priced' || state === 'choose' || state === 'none') ? 'Mettre à jour les prix' : 'Chercher les prix';
+    answer.hidden = empty || !!running || !priced;
+    answer.className = `${todo ? 'secondary' : 'primary'} list-answer`;
+    typing(); tellGone();
+    // The button that was pressed may have gone: the focus goes to where the search is, then to what comes next.
+    if (held instanceof HTMLElement && !held.getClientRects().length) (running ? progress : answer.getClientRects().length ? answer : title).focus({ preventScroll: true });
+  };
+
+  return {
+    element, bar, update,
+    title: () => (session.items.length ? 'Ma liste' : 'Où acheter sa liste de courses'),
+    open(_, from) {
+      update();
+      // Back from an article: on its line.
+      return from.startsWith('article=') ? link(decodeURIComponent(from.slice(8))) : null;
+    },
+  };
+}

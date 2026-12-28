@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { Article } from '../public/app/basket.js';
 import type { Need } from '../public/app/quantity.js';
 import type { Reference, SeenPrice } from '../public/app/selection.js';
 import { parseUnticked, splitBasket } from '../public/app/split.js';
 import { storeId, type Store } from '../public/app/stores.js';
-import { basketTotals } from '../public/app/totals.js';
+import { basketTotals, type Article } from '../public/app/totals.js';
 
 const store = (key: string): Store => ({ brand: 'auchan', key, channel: 'drive', name: `Magasin ${key}`, address: '1 rue Exemple 75001 Paris',
   distance_km: 1, identification: 'store_id', services: [], searched_from: '75001 Paris' });
@@ -96,6 +95,16 @@ it('a tick changes the split by exactly what it says, in any basket', () => {
       expect([less.cents - more.cents + alone, more.count - less.count]).toEqual([saving, needed]);
     }
   }
+});
+
+it('splits what the totals count: a number of packages of the product that costs the least for a kilogram in each store', () => {
+  const small = reference([seen(a, 1.25, { unit: '2,50 €/kg' }), seen(b, 1.5, { unit: '3,00 €/kg' })]), large = reference([seen(a, 2, { unit: '2,00 €/kg' }), seen(b, 4, { unit: '4,00 €/kg' })]);
+  const rice: Article = { id: 'Riz', name: 'Riz', need: { amount: 2, unit: 'pack' }, references: [small, large] }, basket = [rice, article('Lait', [seen(a, 1), seen(b, 0.5)])];
+  const { parts, cents } = split(basket, [a, b]);
+  // Two large ones in store a cost more than two small ones in store b: the split goes by what is paid.
+  expect(cents).toBe(350);
+  expect(parts.map(({ total, picks }) => [total.store.key, picks.map(({ line }) => [line.article.name, line.reference.id, line.count, line.cents])]).sort())
+    .toEqual([['a', []], ['b', [['Riz', small.id, 2, 300], ['Lait', expect.any(String), 1, 50]]]]);
 });
 
 it('reads the unticked stores again, and nothing else', () => {

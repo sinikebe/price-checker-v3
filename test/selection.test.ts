@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { freshness } from '../public/app/freshness.js';
 import type { Offer, Results } from '../public/app/products.js';
-import { MAX_REFERENCES, addReference, leftOut, observe, parseReferences, referenceId, removeReference, selectionLabel, sortedPrices, tickAll, untickAll, type Reference } from '../public/app/selection.js';
-import { byProduct } from '../public/app/by-product.js';
+import { MAX_REFERENCES, addReference, observe, readReferences, referenceId, sortedPrices, type Reference } from '../public/app/selection.js';
 import { storeId, type Store } from '../public/app/stores.js';
 
 const store = (brand: string, key: string, channel: 'drive' | 'delivery' = 'drive'): Store => ({ brand, key, channel, name: `Magasin ${key}`, address: '1 rue Exemple 75001 Paris',
@@ -36,66 +35,16 @@ describe('naming a reference', () => {
 });
 
 describe('ticking references', () => {
-  it('adds a reference once and removes it', () => {
+  it('adds a reference once', () => {
     const one = addReference([], 'intermarche', offer());
     expect(one).toHaveLength(1);
     expect(addReference(one, 'coursesu', offer({ name: 'Autre libellé' }))).toBe(one);
-    expect(removeReference(one, one[0]!.id)).toEqual([]);
   });
   it('stops at its limit without losing what is ticked', () => {
     let selection: readonly Reference[] = [];
     for (let i = 0; i <= MAX_REFERENCES; i++) selection = addReference(selection, 'auchan', offer({ ean: '', reference: `C${i}` }));
     expect(selection).toHaveLength(MAX_REFERENCES);
     expect(selection[0]?.id).toBe('auchan:C0');
-  });
-  it('counts in French', () => {
-    expect([0, 1, 2].map(selectionLabel)).toEqual(['Aucune référence sélectionnée', '1 référence sélectionnée', '2 références sélectionnées']);
-  });
-});
-
-describe('ticking everything on screen', () => {
-  const own = (reference: string) => offer({ ean: '', reference });
-  const onScreen = (...stores: [Store, Offer[]][]) => {
-    const { shared, alone } = byProduct(stores.map(([store, items]) => ({ store, result: results(items) })));
-    return [...shared, ...alone.flatMap(({ products }) => products)];
-  };
-  const shown = onScreen([inter, [offer({ ean: '3665468403601', available: false, price: null }), offer()]], [u, [offer({ name: 'Autre libellé' })]], [auchan, [own('C1')]]);
-  const many = (count: number, from = 0) => Array.from({ length: count }, (_, i) => own(`C${from + i}`));
-  it('gives what ticking one by one gives, in the order of the screen', () => {
-    let byHand: readonly Reference[] = [];
-    // What several stores show comes first, under the name that the first of them gives it.
-    for (const [brand, item] of [['intermarche', offer()], ['intermarche', offer({ ean: '3665468403601' })], ['auchan', own('C1')]] as const) byHand = addReference(byHand, brand, item);
-    expect(byHand.map(r => r.id)).toEqual(['ean:03560070937059', 'ean:03665468403601', 'auchan:C1']);
-    expect(tickAll([], shown)).toEqual({ selection: byHand, left: 0 });
-  });
-  it('keeps what an earlier search ticked, and returns the same selection when nothing is missing', () => {
-    const earlier = addReference([], 'auchan', own('C99'));
-    const { selection } = tickAll(earlier, shown);
-    expect(selection.map(r => r.id)).toEqual(['auchan:C99', 'ean:03560070937059', 'ean:03665468403601', 'auchan:C1']);
-    const again = tickAll(selection, shown);
-    expect(again.selection).toBe(selection);
-    expect(again.left).toBe(0);
-    expect(untickAll(selection, shown)).toEqual(earlier);
-  });
-  it('stops at the limit and counts what found no room, each product once', () => {
-    const items = many(MAX_REFERENCES + 3);
-    const { selection, left } = tickAll(addReference([], 'intermarche', offer()), onScreen([auchan, items], [store('auchan', 'a2'), items]));
-    expect(selection).toHaveLength(MAX_REFERENCES);
-    expect(left).toBe(4);
-    const full = tickAll(selection, onScreen([auchan, many(2, 1000)]));
-    expect(full.selection).toBe(selection);
-    expect(full.left).toBe(2);
-    // The one that just fits, and what is ticked already, are not left out.
-    expect(tickAll([], onScreen([auchan, many(MAX_REFERENCES)])).left).toBe(0);
-    expect(tickAll(selection, onScreen([auchan, many(5)]))).toEqual({ selection, left: 0 });
-    // Two products that two stores gave the same number are one reference.
-    const same = (name: string) => [offer({ ean: '2000000000015', name })];
-    const twice = onScreen([store('coursesu', 'u1'), same('Rôti de porc')], [store('coursesu', 'u2'), same('Tarte aux pommes')]);
-    expect(twice).toHaveLength(2);
-    expect(tickAll(selection, twice).left).toBe(1);
-  });
-  it('says how many were left out', () => {
-    expect([0, 1, 12].map(leftOut)).toEqual(['', 'La sélection est limitée à 50 références : 1 n’a pas été ajoutée.', 'La sélection est limitée à 50 références : 12 n’ont pas été ajoutées.']);
   });
 });
 
@@ -141,7 +90,7 @@ describe('the prices seen while searching', () => {
     for (let i = 0; i < 200; i++) seen = observe(seen, { ...store('intermarche', `k${i}`), name: 'Même nom' }, results([offer({ price: i + 1 })]));
     expect(seen[0]?.prices).toHaveLength(200);
     expect(sortedPrices(seen[0]!)[0]?.price).toBe(1);
-    expect(parseReferences(JSON.stringify(seen))).toEqual(seen);
+    expect(readReferences(JSON.parse(JSON.stringify(seen)))).toEqual(seen);
     expect(observe(seen, store('intermarche', 'one-more'), results([offer()]))[0]?.prices).toHaveLength(200);
   });
   it('sorts equal prices by store name', () => {
@@ -162,25 +111,25 @@ describe('the prices seen while searching', () => {
 describe('reading the selection back', () => {
   const selection = observe(addReference([], 'intermarche', offer()), inter, results([offer()]));
   it('restores what was saved', () => {
-    expect(parseReferences(JSON.stringify(selection))).toEqual(selection);
+    expect(readReferences(JSON.parse(JSON.stringify(selection)))).toEqual(selection);
   });
   it('keeps a price without its page when that is missing, or is not on the site of the retailer', () => {
     const [reference] = selection, [{ url, ...price }] = reference!.prices as [NonNullable<typeof reference>['prices'][number]];
     expect(url).toBe('https://www.intermarche.com/p');
     for (const other of [undefined, 7, '', 'javascript:alert(1)', 'http://www.intermarche.com/p', 'blob:https://www.intermarche.com/p', 'https://www.intermarche.com.evil.test/p', 'https://x@www.intermarche.com/p', 'https://www.coursesu.com/p', `${url}?${'x'.repeat(2000)}`, `${url}/${'é'.repeat(1900)}`]) {
-      expect(parseReferences(JSON.stringify([{ ...reference, prices: [{ ...price, url: other }] }]))[0]?.prices, String(other)).toEqual([price]);
+      expect(readReferences(JSON.parse(JSON.stringify([{ ...reference, prices: [{ ...price, url: other }] }])))[0]?.prices, String(other)).toEqual([price]);
     }
-    expect(parseReferences(JSON.stringify([{ ...reference, prices: [{ ...price, store: 'i1', url }] }]))[0]?.prices[0]).not.toHaveProperty('url');
+    expect(readReferences(JSON.parse(JSON.stringify([{ ...reference, prices: [{ ...price, store: 'i1', url }] }])))[0]?.prices[0]).not.toHaveProperty('url');
   });
   it('drops what it cannot read, field by field, and copies nothing else', () => {
-    for (const raw of [null, 'oops', '{}', '[null, 1, {"id":"x"}]']) expect(parseReferences(raw)).toEqual([]);
+    for (const raw of ['null', '{}', '[null, 1, {"id":"x"}]']) expect(readReferences(JSON.parse(raw))).toEqual([]);
     const [reference] = selection, [price] = reference!.prices;
     for (const bad of [{ price: 0 }, { price: '1' }, { price: -1 }, { at: 'hier' }, { channel: 'store' }, { store: '' }, { area: undefined }, { catalogue: 1 }]) {
-      expect(parseReferences(JSON.stringify([{ ...reference, prices: [{ ...price, ...bad }] }]))[0]?.prices, JSON.stringify(bad)).toEqual([]);
+      expect(readReferences(JSON.parse(JSON.stringify([{ ...reference, prices: [{ ...price, ...bad }] }])))[0]?.prices, JSON.stringify(bad)).toEqual([]);
     }
-    expect(JSON.stringify(parseReferences(JSON.stringify([{ ...reference, cookie: 'private' }, reference])))).toBe(JSON.stringify(selection));
+    expect(JSON.stringify(readReferences(JSON.parse(JSON.stringify([{ ...reference, cookie: 'private' }, reference]))))).toBe(JSON.stringify(selection));
     const many = Array.from({ length: MAX_REFERENCES + 5 }, (_, i) => ({ ...reference, id: `auchan:C${i}` }));
-    expect(parseReferences(JSON.stringify(many))).toHaveLength(MAX_REFERENCES);
+    expect(readReferences(JSON.parse(JSON.stringify(many)))).toHaveLength(MAX_REFERENCES);
   });
 });
 

@@ -1,0 +1,49 @@
+/* « Où acheter » and « Mes courses » */
+.where-said:empty { display: none; }
+.where-answer { overflow-wrap: anywhere; }
+/* On the colour of the answer, how old a price is reads in its words. */
+.where-answer .fresh { white-space: normal; }
+.where-answer .fresh::before { background: currentColor; }
+.where-own { margin-top: -0.5rem; }
+
+/* A way to buy: its line unfolds what is bought where. */
+.where-row > summary { font-weight: 400; color: var(--text); cursor: pointer; }
+.where-row > summary::before { order: 3; color: var(--muted); }
+.where-rows .row-price { white-space: nowrap; }
+.where-rows .row-name, .where-rows .row-note { overflow-wrap: anywhere; }
+.where-rows .row > .plain { flex: none; }
+.where-detail { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.25rem 0.25rem 0.75rem; }
+.where-row .where-detail { padding-inline: 0.75rem; }
+.where-trips { display: flex; flex-direction: column; }
+.where-store { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.75rem; padding-top: 0.5rem; }
+.where-line { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0.35rem 0; border-top: 1px solid var(--line); }
+.where-line > :first-child { flex: 1; min-width: 0; }
+.where-what { display: flex; flex-direction: column; line-height: 1.35; }
+.where-what .hint, .where-line > .hint { overflow-wrap: anywhere; }
+.where-line > .hint { text-align: end; }
+.where-seen { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-size: var(--small); color: var(--muted); }
+.where-price { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: var(--body); font-weight: 700; white-space: nowrap; color: var(--text); text-decoration: none; }
+.where-price[href] { color: var(--accent); text-decoration: underline; text-underline-offset: 0.2em; }
+/* As high as a finger, without making the line higher: the age of the price stands right under it. */
+.where-line .where-price { align-items: flex-end; padding-top: 0.75rem; margin-top: -0.5rem; }
+.where-fix { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 600; overflow-wrap: anywhere; }
+/* A link in a sentence, as easy to press as a button. */
+.where-check { display: inline-block; padding: 0.75rem 0; margin: -0.75rem 0; font-weight: 600; }
+
+/* The stores of the split, each with its box. */
+.where-choose { border-top: 1px solid var(--line); }
+.where-box { display: flex; align-items: center; gap: 0.75rem; min-height: 3rem; padding: 0.25rem 0; cursor: pointer; }
+.where-box .row-main { line-height: 1.35; }
+.where-notes { display: flex; flex-direction: column; gap: 0.35rem; }
+
+/* « Mes courses »: big lines to tick, that stay in place once ticked. */
+.where-back { align-self: flex-start; margin: -0.75rem 0; }
+.where-shops, .where-shop { display: flex; flex-direction: column; }
+.where-shops { gap: 1.5rem; }
+.where-shop { gap: 0.25rem; }
+.where-shop > .stack { margin-top: 0.5rem; }
+.where-item { padding-block: 0; }
+.where-tick { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 0.75rem; min-height: 3.5rem; padding: 0.5rem 0; cursor: pointer; }
+.where-tick .row-name, .where-tick .row-note { overflow-wrap: anywhere; }
+.where-item[data-done] { background: var(--surface); }
+.where-item[data-done] :is(.row-name, .row-note) { text-decoration: line-through; color: var(--muted); }
