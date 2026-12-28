@@ -39,7 +39,8 @@
           <li>Extrayez le ZIP et gardez le dossier sur votre appareil.</li>
           <li>Copiez dans la barre d’adresse <code>chrome://extensions</code> pour Chrome, ou <code>edge://extensions</code> pour Edge.</li>
           <li>Activez le <strong>mode développeur</strong>, cliquez sur <strong>Charger l’extension non empaquetée</strong> et choisissez le dossier <code>extension</code>.</li>
-          <li>Rechargez cette page et vérifiez la connexion. Les mises à jour du ZIP s’installent de la même façon.</li>
+          <li>Si vous avez chargé un nouveau dossier pour une mise à jour, désactivez l’ancienne copie de Price Checker sur la page des extensions.</li>
+          <li>Rechargez cette page et vérifiez la connexion.</li>
         </ol>
         <p id="preview-address" hidden>Dans le menu de l’extension chargée depuis le ZIP, collez <code id="preview-origin"></code>, cliquez sur <strong>Autoriser cette adresse</strong>, puis confirmez et rechargez cette page.</p>
         <p>Pour un essai sur Vivaldi Android, suivez <a href="https://help.vivaldi.com/android/android-tools/extensions-on-android/">les instructions de Vivaldi</a>. Le parcours reste à valider sur un téléphone.</p>
@@ -66,6 +67,7 @@
       </ol>
       <details>
         <summary>Vérifier la reprise d’une recherche manuelle</summary>
+        <p>La bêta du Chrome Web Store permet cet essai sur dev. Si vous utilisez un ZIP de test, vérifiez que le menu de l’extension propose l’option ci-dessous.</p>
         <ol class="steps">
           <li>Dans le menu de l’extension, cochez <strong>Mémoriser mes recherches sur ces sites</strong>.</li>
           <li>Sur le site de l’enseigne, recherchez un produit que Price Checker n’a pas encore cherché aujourd’hui, dans le magasin choisi. Ouvrez les détails du magasin si son identité reste masquée.</li>
