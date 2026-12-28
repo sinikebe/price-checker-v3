@@ -1,7 +1,7 @@
 import { SELF, evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { BLOCK, FREE, KEPT_MS, LAST, WEIGHT, nameOf, ownerKey, type SharedItem } from "../src/shared-list";
+import { BLOCK, FREE, KEPT_MS, LAST, MAX_LIST, WEIGHT, nameOf, ownerKey, type SharedItem, type SharedStore } from "../src/shared-list";
 
 const DAY_MS = 86_400_000, LIMIT = env.SHARED_ROWS_A_DAY, MOST = Math.floor(LIMIT * (1 - LAST));
 /** The rows that the weight of a list costs. */
@@ -15,6 +15,10 @@ afterAll(() => { vi.useRealTimers(); });
 let keys = 0;
 const newKey = () => `${keys++}`.padStart(32, "k");
 const item = (id: string, more: Partial<SharedItem> = {}): SharedItem => ({ id, pos: 1, name: `article ${id}`, words: [], need: null, picks: null, taken: null, ...more });
+const price = (store: string, more: object = {}) => ({ store, price: 1.5, unit: "€/kg", at: "2031-01-01T08:00:00.000Z", ...more });
+const pick = (id: string, more: object = {}) => ({ id, name: `Product ${id}`, brand: "Brand", quantity: "1 kg", prices: [price("s1")], ...more });
+const store = (key: string, more: Partial<SharedStore> = {}): SharedStore => ({ brand: "brand", channel: "drive", key, name: `Store ${key}`, address: "1 rue des Tests",
+  identification: "store_id", area: { city: "Ville", postcode: "75001" }, ...more });
 const budget = () => exports.Budget.getByName("budget");
 const listOf = async (key: string) => exports.SharedList.getByName(await nameOf(key));
 
@@ -114,7 +118,7 @@ describe("the budget of rows", () => {
     // The creation of 100 articles: the table, the row and the alarm of the list; the table and the row of the Budget.
     const items = Array.from({ length: 100 }, (_, at) => item(`a${at}`, { pos: at }));
     expect((await post({ owner, items })).status).toBe(201);
-    let heavy = weight(items);
+    let heavy = weight({ items, stores: [] });
     expect(heavy).toBeGreaterThan(0);
     expect(account(writes)).toEqual({ written: 4 + 3, charged: BLOCK + 3, list: 4 });
     // Nothing is lost during a day: what was charged is what was written, what the list weighs and what it may still write.
@@ -134,7 +138,7 @@ describe("the budget of rows", () => {
     }
     let { written, charged, list: rows } = account(writes);
     expect(rows).toBe(4 + 120);
-    expect(heavy).toBeGreaterThan(weight(items));
+    expect(heavy).toBeGreaterThan(weight({ items, stores: [] }));
     expect(charged).toBe(written + heavy + await paid(list));
     expect((await spent()).rows).toBe(charged);
 
@@ -218,25 +222,34 @@ describe("the budget of rows", () => {
     newDay();
     const picks = Array(10).fill({ id: "p".repeat(60), name: "é".repeat(60), brand: "b".repeat(20), quantity: "1 kg" });
     const items = Array.from({ length: 100 }, (_, at) => item(`a${at}`, { picks })), owner = newKey(), key = await ownerKey(owner), list = await listOf(key), writes: Write[] = [];
-    // A new day: nothing was charged yet.
-    const heavy = weight(items), from = 0, blocks = Math.ceil((4 + heavy) / BLOCK) * BLOCK;
+    // What is kept: the articles, their products in the shape of today, and no store.
+    const heavy = weight({ items: items.map(one => ({ ...one, picks: { chosen: true, list: picks.map(product => ({ ...product, prices: [] })) } })), stores: [] });
+    const blocks = Math.ceil((4 + heavy) / BLOCK) * BLOCK;
     expect(heavy).toBeGreaterThan(80);
     await watch(budget(), writes, false);
     await watch(list, writes, true);
     expect((await post({ owner, items })).status).toBe(201);
-    // Never less than the rows really written: those, the weight, and what the list may still write.
+    expect(weight(await stored(list))).toBe(heavy);
+    // Never less than the rows really written: those, the weight, and what the list may still write. A new day: nothing was charged before.
     expect(account(writes).list).toBe(4);
-    expect((await spent()).rows - from).toBe(blocks + 1);
+    expect((await spent()).rows).toBe(blocks + 1);
     expect(await paid(list)).toBe(blocks - 4 - heavy);
 
     const device = await connect(await nameOf(key), key), left = await paid(list), more = item("more", { picks });
     // Lighter, or no heavier: the row only.
     expect((await device.change(1, { op: "del", id: "a0" }, { op: "del", id: "a2" }, { op: "set", id: "a1", fields: { picks: null } })).gone).toEqual(["a0", "a2"]);
-    expect(await paid(list)).toBe(left - 1);
-    // Heavier: the row, and each 2 000 bytes that it grew by.
-    const grown = weight(JSON.parse(await stored(list)).concat(more, { ...more, id: "more2" })) - weight(await stored(list));
-    expect(grown).toBeGreaterThan(0);
-    expect((await device.change(2, { op: "put", item: more }, { op: "put", item: { ...more, id: "more2" } })).type).toBe("changed");
+    expect((await paid(list) - left + 1 + BLOCK) % BLOCK).toBe(0);
+    // Heavier, by articles or by stores: the row, and each 2 000 bytes that it grew by.
+    let grown = 0, now = weight(await stored(list));
+    const stores = Array.from({ length: 20 }, (_, at) => store(`s${at}`, { address: "é".repeat(300) }));
+    for (const changes of [[{ op: "put", item: more }, { op: "put", item: { ...more, id: "more2" } }], [{ op: "stores", stores }]]) {
+      expect((await device.change(2, ...changes)).type).toBe("changed");
+      const after = weight(await stored(list));
+      expect(after).toBeGreaterThan(now);
+      [grown, now] = [grown + after - now, after];
+    }
+    // The same stores again: nothing.
+    expect(await device.change(3, { op: "stores", stores })).toEqual({ type: "changed", items: [], gone: [], n: 3 });
     const { written, charged } = account(writes);
     expect([charged, charged]).toEqual([(await spent()).rows, written + heavy + grown + await paid(list)]);
   });
@@ -336,16 +349,26 @@ describe("the socket of a list", () => {
   it("refuses a whole message for one change that is not as it should be", async () => {
     newDay();
     const { key, name } = await shared([item("a")]), device = await connect(name, key);
-    const good = item("b"), pick = { id: "p", name: "Product", brand: "", quantity: "1 kg" };
+    const good = item("b"), old = { id: "p", name: "Product", brand: "", quantity: "1 kg" }, one = pick("p"), picks = (...list: unknown[]) => ({ ...good, picks: { chosen: true, list } });
+    const prices = (...all: unknown[]) => picks({ ...one, prices: all }), stores = (...all: unknown[]) => ({ op: "stores", stores: all });
     const badItems: unknown[] = [null, "b", [good], { ...good, id: "" }, { ...good, id: "x".repeat(61) }, { ...good, id: 1 }, { ...good, pos: "1" }, { ...good, pos: null },
       { ...good, name: "x" }, { ...good, name: "x".repeat(81) }, { ...good, words: "ab" }, { ...good, words: ["a"] }, { ...good, words: [1] }, { ...good, words: Array(6).fill("ab") },
       { ...good, words: ["x".repeat(101)] }, { ...good, need: {} }, { ...good, need: { amount: "1", unit: "kg" } }, { ...good, need: { amount: 1, unit: "x".repeat(11) } },
-      { ...good, need: [] }, { ...good, picks: [] }, { ...good, picks: {} }, { ...good, picks: Array(11).fill(pick) }, { ...good, picks: [{ ...pick, brand: null }] },
-      { ...good, picks: [{ ...pick, name: "x".repeat(201) }] }, { ...good, picks: [null] }, { ...good, taken: 5 }, { ...good, taken: "x".repeat(41) },
-      { id: "b", pos: 1, name: "bb", words: [] }, { ...good, picks: Array(10).fill({ ...pick, name: '"'.repeat(200), brand: '"'.repeat(100), quantity: '"'.repeat(100) }) }];
+      { ...good, need: [] }, { ...good, picks: [] }, { ...good, picks: {} }, { ...good, picks: Array(11).fill(old) }, { ...good, picks: [{ ...old, brand: null }] },
+      { ...good, picks: [{ ...old, name: "x".repeat(201) }] }, { ...good, picks: [null] }, { ...good, picks: "p" }, { ...good, picks: { list: [one] } }, { ...good, picks: { chosen: 1, list: [one] } },
+      { ...good, picks: { chosen: true } }, picks(), picks(...Array(11).fill(one)), picks(null), picks(old), picks({ ...one, id: "x".repeat(61) }), picks({ ...one, quantity: 1 }),
+      picks({ ...one, holds: [] }), picks({ ...one, holds: { g: "1" } }), picks({ ...one, holds: { piece: null } }), picks({ ...one, prices: {} }), prices(...Array(21).fill(price("s"))),
+      prices(null), prices({ ...price("s"), store: 1 }), prices(price("x".repeat(1201))), prices(price("s", { price: "1" })), prices({ store: "s", unit: "", at: "" }),
+      prices(price("s", { unit: "x".repeat(101) })), prices(price("s", { at: "x".repeat(41) })), prices(price("s", { at: 5 })), prices(price("s", { url: "x".repeat(501) })),
+      prices(price("s", { url: null })), prices(price("s", { catalogue: false })), prices(price("s", { catalogue: "true" })), { ...good, taken: 5 }, { ...good, taken: "x".repeat(41) },
+      { id: "b", pos: 1, name: "bb", words: [] }, picks(...Array(10).fill({ ...one, prices: Array(20).fill(price("s", { url: "x".repeat(60) })) }))];
     const bad: unknown[] = [...badItems.map(value => ({ op: "put", item: value })), null, "del", {}, { op: "other", id: "a" }, { op: "del" }, { op: "del", id: 1 }, { op: "del", id: "" },
       { op: "set", id: "a" }, { op: "set", id: "a", fields: [] }, { op: "set", id: 1, fields: {} }, { op: "set", id: "a", fields: { name: "" } }, { op: "set", id: "a", fields: { pos: null } },
-      { op: "set", id: "a", fields: { words: [""] } }, { op: "put" }];
+      { op: "set", id: "a", fields: { words: [""] } }, { op: "put" }, { op: "set", id: "a", fields: { picks: { chosen: true, list: [] } } },
+      { op: "stores" }, { op: "stores", stores: {} }, stores(null), stores(...Array(21).fill(store("s"))), stores({ ...store("s"), brand: "x".repeat(41) }), stores({ ...store("s"), channel: "shop" }),
+      stores({ ...store("s"), key: "x".repeat(1001) }), stores({ ...store("s"), name: 5 }), stores({ ...store("s"), address: "x".repeat(301) }), stores({ ...store("s"), identification: "other" }),
+      stores({ ...store("s"), area: undefined }), stores({ ...store("s"), area: {} }), stores({ ...store("s"), area: { city: "Ville", postcode: "7500" } }),
+      stores({ ...store("s"), area: { city: "Ville", postcode: "75001\n" } }), stores({ ...store("s"), area: { city: "x".repeat(101), postcode: "75001" } }), stores({ ...store("s"), area: [] })];
     for (const [n, change] of bad.entries()) {
       expect([await device.change(n, { op: "put", item: item("c") }, change), change]).toEqual([{ type: "refused", n, reason: "invalid" }, change]);
     }
@@ -365,8 +388,10 @@ describe("the socket of a list", () => {
   it("keeps only what it knows of an article, whatever the keys", async () => {
     newDay();
     const { key, name } = await shared([item("a")]), device = await connect(name, key);
-    const full = item("__proto__", { need: { amount: 1.5, unit: "kg" }, picks: [{ id: "p", name: "Product", brand: "Brand", quantity: "1 kg" }], taken: "2031-01-01T08:00:00.000Z", words: ["other"] });
-    device.say(`{"type":"change","n":1,"__proto__":{"type":"stop"},"changes":[{"op":"put","item":${JSON.stringify({ ...full, more: 1, need: { ...full.need, more: 1 }, picks: [{ ...full.picks![0], more: 1 }] })
+    const full = item("__proto__", { need: { amount: 1.5, unit: "kg" }, picks: { chosen: false, list: [pick("p", { holds: { g: 500, piece: 2 }, prices: [price("s1", { url: "https://example.com/p", catalogue: true }), price("s2", { price: null })] })] },
+      taken: "2031-01-01T08:00:00.000Z", words: ["other"] });
+    const kept = full.picks as { chosen: boolean; list: { holds: object; prices: object[] }[] };
+    device.say(`{"type":"change","n":1,"__proto__":{"type":"stop"},"changes":[{"op":"put","item":${JSON.stringify({ ...full, more: 1, need: { ...full.need, more: 1 }, picks: { ...kept, more: 1, list: [{ ...kept.list[0], more: 1, holds: { ...kept.list[0].holds, kg: 1 }, prices: kept.list[0].prices.map(one => ({ ...one, more: 1, distance_km: 3 })) }] } })
       .replace('"more":1', '"__proto__":{"pos":9},"constructor":1,"toString":2')}},{"op":"put","item":${JSON.stringify(item("constructor"))}}]}`);
     expect(await device.next()).toEqual({ type: "changed", items: [full, item("constructor")], gone: [], n: 1 });
     device.say('{"type":"change","n":2,"changes":[{"op":"set","id":"__proto__","fields":{"__proto__":{"pos":9},"id":"z","more":1,"pos":3}},{"op":"set","id":"toString","fields":{"pos":3}}]}');
@@ -538,4 +563,93 @@ describe("the socket of a list", () => {
     for (let n = 0; n < 20; n++) expect((await post({ owner: newKey(), items: [] })).status).toBe(429);
     expect([cost(writes).calls, (await spent()).rows]).toEqual([2, total]);
   }, 60_000);
+
+  it("shares the stores: given at the hello, replaced as a whole, told to everybody when they change", async () => {
+    newDay();
+    const owner = newKey(), key = await ownerKey(owner), name = await nameOf(key), first = [store("s1"), store("s2", { channel: "delivery", identification: "delivery_area", area: null })];
+    expect((await post({ owner, items: [item("a")], stores: [{ ...first[0], searched_from: "home", distance_km: 3, area: { ...first[0]!.area, more: 1 } }, first[1]] })).status).toBe(201);
+    for (const stores of [null, {}, [null], Array(21).fill(store("s"))]) expect((await post({ owner: newKey(), items: [], stores })).status).toBe(400);
+    const device = await connect(name), other = await connect(name, key);
+    device.say({ type: "hello", key });
+    // Only what the contract names is kept: nothing tells where the stores were looked for from.
+    expect(await device.next()).toEqual({ type: "list", items: [item("a")], stores: first });
+    const next = [store("s3"), store("s1")];
+    expect(await device.change(1, { op: "stores", stores: [] }, { op: "put", item: item("b") }, { op: "stores", stores: next })).toEqual({ type: "changed", items: [item("b")], gone: [], stores: next, n: 1 });
+    expect(await other.next()).toEqual({ type: "changed", items: [item("b")], gone: [], stores: next });
+    // Articles alone: the stores are not told again. The same stores: nothing happened.
+    expect(await device.change(2, { op: "del", id: "b" })).toEqual({ type: "changed", items: [], gone: ["b"], n: 2 });
+    expect(await other.next()).toEqual({ type: "changed", items: [], gone: ["b"] });
+    expect(await device.change(3, { op: "stores", stores: [] }, { op: "stores", stores: next })).toEqual({ type: "changed", items: [], gone: [], n: 3 });
+    expect(await device.change(4, { op: "stores", stores: [] })).toEqual({ type: "changed", items: [], gone: [], stores: [], n: 4 });
+    expect(await other.next()).toEqual({ type: "changed", items: [], gone: [], stores: [] });
+  });
+
+  it("reads and changes a list that the first version saved, and hears a page of the first version", async () => {
+    newDay();
+    const former = { id: "p1", name: "Product p1", brand: "Brand", quantity: "1 kg" }, olds = [item("a", { picks: [former] }), item("b", { pos: 2 })];
+    const { key, name } = await shared(), stub = await listOf(key);
+    // The row as the first version wrote it: the array of the articles, products as arrays.
+    await runInDurableObject(stub, (_, state) => { state.storage.sql.exec("UPDATE list SET items = ?", JSON.stringify(olds)); });
+    await evictDurableObject(stub);
+    const before = await paid(stub), device = await connect(name), page = await connect(name, key);
+    device.say({ type: "hello", key });
+    // Given as it is, and nothing written for it.
+    expect(await device.next()).toEqual({ type: "list", items: olds, stores: [] });
+    expect([await paid(stub), await stored(stub)]).toEqual([before, JSON.stringify(olds)]);
+    // It takes stores and prices like any other.
+    const priced = { chosen: true, list: [pick("p1", { prices: [price("s1"), price("s2")] }), pick("p2")] };
+    expect(await device.change(1, { op: "stores", stores: [store("s1")] }, { op: "set", id: "a", fields: { picks: priced } }))
+      .toEqual({ type: "changed", items: [item("a", { picks: priced })], gone: [], stores: [store("s1")], n: 1 });
+    expect((await page.next()).stores).toEqual([store("s1")]);
+    expect(JSON.parse(await stored(stub))).toEqual({ items: [item("a", { picks: priced }), olds[1]], stores: [store("s1")] });
+    // A page of the first version: its products are arrays, always a choice, and it knows neither prices nor stores. The prices
+    // of the products that it keeps stay, and so do the stores.
+    const told = { chosen: true, list: [{ ...former, name: "Renamed", prices: priced.list[0]!.prices }, { id: "p3", name: "Product p3", brand: "", quantity: "", prices: [] }] };
+    expect(await page.change(1, { op: "put", item: item("a", { picks: [{ ...former, name: "Renamed" }, { id: "p3", name: "Product p3", brand: "", quantity: "" }] }) },
+      { op: "set", id: "b", fields: { taken: "2031" } })).toEqual({ type: "changed", items: [item("a", { picks: told }), item("b", { pos: 2, taken: "2031" })], gone: [], n: 1 });
+    expect(await device.next()).toEqual({ type: "changed", items: [item("a", { picks: told }), item("b", { pos: 2, taken: "2031" })], gone: [] });
+    // The same again from that page changes nothing, and a list that it creates has no stores.
+    expect(await page.change(2, { op: "set", id: "a", fields: { picks: [{ ...former, name: "Renamed" }, { id: "p3", name: "Product p3", brand: "", quantity: "" }] } }))
+      .toEqual({ type: "changed", items: [], gone: [], n: 2 });
+    const late = await connect(name);
+    late.say({ type: "hello", key });
+    expect(await late.next()).toEqual({ type: "list", items: [item("a", { picks: told }), item("b", { pos: 2, taken: "2031" })], stores: [store("s1")] });
+  });
+
+  it("holds the heaviest list, charged for what it weighs, and no more than a row can", async () => {
+    newDay();
+    const owner = newKey(), key = await ownerKey(owner), name = await nameOf(key), stub = await listOf(key), writes: Write[] = [];
+    await watch(budget(), writes, false);
+    await watch(stub, writes, true);
+    expect((await post({ owner, items: [] })).status).toBe(201);
+    const device = await connect(name, key);
+    // An article as long as one may be, in characters of three bytes.
+    const product = (at: number) => pick(`${at}`.padEnd(60, "€"), { name: "€".repeat(200), brand: "€".repeat(100), quantity: "€".repeat(100), holds: { g: 1, ml: 1, piece: 1 },
+      prices: Array.from({ length: 9 }, (_, shop) => price(`${shop}`.padEnd(40, "€"), { unit: "€/kg", url: `https://example.com/${"€".repeat(480)}`.slice(0, 378 + (at ? 0 : 93 + (shop ? 0 : 1))), catalogue: true })) });
+    const heaviest = (id: string) => item(id.padEnd(60, "€"), { name: "€".repeat(80), words: Array(5).fill("€".repeat(100)), need: { amount: 1.5, unit: "kg" },
+      picks: { chosen: true, list: Array.from({ length: 2 }, (_, at) => product(at)) }, taken: "2031-01-01T08:00:00.000Z" });
+    expect(JSON.stringify(heaviest("0")).length).toBe(12_000);
+    expect((await device.change(0, { op: "put", item: { ...heaviest("0"), name: "€".repeat(79) } })).type).toBe("changed");
+    expect(await device.change(0, { op: "put", item: { ...heaviest("0"), words: [...heaviest("0").words.slice(1), "€".repeat(99) + "\u0000"] } })).toEqual({ type: "refused", n: 0, reason: "invalid" });
+    const stores = Array.from({ length: 20 }, (_, at) => store(`${at}`.padEnd(1000, "€"), { name: "€".repeat(250), address: "€".repeat(300), brand: "€".repeat(40), area: { city: "€".repeat(100), postcode: "75001" } }));
+    expect((await device.change(0, { op: "stores", stores })).stores).toHaveLength(20);
+    let n = 1, held = 1, refused = "";
+    for (; n < 100 && !refused; n += 5) {
+      const answer = await device.change(n, ...Array.from({ length: 5 }, (_, at) => ({ op: "put", item: heaviest(`${n + at}`) })));
+      if (answer.type === "changed") held += 5; else refused = answer.reason;
+    }
+    // A hundred of them would weigh more than a row holds: the list stops before, and what it holds is still there to read.
+    expect(refused).toBe("many");
+    const text = await stored(stub), size = new TextEncoder().encode(text).byteLength, { written, charged } = account(writes);
+    expect(size).toBeLessThanOrEqual(MAX_LIST);
+    expect(size).toBeGreaterThan(MAX_LIST - 5 * 36_000);
+    expect(charged).toBe(written + weight(text) + await paid(stub));
+    await evictDurableObject(stub);
+    const reader = await connect(name);
+    reader.say({ type: "hello", key });
+    const list = await reader.next();
+    expect([list.items.length, list.stores.length, JSON.stringify(list).length > 200_000]).toEqual([held, 20, true]);
+    // Lighter changes still pass.
+    expect((await device.change(n, { op: "set", id: heaviest("1").id, fields: { taken: null } }, { op: "stores", stores: [] })).type).toBe("changed");
+  });
 });
