@@ -40,7 +40,7 @@ est activée dans le menu de l’extension. [Confidentialité de l’extension](
 
 Choix faits jusqu'ici :
 
-- **Pas de compte.** La liste, les magasins et les prix trouvés restent sur l'appareil (`localStorage`, IndexedDB). Une liste que l'on choisit de partager est aussi gardée sur le serveur, sans prix ni magasins.
+- **Pas de compte.** La liste, les magasins et les prix trouvés restent sur l'appareil (`localStorage`, IndexedDB). Une liste que l'on choisit de partager est aussi gardée sur le serveur, avec les produits retenus, leurs prix et les magasins choisis.
 - **Pas de framework ni de bundler pour le site.** Les pages sont du HTML, du CSS et des modules JavaScript ; un script insère le footer et sa version, puis génère le manifeste hors ligne avant de servir les fichiers. Les types JSDoc sont vérifiés par `npm run typecheck`.
 - **Base de données :** une petite base SQLite par liste partagée (Durable Object), et rien d'autre.
 

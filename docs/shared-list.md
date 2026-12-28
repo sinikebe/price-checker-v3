@@ -12,10 +12,13 @@ pris arrivent chez les autres en direct. L’issue de départ est la [#42](https
 
 ## Ce qui est partagé
 
-- **Partagé :** les articles (nom, autres mots, quantité, place), les produits que le visiteur a **choisis** (nom, marque,
-  emballage, dix au plus par article) et ce qui est pris.
-- **Jamais partagé :** les prix, les magasins, la commune, les résultats des recherches, les fiches, et les produits que le site ne
-  fait que proposer : ils dépendent des magasins de chacun.
+- **Partagé :** les articles (nom, autres mots, quantité, place), les produits retenus, choisis ou proposés par le site (nom, marque,
+  emballage, dix au plus par article), leur dernier prix dans chaque magasin choisi avec sa date et le lien vers la page du produit,
+  les magasins choisis (nom et adresse, ou commune livrée), et ce qui est pris.
+- **Jamais partagé :** l’adresse ou la commune tapée pour chercher les magasins, ni la distance de chacun, qui pourraient dire où l’on
+  habite ; les résultats complets des recherches ; les fiches.
+- **Pour ne pas chercher deux fois.** Qui a fait la recherche donne ses prix aux autres : « Où acheter » marche chez eux sans extension.
+  Tous ceux qui partagent une liste ont donc les mêmes magasins : en retirer un le retire pour tous, et l’écran « Magasins » le dit.
 - **Dit avant.** Rien ne part avant « Créer le lien », et l’écran dit ce qui partira. Le serveur peut lire la liste : elle n’est
   pas chiffrée de bout en bout.
 - **90 jours.** Une liste que personne n’ouvre pendant 90 jours est effacée du serveur.
@@ -31,7 +34,7 @@ historique, comme toute adresse ouverte : une page ne peut pas l’empêcher.
   sans retour possible : qui a le lien ne peut ni arrêter la liste, ni la recréer une fois arrêtée. Si les données de cet appareil sont
   effacées, le partage ne s’arrête plus que par l’oubli après 90 jours.
 - **Arrêter ou quitter** laisse à chacun une copie de la liste. Un nouveau partage a un nouveau lien.
-- **Rejoindre met sa propre liste de côté** sur l’appareil. On la retrouve en quittant le partage. Si une liste
+- **Rejoindre met sa propre liste de côté** sur l’appareil, avec ses magasins. On la retrouve en quittant le partage. Si une liste
   attend déjà, elle reste, avec ce que le visiteur a ajouté depuis à la copie d’un ancien partage : rien ne se perd. Qui partage déjà
   sa liste doit d’abord arrêter ce partage : l’appareil perdrait sinon le moyen de le faire.
 - L’adresse du serveur ne contient que l’empreinte SHA-256 de la clé, qui ne permet pas de la retrouver. La clé ne passe que dans
@@ -44,6 +47,10 @@ est à envoyer : il n’y a pas de file d’attente à tenir, et le travail hors
 
 - **La dernière modification gagne, champ par champ.** Deux personnes qui changent l’une le nom, l’autre la quantité, ont les deux.
 - **Une suppression l’emporte** sur une modification du même article.
+- **Un choix l’emporte sur une proposition.** Ce que le site propose sur un appareil qui cherche ne remplace pas ce que quelqu’un a choisi.
+- **Un prix ne fait que rajeunir.** Pour chaque produit et chaque magasin, le plus récent reste, d’où qu’il vienne.
+- **Pendant une recherche de prix**, les changements partent toutes les 5 secondes au plus, puis une fois à la fin. La page qui cherche
+  reste connectée même cachée.
 - **Deux articles du même nom** ne font qu’un, comme dans une liste seule : le premier reste.
 - **Une modification n’est oubliée qu’une fois confirmée** par le serveur. Coupure, rechargement ou onglet fermé : elle repart.
 - **Une page connectée par navigateur, toujours une page visible.** Elle prend la place dès qu’elle s’affiche, même à un onglet que le
@@ -73,7 +80,7 @@ le nombre d’articles touchés. L’objet dort entre deux messages, sans couper
 - **Une réserve de 5 %** sert seulement à arrêter un partage, un jour plein. Si elle est épuisée aussi, il faut réessayer le lendemain.
 - **Une connexion compte pour une requête**, quel que soit le nombre de changements. Un appareil hors connexion attend de plus en
   plus longtemps entre deux essais.
-- **Limites :** 100 articles, 20 pages connectées à la fois. Quand il n’y a plus de place, celle qui n’a rien dit depuis le plus longtemps la
+- **Limites :** 100 articles, 20 magasins, 20 pages connectées à la fois. Quand il n’y a plus de place, celle qui n’a rien dit depuis le plus longtemps la
   laisse, si elle dort depuis plus de cinq minutes.
 - **Une adresse qui ne mène à rien n’écrit rien.** Une clé fausse et une liste inconnue ont la même réponse.
 - **Previews :** chaque Preview, `dev` compris, a ses propres listes, effacées avec elle.
@@ -88,4 +95,7 @@ le nombre d’articles touchés. L’objet dort entre deux messages, sans couper
 - Une page gardée hors ligne d’une version précédente ne comprend pas le lien avant sa mise à jour.
 - Une fois une version avec les objets durables en production, Cloudflare ne permet pas de revenir à une version d’avant par un
   simple retour arrière : il faut déployer une correction.
+- Un prix de livraison dit pour quelle commune il vaut. Celui d’une autre commune que celle du magasin partagé n’est ni envoyé, ni gardé.
+- Un article « à choisir » se choisit sur l’appareil qui a cherché : les autres ne reçoivent que les produits retenus, et le disent
+  sur la page de l’article.
 - Pas encore essayé : un vrai téléphone, Safari, Firefox, et un grand nombre de listes à la fois.

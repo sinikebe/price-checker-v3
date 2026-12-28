@@ -25,15 +25,16 @@ export function brandOf(id) { try { const [brand] = JSON.parse(id); return typeo
 /** Where a store delivers, as it is kept with its prices; empty when it does not say. @param {Store} store */
 export function areaOf({ delivery_area: area }) { return area ? `${area.postcode} ${area.city}` : ''; }
 /** Validate and copy only public fields used by the app. No merchant-specific extraction here.
- * @param {unknown} value @param {string} brand @param {Channel} channel @param {string} from @returns {Store | null} */
+ * @param {unknown} value @param {string} brand @param {Channel} channel @param {string} from What was typed to look for it. Empty for a store that came
+ * with a shared list: neither where its visitor looked from nor how far it is from there is told. @returns {Store | null} */
 export function parseStore(value, brand, channel, from) {
   if (!record(value) || !BRANDS.some(b => b.id === brand) || value.channel !== channel || !['drive', 'delivery'].includes(channel) ||
-      !text(from, 250, MIN_ADDRESS) || !text(value.key, 1000) || !text(value.name, 250) || !text(value.address, 300) ||
+      (from !== '' && !text(from, 250, MIN_ADDRESS)) || !text(value.key, 1000) || !text(value.name, 250) || !text(value.address, 300) ||
       !Array.isArray(value.services) || value.services.length > 20 || !value.services.every(s => text(s, 150)) ||
       !['store_id', 'name_address', 'delivery_area'].includes(String(value.identification))) return null;
   const distance = value.distance_km;
   if (distance !== null && (typeof distance !== 'number' || !Number.isFinite(distance) || distance < 0 || distance > 1000)) return null;
-  if (channel === 'drive' && (distance === null || value.identification === 'delivery_area')) return null;
+  if (channel === 'drive' && ((distance === null && from !== '') || value.identification === 'delivery_area')) return null;
   /** @type {Store} */
   const result = { key: value.key, brand, channel, name: value.name, address: value.address,
     distance_km: distance, services: [...new Set(/** @type {string[]} */ (value.services))],

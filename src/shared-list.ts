@@ -3,16 +3,27 @@
  * the free plan gives 100 000 a day to the whole account, and sharing must never be what spends them. */
 import { DurableObject } from "cloudflare:workers";
 
-type Pick = { id: string; name: string; brand: string; quantity: string };
+type Price = { store: string; price: number | null; unit: string; at: string; url?: string; catalogue?: true; area?: string };
+type Pick = { id: string; name: string; brand: string; quantity: string; holds?: { g?: number; ml?: number; piece?: number }; prices: Price[] };
+/** The products kept for an article. The first version kept an array, without prices: such rows are given as they are, and no
+ * array is written any more. */
+export type Picks = { chosen: boolean; list: Pick[] } | null;
 export type SharedItem = { id: string; pos: number; name: string; words: string[]; need: { amount: number; unit: string } | null;
-  picks: Pick[] | null; taken: string | null };
+  picks: Picks | Omit<Pick, "prices">[]; taken: string | null };
+export type SharedStore = { brand: string; channel: "drive" | "delivery"; key: string; name: string; address: string;
+  identification: "store_id" | "name_address" | "delivery_area"; area: { city: string; postcode: string } | null };
+/** What a list is: the text of the column `items`. The first version kept the array of the articles alone there, and those
+ * rows read as a list without stores: no column was added, so nothing is written to an old row before it changes. */
+type Kept = { items: SharedItem[]; stores: SharedStore[] };
 /** `name` is the SHA-256 of the key: no secret is kept. `paid` are rows of `day` that the Budget already charged and that were
- * not written yet. */
+ * not written yet. `items` is the text of a `Kept`. */
 type Row = { name: string; day: string; paid: number; items: string };
 
 const KEY = /^[A-Za-z0-9_-]{32}$/;
 export const MAX_ITEMS = 100, MAX_MESSAGE = 200_000;
-const MAX_CHANGES = 200, MAX_ITEM = 6_000, MAX_DEVICES = 20;
+const MAX_CHANGES = 200, MAX_ITEM = 12_000, MAX_STORES = 20, MAX_DEVICES = 20;
+/** The bytes of a whole list: a row holds 2 MB, and 100 articles of 12 000 characters could weigh more. */
+export const MAX_LIST = 1_500_000;
 /** The rows that one list may buy in a day, removal aside: a page that went wrong must not close sharing for everybody else. A long
  * day of shopping and searches takes a few hundred. */
 export const LIST_ROWS = 1_500;
@@ -43,8 +54,10 @@ const record = (value: unknown): value is Record<string, unknown> => typeof valu
 const text = (value: unknown, max: number, min = 0): value is string => typeof value === "string" && value.length >= min && value.length <= max;
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const today = () => new Date().toISOString().slice(0, 10);
-/** The rows that the weight of these articles was charged. */
-const weight = (items: string) => Math.floor(new TextEncoder().encode(items).byteLength / WEIGHT);
+const bytes = (list: string) => new TextEncoder().encode(list).byteLength;
+/** The rows that the weight of this list was charged. */
+const weight = (list: string) => Math.floor(bytes(list) / WEIGHT);
+const kept = (list: string): Kept => { const read = JSON.parse(list) as Kept | SharedItem[]; return Array.isArray(read) ? { items: read, stores: [] } : read; };
 
 function parsed(raw: string): unknown {
   try { return JSON.parse(raw); } catch { return null; }
@@ -68,21 +81,64 @@ export async function ownerKey(owner: string): Promise<string> {
 /** The key that an owner sent, or nothing. */
 const keyOf = async (owner: unknown) => (text(owner, 32) && KEY.test(owner) ? ownerKey(owner) : "");
 
-/** An article as it is kept, made again from what was sent: only the known fields, always in this order, so that two equal
- * articles are the same JSON. Null when anything is not as the contract says. */
-export function readItem(value: unknown): SharedItem | null {
+/** Each of these values as `read` gives it, or null when they are too many, too few, or one of them is not right. */
+function each<T>(values: unknown, max: number, read: (value: unknown) => T | null, min = 0): T[] | null {
+  if (!Array.isArray(values) || values.length < min || values.length > max) return null;
+  const all = values.map(read);
+  return all.includes(null) ? null : all as T[];
+}
+
+function readPrice(value: unknown): Price | null {
   if (!record(value)) return null;
-  const { id, pos, name, words, need, picks, taken } = value;
-  if (!text(id, 60, 1) || !finite(pos) || !text(name, 80, 2) || (taken !== null && !text(taken, 40))) return null;
+  const { store, price, unit, at, url, catalogue, area } = value;
+  if (!text(store, 1200) || (price !== null && !finite(price)) || !text(unit, 100) || !text(at, 40)) return null;
+  if ((url !== undefined && !text(url, 500)) || (catalogue !== undefined && catalogue !== true) || (area !== undefined && !text(area, 120))) return null;
+  return { store, price, unit, at, ...(url !== undefined && { url }), ...(catalogue && { catalogue }), ...(area !== undefined && { area }) };
+}
+
+/** A product. One of the first version comes without prices: `known` gives those to keep for it. */
+function readPick(value: unknown, known?: (id: string) => Price[]): Pick | null {
+  if (!record(value)) return null;
+  const { id, name, brand, quantity, holds } = value, held: NonNullable<Pick["holds"]> = {};
+  if (!text(id, 60) || !text(name, 200) || !text(brand, 100) || !text(quantity, 100) || (holds !== undefined && !record(holds))) return null;
+  for (const unit of ["g", "ml", "piece"] as const) {
+    const amount = holds?.[unit];
+    if (finite(amount)) held[unit] = amount;
+    else if (amount !== undefined) return null;
+  }
+  const prices = known ? known(id) : each(value.prices, 20, readPrice);
+  return prices && { id, name, brand, quantity, ...(Object.keys(held).length > 0 && { holds: held }), prices };
+}
+
+/** The products of an article, or undefined when they are not right. An array is what a page of the first version sends:
+ * always a choice, and it knows no price, so those that the list has for the same products stay. */
+function readPicks(value: unknown, before: SharedItem["picks"] | undefined): Picks | undefined {
+  if (value === null) return null;
+  const had = before && !Array.isArray(before) ? before.list : [], old = Array.isArray(value), chosen = old || (record(value) && value.chosen);
+  const list = old ? each(value, 10, pick => readPick(pick, id => had.find(one => one.id === id)?.prices ?? []), 1)
+    : record(value) ? each(value.list, 10, pick => readPick(pick), 1) : null;
+  return list && typeof chosen === "boolean" ? { chosen, list } : undefined;
+}
+
+/** An article as it is kept, made again from what was sent: only the known fields, always in this order, so that two equal
+ * articles are the same JSON. Null when anything is not as the contract says. `before` is the article that it replaces. */
+export function readItem(value: unknown, before?: SharedItem): SharedItem | null {
+  if (!record(value)) return null;
+  const { id, pos, name, words, need, taken } = value, picks = readPicks(value.picks, before?.picks);
+  if (!text(id, 60, 1) || !finite(pos) || !text(name, 80, 2) || (taken !== null && !text(taken, 40)) || picks === undefined) return null;
   if (!Array.isArray(words) || words.length > 5 || !words.every((word): word is string => text(word, 100, 2))) return null;
   if (need !== null && !(record(need) && finite(need.amount) && text(need.unit, 10))) return null;
-  const pick = (p: unknown): Pick | null => (record(p) && text(p.id, 60) && text(p.name, 200) && text(p.brand, 100) && text(p.quantity, 100)
-    ? { id: p.id, name: p.name, brand: p.brand, quantity: p.quantity } : null);
-  const chosen = picks === null ? null : Array.isArray(picks) && picks.length >= 1 && picks.length <= 10 ? picks.map(pick) : [null];
-  if (chosen?.includes(null)) return null;
-  const item = { id, pos, name, words: [...words], need: need && { amount: need.amount as number, unit: need.unit as string },
-    picks: chosen as Pick[] | null, taken };
+  const item = { id, pos, name, words: [...words], need: need && { amount: need.amount as number, unit: need.unit as string }, picks, taken };
   return JSON.stringify(item).length <= MAX_ITEM ? item : null;
+}
+
+export function readStore(value: unknown): SharedStore | null {
+  if (!record(value)) return null;
+  const { brand, channel, key, name, address, identification, area } = value;
+  if (!text(brand, 40) || (channel !== "drive" && channel !== "delivery") || !text(key, 1000) || !text(name, 250) || !text(address, 300)) return null;
+  if (identification !== "store_id" && identification !== "name_address" && identification !== "delivery_area") return null;
+  if (area !== null && !(record(area) && text(area.city, 100) && text(area.postcode, 5) && /^\d{5}$/.test(area.postcode))) return null;
+  return { brand, channel, key, name, address, identification, area: area && { city: area.city as string, postcode: area.postcode as string } };
 }
 
 /** The body of a request, or null when it is longer than `max` characters: nothing is read past what these could weigh. */
@@ -107,9 +163,11 @@ export async function createList(request: Request, exports: Cloudflare.Exports):
   const raw = await body(request, MAX_MESSAGE);
   if (raw === null) return [413, "large"];
   const said = parsed(raw), key = record(said) ? await keyOf(said.owner) : "";
-  const items = record(said) && Array.isArray(said.items) && said.items.length <= MAX_ITEMS ? said.items.map(readItem) : [null];
-  if (!key || items.includes(null) || new Set(items.map(item => item?.id)).size < items.length) return [400, "invalid"];
-  const json = JSON.stringify(items), heavy = weight(json), name = await nameOf(key);
+  const items = record(said) ? each(said.items, MAX_ITEMS, item => readItem(item)) : null;
+  // A page of the first version sends no stores.
+  const stores = record(said) && said.stores !== undefined ? each(said.stores, MAX_STORES, readStore) : [];
+  if (!key || !items || !stores || new Set(items.map(item => item.id)).size < items.length) return [400, "invalid"];
+  const json = JSON.stringify({ items, stores } satisfies Kept), heavy = weight(json), name = await nameOf(key);
   if (full.day === today() && heavy >= full.weight) return [429, "full"];
   const made = await exports.SharedList.getByName(name).create(name, json);
   if (made === "full") full = { day: today(), weight: full.day === today() ? Math.min(full.weight, heavy) : heavy };
@@ -141,7 +199,8 @@ export class SharedList extends DurableObject<Env> {
   private last: Promise<unknown> = Promise.resolve();
   /** The row as it is stored, once read: only this object writes it. Null when there is no list. */
   private row?: Row | null;
-  /** What this list bought on a day. Only in memory: what goes wrong keeps the object awake, and a list that slept was calm. */
+  /** What this list bought on a day. Kept with the row, after its day in the column `day` (`2031-01-01 40`), so that leaving
+   * memory forgets nothing: it is no change of the list and weighs nothing. A row of a former version has the day alone. */
   private bought = { day: "", rows: 0 };
   /** The smallest count of ordinary rows that the Budget refused, and its day: a day only fills up, so it is not asked again
    * for as many. Forgotten with the memory, which costs one call. */
@@ -159,8 +218,15 @@ export class SharedList extends DurableObject<Env> {
     if (this.row === undefined) {
       const made = sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'list'").toArray().length > 0;
       this.row = (made && sql.exec<Row>("SELECT name, day, paid, items FROM list").toArray()[0]) || null;
+      const [day = "", rows] = this.row?.day.split(" ") ?? [];
+      if (this.row) [this.row.day, this.bought] = [day, { day, rows: Number(rows ?? 0) }];
     }
     return this.row;
+  }
+
+  /** The column `day`: the day, and what the list bought on it. */
+  private dated(day: string): string {
+    return `${day} ${this.bought.day === day ? this.bought.rows : 0}`;
   }
 
   /** Pays for `rows` rows about to be written today. What stays paid after them, or null when the day cannot hold them: nothing
@@ -193,7 +259,7 @@ export class SharedList extends DurableObject<Env> {
     const paid = await this.pay(list, fresh ? 2 + weight(items) : 1 + Math.max(0, weight(items) - weight(list.items)));
     if (paid === null) return null;
     const row = { ...list, day: today(), paid, items };
-    this.ctx.storage.sql.exec("UPDATE list SET day = ?, paid = ?, items = ?", row.day, paid, items);
+    this.ctx.storage.sql.exec("UPDATE list SET day = ?, paid = ?, items = ?", this.dated(row.day), paid, items);
     this.row = row;
     if (fresh) await this.ctx.storage.setAlarm(Date.now() + KEPT_MS);
     return true;
@@ -221,7 +287,7 @@ export class SharedList extends DurableObject<Env> {
       const { sql } = this.ctx.storage;
       const row = { name, day: today(), paid, items };
       sql.exec("CREATE TABLE IF NOT EXISTS list (id INTEGER PRIMARY KEY CHECK (id = 0), name TEXT NOT NULL, day TEXT NOT NULL, paid INTEGER NOT NULL, items TEXT NOT NULL)");
-      sql.exec("INSERT INTO list VALUES (0, ?, ?, ?, ?)", name, row.day, paid, items);
+      sql.exec("INSERT INTO list VALUES (0, ?, ?, ?, ?)", name, this.dated(row.day), paid, items);
       this.row = row;
       await this.ctx.storage.setAlarm(Date.now() + KEPT_MS);
       return "ok";
@@ -252,8 +318,8 @@ export class SharedList extends DurableObject<Env> {
         hear(socket, 0);
         // A day that is full does not keep anybody from reading.
         await this.save(list);
-        const items = (JSON.parse(list.items) as SharedItem[]).sort((a, b) => a.pos - b.pos || (a.id < b.id ? -1 : 1));
-        return tell(socket, { type: "list", items });
+        const { items, stores } = kept(list.items);
+        return tell(socket, { type: "list", items: items.sort((a, b) => a.pos - b.pos || (a.id < b.id ? -1 : 1)), stores });
       }
       if (!list) return shut(socket, 4410, "gone");
       hear(socket, before.count);
@@ -278,26 +344,35 @@ export class SharedList extends DurableObject<Env> {
     const refuse = (reason: "full" | "many" | "invalid") => (tell(socket, { type: "refused", n, reason }), false);
     if (!Array.isArray(changes) || !changes.length || changes.length > MAX_CHANGES) return refuse("invalid");
     // A Map: an article may be named `__proto__`.
-    const before = new Map((JSON.parse(list.items) as SharedItem[]).map(item => [item.id, item])), items = new Map(before);
+    const was = kept(list.items), before = new Map(was.items.map(item => [item.id, item])), items = new Map(before);
+    let { stores } = was;
     for (const change of changes) {
       if (!record(change)) return refuse("invalid");
+      if (change.op === "stores") {
+        const all = each(change.stores, MAX_STORES, readStore);
+        if (!all) return refuse("invalid");
+        stores = all;
+        continue;
+      }
       const known = text(change.id, 60, 1) ? items.get(change.id) : undefined;
       // Fields are checked with the article they change: it must still be one, and not too long.
-      const item = change.op === "put" ? readItem(change.item) : change.op === "set" && known && record(change.fields)
-        ? readItem({ ...known, ...change.fields, id: known.id }) : null;
+      const item = change.op === "put" ? readItem(change.item, record(change.item) && text(change.item.id, 60) ? items.get(change.item.id) : undefined)
+        : change.op === "set" && known && record(change.fields) ? readItem({ ...known, ...change.fields, id: known.id }, known) : null;
       if (item) items.set(item.id, item);
       else if (change.op === "del" && text(change.id, 60, 1)) items.delete(change.id);
       else if (change.op !== "set" || known || !text(change.id, 60, 1) || !record(change.fields)) return refuse("invalid");
     }
-    if (items.size > MAX_ITEMS) return refuse("many");
     // Against what was there before the message: an article changed twice, or put and removed, counts for what it ends as.
     const altered = [...items.values()].filter(item => JSON.stringify(item) !== JSON.stringify(before.get(item.id)));
-    const gone = [...before.keys()].filter(id => !items.has(id)), any = altered.length + gone.length > 0;
-    const saved = await this.save(list, any ? JSON.stringify([...items.values()]) : undefined);
+    const gone = [...before.keys()].filter(id => !items.has(id)), moved = JSON.stringify(stores) !== JSON.stringify(was.stores);
+    const any = altered.length + gone.length > 0 || moved, next = any ? JSON.stringify({ items: [...items.values()], stores } satisfies Kept) : undefined;
+    if (items.size > MAX_ITEMS || (next !== undefined && bytes(next) > MAX_LIST)) return refuse("many");
+    const saved = await this.save(list, next);
     if (saved === null && any) return refuse("full");
-    tell(socket, { type: "changed", items: altered, gone, n });
+    const changed = { type: "changed", items: altered, gone, ...(moved && { stores }) };
+    tell(socket, { ...changed, n });
     for (const other of any ? this.ctx.getWebSockets() : []) {
-      if (other !== socket && heard(other)) tell(other, { type: "changed", items: altered, gone });
+      if (other !== socket && heard(other)) tell(other, changed);
     }
     return saved === true;
   }

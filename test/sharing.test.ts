@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ITEMS_KEY, addItem, choose, readItems, removeItem, renameItem, setHolds, setNeed, setTaken, writeItems } from '../public/app/items.js';
+import { ITEMS_KEY, addItem, choose, propose, readItems, removeItem, renameItem, setNeed, setTaken, writeItems } from '../public/app/items.js';
 import type { Item } from '../public/app/items.js';
-import type { Reference } from '../public/app/selection.js';
-import { applied, readShared, shareItems } from '../public/app/shared.js';
-import type { Change, SharedItem } from '../public/app/shared.js';
+import type { Reference, SeenPrice } from '../public/app/selection.js';
+import { applied, shareItems, shareStores } from '../public/app/shared.js';
+import type { Change, SharedItem, SharedStore } from '../public/app/shared.js';
+import { STORAGE_KEY, storeId, type Store } from '../public/app/stores.js';
 import { FORMER_KEY, LOCK, SHARE_KEY, STATE_KEY, TOUCH_KEY, linkKey, makeSharing, shareId, ownerKey } from '../public/app/sharing.js';
 import type { Deps, Sharing } from '../public/app/sharing.js';
 
@@ -16,6 +17,11 @@ const tick = async () => { for (let at = 0; at < 40; at++) await Promise.resolve
 /** Stands for the derivation of the key, one way as well for what these tests need. */
 const keyFrom = (owner: string) => [...owner].reverse().join('');
 const hash = (key: string) => { let h = 5381; for (const c of key) h = (Math.imul(h, 33) ^ c.charCodeAt(0)) >>> 0; return h.toString(16).padStart(8, '0').repeat(8); };
+const shop = (brand: string, key: string, more: Partial<Store> = {}): Store => ({ key, brand, channel: 'drive', name: `Magasin ${key}`, address: '1 rue Exemple 75001 Paris', distance_km: 2.5, services: ['Drive'],
+  identification: 'store_id', searched_from: '12 rue de chez moi 25000 Besançon', distance_origin: { label: 'Besançon', precision: 'city' }, ...more });
+const u = shop('coursesu', 'u1'), inter = shop('intermarche', 'i1'), auchan = shop('auchan', 'x9');
+const seen1 = (store: Store, value: number | null, at: string): SeenPrice => seen(store, value, at);
+function seen(store: Store, value: number | null, at = '2026-12-25T09:00:00.000Z', more: Partial<SeenPrice> = {}): SeenPrice { return { store: storeId(store), name: store.name, channel: store.channel, area: '', catalogue: false, price: value, unit: '', at, ...more }; }
 const reference = (id: string, more: Partial<Reference> = {}): Reference => ({ id, name: `Produit ${id}`, brand: 'Exemple', quantity: '470 g',
   prices: [{ store: '["coursesu","drive","u1"]', name: 'Magasin u1', channel: 'drive', area: '', catalogue: false, price: 1.25, unit: '', at: '2026-12-25T09:00:00.000Z' }], ...more });
 
@@ -43,7 +49,7 @@ class Wire {
 
 /** A small model of the server: lists by id, what the contract says of each message, and nothing sent before the test says so. */
 class Hub {
-  lists = new Map<string, { items: SharedItem[], owner: string, sockets: Set<Wire> }>();
+  lists = new Map<string, { items: SharedItem[], stores: SharedStore[], owner: string, sockets: Set<Wire> }>();
   wires: Wire[] = [];
   /** Delivers everything as soon as it can; otherwise the test chooses what goes first. */
   auto = true;
@@ -52,8 +58,9 @@ class Hub {
   invalid = new Set<string>();
   /** The server hears and says nothing. */
   deaf = false;
-  /** Every `change` message it got, and every address it was asked. */
+  /** Every `change` message it got, every address it was asked, and all that the pages sent as they sent it. */
   changes: Change[][] = [];
+  said: string[] = [];
   urls: string[] = [];
   posts: { url: string, type: string | undefined, body: any }[] = [];
   status = 0;
@@ -62,12 +69,13 @@ class Hub {
   fetch = async (url: string, init: { method: string, headers: Record<string, string>, body: string }) => {
     this.urls.push(url);
     const body = JSON.parse(init.body);
+    this.said.push(init.body);
     this.posts.push({ url, type: init.headers['content-type'], body });
     if (this.status) return { status: this.status };
     if (this.full) return { status: 429 };
     if (body.key !== undefined) return { status: 400 };
     if (this.lists.has(hash(keyFrom(body.owner)))) return { status: 409 };
-    this.lists.set(hash(keyFrom(body.owner)), { items: readShared(body.items, T0), owner: body.owner, sockets: new Set() });
+    this.lists.set(hash(keyFrom(body.owner)), { items: body.items, stores: body.stores ?? [], owner: body.owner, sockets: new Set() });
     return { status: 201 };
   };
   left(wire: Wire) { for (const list of this.lists.values()) list.sockets.delete(wire); }
@@ -87,13 +95,13 @@ class Hub {
       return;
     }
     const data = wire.up.shift()!;
-    this.frames++; wire.said++;
+    this.frames++; wire.said++; this.said.push(data);
     if (data === 'ping') { wire.down.push('pong'); return; }
     const message = JSON.parse(data), list = this.lists.get(wire.id);
     if (!wire.accepted) {
       if (message.type !== 'hello' || !list || hash(message.key) !== wire.id) { this.shut(wire, 4404); return; }
       wire.accepted = true; list.sockets.add(wire);
-      wire.down.push(JSON.stringify({ type: 'list', items: list.items }));
+      wire.down.push(JSON.stringify({ type: 'list', items: list.items, stores: list.stores }));
     } else if (!list) {
       this.shut(wire, 4410);
     } else if (message.type === 'stop') {
@@ -104,15 +112,21 @@ class Hub {
       this.changes.push(message.changes);
       const bad = (change: Change) => this.invalid.has(change.op === 'put' ? change.item.name : change.op === 'set' ? change.fields.name ?? '' : '');
       if (message.changes.some(bad)) { wire.down.push(JSON.stringify({ type: 'refused', n: message.n, reason: 'invalid' })); return; }
-      const after = applied(list.items, message.changes);
-      if (this.full || after.length > 100) { wire.down.push(JSON.stringify({ type: 'refused', n: message.n, reason: this.full ? 'full' : 'many' })); return; }
-      const ids: string[] = [...new Set<string>(message.changes.map((change: Change) => (change.op === 'put' ? change.item.id : change.id)))];
+      // As the server does: products sent as an array, by a page of the first version, are a choice that keeps the prices known.
+      const known = (id: string, pick: string) => { const had = list.items.find(item => item.id === id)?.picks; return (had && !Array.isArray(had) ? had.list.find(one => one.id === pick)?.prices : undefined) ?? []; };
+      const today = (id: string, picks: unknown) => (Array.isArray(picks) ? { chosen: true, list: picks.map(pick => ({ ...pick, prices: known(id, pick.id) })) } : picks);
+      const changes: Change[] = message.changes.map((change: any) => (change.op === 'put' ? { ...change, item: { ...change.item, picks: today(change.item.id, change.item.picks) } }
+        : change.op === 'set' && 'picks' in change.fields ? { ...change, fields: { ...change.fields, picks: today(change.id, change.fields.picks) } } : change));
+      const after = applied(list.items, changes), stores = changes.reduce((last, change) => (change.op === 'stores' ? change.stores : last), list.stores);
+      if (this.full || after.length > 100 || stores.length > 20) { wire.down.push(JSON.stringify({ type: 'refused', n: message.n, reason: this.full ? 'full' : stores.length > 20 ? 'invalid' : 'many' })); return; }
+      const ids = [...new Set(changes.flatMap(change => (change.op === 'put' ? [change.item.id] : change.op === 'stores' ? [] : [change.id])))];
       const altered = ids.filter(id => JSON.stringify(list.items.find(item => item.id === id)) !== JSON.stringify(after.find(item => item.id === id)));
-      list.items = after;
+      const moved = JSON.stringify(stores) !== JSON.stringify(list.stores);
+      list.items = after; list.stores = stores;
       const items = after.filter(({ id }) => altered.includes(id)), gone = altered.filter(id => !after.some(item => item.id === id));
       for (const other of list.sockets) {
-        if (other === wire) other.down.push(JSON.stringify({ type: 'changed', items, gone, n: message.n }));
-        else if (altered.length) other.down.push(JSON.stringify({ type: 'changed', items, gone }));
+        if (other === wire) other.down.push(JSON.stringify({ type: 'changed', items, gone, ...(moved && { stores }), n: message.n }));
+        else if (altered.length || moved) other.down.push(JSON.stringify({ type: 'changed', items, gone, ...(moved && { stores }) }));
       }
     }
   }
@@ -198,11 +212,17 @@ function world() {
       };
       /** What the module needs of the session, on the storage of this browser, as items-store.js does it. */
       const read = (): List => readItems(data.get(ITEMS_KEY) ?? null, now) ?? [];
-      let items = read(), saved = true;
+      const shops = (): readonly Store[] => JSON.parse(data.get(STORAGE_KEY) ?? '[]');
+      let items = read(), saved = true, stores = shops(), running = false;
       const listeners = new Set<() => void>();
       const tell = () => queueMicrotask(() => { if (me.alive && !me.asleep) for (const listener of [...listeners]) listener(); });
       const session = {
-        get items() { return items; }, get saved() { return saved; },
+        get items() { return items; }, get saved() { return saved; }, get stores() { return stores; }, get running() { return running; },
+        /** What the others changed: here nothing is ever proposed because it came. */
+        take(change: (items: List) => List, next?: readonly Store[]) {
+          if (next) { stores = next; storage.setItem(STORAGE_KEY, JSON.stringify(next)); }
+          return session.change(change);
+        },
         change(change: (items: List) => List) {
           if (me.broken) { me.broken = false; throw new Error('the list could not be worked out'); }
           const before = saved ? read() : items, after = change(before);
@@ -234,7 +254,12 @@ function world() {
         add: (id: string, name: string) => tab.edit(all => addItem(all, id, name)),
         /** The page changes the list by itself: nobody pressed anything. */
         alone: (change: (items: List) => List) => session.change(change),
-        heard(key: string) { if (key === ITEMS_KEY) { items = read(); tell(); } else page('storage'); },
+        heard(key: string) { if (key === ITEMS_KEY) { items = read(); tell(); } else if (key === STORAGE_KEY) { stores = shops(); tell(); } else page('storage'); },
+        get stores() { return session.stores; },
+        /** The visitor chooses other stores. */
+        choose(next: readonly Store[]) { me.touched = now; stores = next; storage.setItem(STORAGE_KEY, JSON.stringify(next)); tell(); },
+        /** A search of prices starts on this page, or ends. */
+        search(on: boolean) { running = on; tell(); },
         show() { me.hidden = false; if (me.alive) page('visible'); },
         hide() { me.hidden = true; page('hidden'); },
         /** The browser shows again a page that it kept as it was. */
@@ -255,7 +280,7 @@ function world() {
       tabs.push(tab);
       return tab;
     }
-    return { open, data, writes, manager, kept: () => JSON.parse(data.get(SHARE_KEY) ?? 'null') as { v: 1, key: string, owner: string | null, base: SharedItem[], sent?: Change[] } | null,
+    return { open, data, writes, manager, kept: () => JSON.parse(data.get(SHARE_KEY) ?? 'null') as { v: 1, key: string, owner: string | null, base: SharedItem[], stores: SharedStore[], sent?: Change[] } | null,
       saved: () => readItems(data.get(ITEMS_KEY) ?? null, now) ?? [] };
   }
   /** Lets things happen until this is answered. */
@@ -287,7 +312,7 @@ describe('sharing a list', () => {
   it('creates it: a key made from the owner, that is not sent, the list sent once, then the connection', async () => {
     const w = world(), one = w.browser(), a = one.open();
     a.add('a0', 'Lait'); a.add('a1', 'Pain');
-    expect([a.sharing.state, a.sharing.mine, a.sharing.link, a.sharing.former]).toEqual(['off', false, '', 0]);
+    expect([a.sharing.state, a.sharing.mine, a.sharing.link, a.sharing.former]).toEqual(['off', false, '', null]);
     const states: string[] = [];
     a.sharing.on(() => states.push(a.sharing.state));
     expect(await a.sharing.create()).toBe('');
@@ -295,10 +320,10 @@ describe('sharing a list', () => {
     const [post] = w.hub.posts, kept = one.kept()!;
     expect(post!.url).toBe(`${ORIGIN}/api/listes`);
     expect(post!.type).toBe('application/json');
-    expect(Object.keys(post!.body).sort()).toEqual(['items', 'owner']);
+    expect(Object.keys(post!.body).sort()).toEqual(['items', 'owner', 'stores']);
     expect(post!.body.owner).toMatch(/^[A-Za-z0-9_-]{32}$/);
     expect(post!.body.items).toEqual(shareItems(a.items, []));
-    expect(kept).toEqual({ v: 1, key: keyFrom(post!.body.owner), owner: post!.body.owner, base: post!.body.items });
+    expect(kept).toEqual({ v: 1, key: keyFrom(post!.body.owner), owner: post!.body.owner, base: post!.body.items, stores: [] });
     expect([a.sharing.state, a.sharing.mine, a.sharing.link]).toEqual(['synced', true, `${ORIGIN}/#rejoindre=${kept.key}`]);
     expect(linkKey(new URL(a.sharing.link).hash)).toBe(kept.key);
     expect(states).toContain('connecting');
@@ -326,7 +351,7 @@ describe('sharing a list', () => {
     const { w, a, b, one, key } = await pair();
     b.add('b0', 'Riz');
     await w.advance(1000);
-    expect(await w.wait(a.sharing.peek(key))).toBe(3);
+    expect(await w.wait(a.sharing.peek(key))).toEqual({ articles: 3, stores: [] });
     expect(await w.wait(a.sharing.stop())).toBe('');
     await w.settle();
     const { owner } = w.hub.posts[0]!.body;
@@ -362,9 +387,9 @@ describe('looking at a list without joining it', () => {
     const { w, a, key } = await pair(['Lait', 'Pain', 'Riz']);
     const c = w.browser().open();
     c.add('c0', 'Sel');
-    expect(await w.wait(c.sharing.peek(key))).toBe(3);
+    expect(await w.wait(c.sharing.peek(key))).toEqual({ articles: 3, stores: [] });
     await w.settle();
-    expect([c.sharing.state, c.names, c.live.length, c.sharing.former]).toEqual(['off', ['Sel'], 0, 0]);
+    expect([c.sharing.state, c.names, c.live.length, c.sharing.former]).toEqual(['off', ['Sel'], 0, null]);
     expect(w.hub.only.sockets.size).toBe(2);
     expect(a.sharing.state).toBe('synced');
   });
@@ -400,8 +425,8 @@ describe('joining a list', () => {
     const key = one.kept()!.key;
     expect(await w.wait(b.sharing.join(key))).toBe('');
     await w.settle();
-    expect([b.names, b.sharing.state, b.sharing.mine, b.sharing.former, b.sharing.link]).toEqual([['Lait', 'Pain'], 'synced', false, 3, a.sharing.link]);
-    expect(two.kept()).toEqual({ v: 1, key, owner: null, base: w.hub.only.items });
+    expect([b.names, b.sharing.state, b.sharing.mine, b.sharing.former, b.sharing.link]).toEqual([['Lait', 'Pain'], 'synced', false, { articles: 3, stores: 0 }, a.sharing.link]);
+    expect(two.kept()).toEqual({ v: 1, key, owner: null, base: w.hub.only.items, stores: [] });
     expect(readItems(two.data.get(FORMER_KEY)!, w.now)!.map(item => item.name)).toEqual(['Sel', 'Poivre', 'Riz']);
     // The list set aside is written before the list is replaced, and the share after.
     const from = two.writes.indexOf(FORMER_KEY);
@@ -409,11 +434,11 @@ describe('joining a list', () => {
     // Joining it again changes nothing, and opens nothing.
     const sockets = w.hub.wires.length;
     expect(await w.wait(b.sharing.join(key))).toBe('');
-    expect([w.hub.wires.length, b.sharing.former]).toEqual([sockets, 3]);
+    expect([w.hub.wires.length, b.sharing.former]).toEqual([sockets, { articles: 3, stores: 0 }]);
     // Bringing the former list back leaves the share: the others keep their list.
     expect(b.sharing.restore()).toBe(true);
     await w.advance(1000);
-    expect([b.names, b.sharing.state, b.sharing.former, two.kept(), two.data.has(FORMER_KEY)]).toEqual([['Sel', 'Poivre', 'Riz'], 'off', 0, null, false]);
+    expect([b.names, b.sharing.state, b.sharing.former, two.kept(), two.data.has(FORMER_KEY)]).toEqual([['Sel', 'Poivre', 'Riz'], 'off', null, null, false]);
     expect([sharedNames(w), a.names, w.hub.changes.length]).toEqual([['Lait', 'Pain'], ['Lait', 'Pain'], 0]);
     expect(b.sharing.restore()).toBe(false);
   });
@@ -421,7 +446,7 @@ describe('joining a list', () => {
     const { w, a, key } = await pair();
     const three = w.browser(), c = three.open();
     expect(await w.wait(c.sharing.join(key))).toBe('');
-    expect([c.sharing.former, three.data.has(FORMER_KEY)]).toEqual([0, false]);
+    expect([c.sharing.former, three.data.has(FORMER_KEY)]).toEqual([null, false]);
     c.sharing.leave();
     expect(c.names).toEqual(['Lait', 'Pain']);
     // A device with its own list joins one, leaves it, joins another: its own list is the one that waits.
@@ -432,7 +457,7 @@ describe('joining a list', () => {
     await w.wait(d.sharing.join(key));
     await w.wait(d.sharing.join(linkKey(new URL(other.sharing.link).hash)));
     await w.settle();
-    expect([d.names, d.sharing.former, d.sharing.link]).toEqual([['Autre liste'], 1, other.sharing.link]);
+    expect([d.names, d.sharing.former, d.sharing.link]).toEqual([['Autre liste'], { articles: 1, stores: 0 }, other.sharing.link]);
     expect(d.sharing.restore()).toBe(true);
     expect(d.names).toEqual(['Le mien']);
     expect(a.names).toEqual(['Lait', 'Pain']);
@@ -487,7 +512,7 @@ describe('joining a list', () => {
     await w.settle();
     await w.wait(a.sharing.stop());
     await w.advance(1000);
-    expect([c.sharing.state, c.names, c.sharing.former, c.sharing.aside]).toEqual(['ended', ['Lait', 'Pain'], 1, 1]);
+    expect([c.sharing.state, c.names, c.sharing.former, c.sharing.aside]).toEqual(['ended', ['Lait', 'Pain'], { articles: 1, stores: 0 }, { articles: 1, stores: 0 }]);
     // Ticked or taken out since: still nothing of their own.
     c.edit(all => removeItem(all, all[0]!.id));
     await w.wait(a.sharing.create());
@@ -506,7 +531,7 @@ describe('joining a list', () => {
     c.me.online = false;
     expect(await w.wait(c.sharing.join(key))).toBe('offline');
     await w.settle();
-    expect([c.names, c.sharing.state, c.sharing.former, three.kept()]).toEqual([['Sel'], 'off', 0, null]);
+    expect([c.names, c.sharing.state, c.sharing.former, three.kept()]).toEqual([['Sel'], 'off', null, null]);
   });
 });
 
@@ -567,26 +592,6 @@ describe('two devices on one list', () => {
     expect(a.items).toHaveLength(2);
     expect(sharedNames(w)).toEqual(['Lait bio', 'Pain']);
   });
-  it('keeps on each device its prices, its proposals and what it said of a package', async () => {
-    const { w, a, b } = await pair();
-    a.edit(all => setHolds(choose(all, 'a0', [reference('ean:1'), reference('ean:2')]), 'a0', 'ean:1', 'g', 470));
-    b.edit(all => all.map(item => (item.id === 'a1' ? { ...item, references: [reference('ean:9')] } : item)));
-    await w.advance(1000);
-    // The other device has the choice without the prices, and its own proposal is not sent.
-    expect(b.items[0]).toMatchObject({ chosen: true, references: [{ id: 'ean:1', prices: [] }, { id: 'ean:2', prices: [] }] });
-    expect(a.items[1]).toMatchObject({ chosen: false, references: [] });
-    expect(JSON.stringify(w.hub.changes)).not.toMatch(/prices|holds|coursesu/);
-    b.edit(all => setNeed(setTaken(all, new Set(['a0', 'a1']), true, w.now), 'a0', { amount: 3, unit: 'pack' }));
-    b.edit(all => choose(all, 'a0', [reference('ean:2', { prices: [] }), reference('ean:3')]));
-    await w.advance(1000);
-    expect(a.items[0]).toMatchObject({ need: { amount: 3, unit: 'pack' }, taken: expect.any(String), references: [reference('ean:2'), { id: 'ean:3', prices: [] }] });
-    expect(b.items[1]).toMatchObject({ chosen: false, references: [reference('ean:9')], taken: expect.any(String) });
-    a.edit(all => choose(all, 'a0', [reference('ean:1'), reference('ean:2')]));
-    await w.advance(1000);
-    expect(b.items[0]!.references.map(one => one.prices.length)).toEqual([0, 0]);
-    expect(a.items[0]!.references[0]).toMatchObject({ id: 'ean:1', prices: [{ price: 1.25 }] });
-    expect([a.sharing.state, b.sharing.state]).toEqual(['synced', 'synced']);
-  });
   it('saves the articles before what the server said, so that a page closed between the two only repeats', async () => {
     const { w, two, a } = await pair();
     two.writes.length = 0;
@@ -594,6 +599,376 @@ describe('two devices on one list', () => {
     await w.advance(1000);
     expect(two.writes).toEqual([ITEMS_KEY, SHARE_KEY]);
     expect(two.kept()!.base).toEqual(w.hub.only.items);
+  });
+});
+
+/** Two devices on one list, with the same two stores: the first chose them, the second got them by joining. */
+async function shops(names: string[] = ['Lait', 'Pain']) {
+  const w = world(), one = w.browser(), two = w.browser();
+  const a = one.open(), b = two.open();
+  a.choose([u, inter]);
+  names.forEach((name, at) => a.add(`a${at}`, name));
+  expect(await a.sharing.create()).toBe('');
+  await w.settle();
+  const key = linkKey(new URL(a.sharing.link).hash);
+  expect(await w.wait(b.sharing.join(key))).toBe('');
+  await w.settle();
+  w.hub.changes = [];
+  return { w, one, two, a, b, key };
+}
+/** What must never leave a device: where its stores were looked for from, how far that is, what they offer. */
+const PRIVATE = /searched_from|distance|chez moi|Besançon|25000|2\.5|services|Drive"/;
+
+describe('the stores of a shared list', () => {
+  it('are those of the device that shares it; the one that joins sets its own aside, and gets them back', async () => {
+    const w = world(), one = w.browser(), two = w.browser(), a = one.open(), b = two.open();
+    a.choose([u, inter]); a.add('a0', 'Lait');
+    b.choose([auchan]);
+    expect([a.sharing.aside, b.sharing.aside, b.sharing.former]).toEqual([{ articles: 1, stores: 2 }, { articles: 0, stores: 1 }, null]);
+    expect(await a.sharing.create()).toBe('');
+    await w.settle();
+    expect(w.hub.posts[0]!.body.stores).toEqual(shareStores([u, inter]));
+    expect(one.kept()!.stores).toEqual(shareStores([u, inter]));
+    const key = one.kept()!.key;
+    expect(await w.wait(b.sharing.peek(key))).toEqual({ articles: 1, stores: ['Magasin u1', 'Magasin i1'] });
+    expect(b.stores).toEqual([auchan]);
+    expect(await w.wait(b.sharing.join(key))).toBe('');
+    await w.settle();
+    expect(b.stores.map(storeId)).toEqual([u, inter].map(storeId));
+    expect(b.stores[0]).toMatchObject({ name: 'Magasin u1', searched_from: '', distance_km: null, services: [] });
+    expect([b.sharing.former, b.sharing.state, two.kept()!.stores, w.hub.changes.length]).toEqual([{ articles: 0, stores: 1 }, 'synced', shareStores([u, inter]), 0]);
+    expect(JSON.parse(two.data.get(FORMER_KEY)!)).toEqual({ v: 1, items: [], stores: [auchan] });
+    // The device that shared them keeps what it alone knows of them.
+    expect(a.stores).toEqual([u, inter]);
+    // Whoever changes them changes them for everybody, as a whole and in that order.
+    b.choose([b.stores[1]!, auchan]);
+    await w.advance(400);
+    expect([a.stores.map(storeId), w.hub.only.stores]).toEqual([[inter, auchan].map(storeId), shareStores([inter, auchan])]);
+    expect(a.stores[0]).toBe(inter);
+    a.choose([u]);
+    await w.advance(400);
+    expect([b.stores.map(storeId), a.sharing.state, b.sharing.state, w.hub.changes.length]).toEqual([[storeId(u)], 'synced', 'synced', 2]);
+    // Its own come back with what it knew of them, and the share is left.
+    expect(b.sharing.restore()).toBe(true);
+    await w.settle();
+    expect([b.stores, b.names, b.sharing.former, b.sharing.state, a.stores.map(storeId)]).toEqual([[auchan], [], null, 'off', [storeId(u)]]);
+    for (const text of w.hub.said) expect(text).not.toMatch(PRIVATE);
+    expect(w.hub.said.join('')).toContain('Magasin u1');
+  });
+  it('become those of the first device that has some when the list never had any, stay those of a copy, and stay none once somebody emptied them', async () => {
+    const { w, a, b, two } = await pair();
+    const c = w.browser().open();
+    c.choose([u]); c.add('c0', 'Le mien');
+    expect(await w.wait(c.sharing.join(two.kept()!.key))).toBe('');
+    await w.advance(400);
+    expect([c.stores, a.stores.map(storeId), b.stores.map(storeId), w.hub.only.stores]).toEqual([[u], [storeId(u)], [storeId(u)], shareStores([u])]);
+    expect(c.sharing.former).toEqual({ articles: 1, stores: 1 });
+    // Left: the copy keeps the articles and the stores; the list set aside still waits, with its stores.
+    b.sharing.leave();
+    a.choose([]);
+    await w.advance(400);
+    expect([b.stores.map(storeId), b.names, b.sharing.state]).toEqual([[storeId(u)], ['Lait', 'Pain'], 'off']);
+    // Emptied by somebody: nobody gives the list its stores back by itself, a page that is reloaded neither.
+    expect([w.hub.only.stores, a.stores, c.stores, c.sharing.state]).toEqual([[], [], [], 'synced']);
+    c.close();
+    const again = [...w.hub.only.sockets].length;
+    await w.advance(600_000);
+    expect([w.hub.only.stores, again]).toEqual([[], 1]);
+    // Until somebody chooses some again.
+    a.choose([inter]);
+    await w.advance(400);
+    expect(w.hub.only.stores).toEqual(shareStores([inter]));
+  });
+  it('are not set aside twice: those that wait already are the visitor\'s own', async () => {
+    const { w, key } = await shops();
+    const other = w.browser().open(), c = w.browser().open();
+    other.choose([auchan]); other.add('o0', 'Autre liste');
+    await other.sharing.create();
+    c.choose([inter]); c.add('c0', 'Le mien');
+    await w.wait(c.sharing.join(key));
+    expect(c.sharing.aside).toEqual({ articles: 1, stores: 0 });
+    await w.wait(c.sharing.join(linkKey(new URL(other.sharing.link).hash)));
+    await w.settle();
+    expect([c.stores.map(storeId), c.sharing.former]).toEqual([[storeId(auchan)], { articles: 1, stores: 1 }]);
+    expect(c.sharing.restore()).toBe(true);
+    expect([c.stores, c.names]).toEqual([[inter], ['Le mien']]);
+  });
+});
+
+describe('the products and the prices of a shared list', () => {
+  it('gives the others what one device found: its proposals, its choices, and the last price of each shared store', async () => {
+    const { w, a, b } = await shops();
+    b.edit(all => choose(all, 'a1', [reference('ean:9', { numbers: ['auchan:77'], prices: [seen(auchan, 3)] })]));
+    await w.advance(400);
+    // A search on the first device: a proposal for one article, prices for the product of the other, also in a store that is not shared.
+    a.edit(all => propose(all, 'a0', [reference('ean:1', { prices: [seen(u, 1.25, undefined, { unit: '2 € / L', url: 'https://www.coursesu.com/p/1' }), seen(inter, null), seen(auchan, 9)] }), reference('ean:2', { prices: [] })]));
+    a.edit(all => all.map(item => (item.id === 'a1' ? { ...item, references: item.references.map(each => ({ ...each, prices: [seen(u, 2), seen(auchan, 8)] })) } : item)));
+    await w.advance(400);
+    expect(b.items[0]).toEqual({ id: 'a0', name: 'Lait', words: [], chosen: false, references: [
+      { id: 'ean:1', name: 'Produit ean:1', brand: 'Exemple', quantity: '470 g', prices: [seen(u, 1.25, undefined, { unit: '2 € / L', url: 'https://www.coursesu.com/p/1' }), seen(inter, null, undefined, { name: 'Magasin i1' })] },
+      { id: 'ean:2', name: 'Produit ean:2', brand: 'Exemple', quantity: '470 g', prices: [] }] });
+    // What the second device alone knew of its product stays: the price of its other store, the numbers of the retailer.
+    expect(b.items[1]!.references).toEqual([reference('ean:9', { numbers: ['auchan:77'], prices: [seen(auchan, 3), seen(u, 2)] })]);
+    expect(a.items[1]!.references[0]!.prices).toEqual([seen(u, 2), seen(auchan, 8)]);
+    expect(w.hub.said.join('')).not.toMatch(/auchan|numbers/);
+    for (const text of w.hub.said) expect(text).not.toMatch(PRIVATE);
+    // A later price wins, an older one does not, whoever read it.
+    b.edit(all => all.map(item => (item.id === 'a1' ? { ...item, references: item.references.map(each => ({ ...each, prices: [seen(u, 2.2, '2026-12-25T12:00:00.000Z'), seen(inter, 4, '2026-12-24T09:00:00.000Z')] })) } : item)));
+    a.edit(all => all.map(item => (item.id === 'a1' ? { ...item, references: item.references.map(each => ({ ...each, prices: [...each.prices, seen(inter, 5, '2026-12-25T10:00:00.000Z')] })) } : item)));
+    await w.advance(1000);
+    const prices = (tab: typeof a) => tab.items[1]!.references[0]!.prices.filter(each => each.store !== storeId(auchan)).map(each => [each.store, each.price]).sort();
+    expect(prices(a)).toEqual([[storeId(u), 2.2], [storeId(inter), 5]].sort());
+    expect(prices(b)).toEqual(prices(a));
+    expect([a.sharing.state, b.sharing.state]).toEqual(['synced', 'synced']);
+    const said = w.hub.changes.length;
+    await w.advance(200_000);
+    expect(w.hub.changes.length).toBe(said);
+  });
+  it('sends what a search finds every 5 s at most, and once more when it ends', async () => {
+    const { w, a, b } = await shops();
+    a.edit(all => choose(all, 'a0', [reference('ean:1', { prices: [] })]));
+    await w.advance(400);
+    expect(w.hub.changes).toHaveLength(1);
+    a.search(true);
+    const read = (value: number) => a.edit(all => all.map(item => (item.id === 'a0' ? { ...item, references: item.references.map(each => ({ ...each, prices: [seen(u, value, new Date(w.now).toISOString())] })) } : item)));
+    for (let at = 1; at <= 12; at++) { read(at); await w.advance(1000); }
+    // Twelve prices in twelve seconds: sent after 5 s and after 10 s.
+    expect([w.hub.changes.length, b.items[0]!.references[0]!.prices[0]!.price]).toEqual([3, 10]);
+    read(13);
+    await w.advance(100);
+    a.search(false);
+    await w.advance(350);
+    expect([w.hub.changes.length, b.items[0]!.references[0]!.prices[0]!.price, a.sharing.state]).toEqual([4, 13, 'synced']);
+    // Without a search, a change waits 300 ms as before.
+    read(14);
+    await w.advance(350);
+    expect(w.hub.changes).toHaveLength(5);
+  });
+  describe('a page that searches while it is hidden', () => {
+    type Tab = Awaited<ReturnType<typeof shops>>['a'];
+    const read = (tab: Tab, value: number, now: number) => tab.alone(all => all.map(item => (item.id === 'a0' ? { ...item, references: item.references.map(each => ({ ...each, prices: [seen(u, value, new Date(now).toISOString())] })) } : item)));
+    const price = (tab: Tab) => tab.items[0]!.references[0]!.prices[0]?.price;
+    const searching = async () => {
+      const all = await shops();
+      all.a.edit(list => choose(list, 'a0', [reference('ean:1', { prices: [] })]));
+      await all.w.advance(400);
+      all.w.hub.changes = [];
+      all.a.search(true);
+      return all;
+    };
+    it('keeps its connection and goes on sending every 5 s, then lets go once the search ended and what it found was answered', async () => {
+      const { w, one, a, b } = await searching();
+      const [wire] = a.live;
+      a.hide();
+      for (let at = 1; at <= 12; at++) { read(a, at, w.now); await w.advance(1000); }
+      expect([a.live[0], w.hub.changes.length, price(b), a.sharing.state]).toEqual([wire, 2, 10, 'sending']);
+      // What the others change still comes to it.
+      b.add('b0', 'Riz');
+      await w.advance(400);
+      expect(a.names).toContain('Riz');
+      read(a, 13, w.now);
+      a.search(false);
+      await w.settle();
+      // The last prices left at once, were answered, and the page holds nothing any more.
+      expect([price(b), a.live.length, w.hub.only.sockets.size, one.kept()!.sent]).toEqual([13, 0, 1, undefined]);
+      b.add('b1', 'Sel');
+      await w.advance(60_000);
+      expect([a.names.includes('Sel'), a.live.length]).toEqual([false, 0]);
+      a.show();
+      await w.settle();
+      expect([a.names.includes('Sel'), a.sharing.state]).toEqual([true, 'synced']);
+    });
+    it('lets go 20 s after the search ended at most, when the server does not answer what it found', async () => {
+      const { w, one, a } = await searching();
+      a.hide();
+      read(a, 2, w.now);
+      await w.advance(1000);
+      w.hub.deaf = true;
+      a.search(false);
+      await w.advance(19_000);
+      expect([a.live.length, one.kept()!.sent?.length]).toEqual([1, 1]);
+      await w.advance(1000);
+      expect(a.live.length).toBe(0);
+      // Nothing starts again from it: it is hidden, and searches nothing.
+      await w.advance(600_000);
+      expect([a.live.length, w.hub.wires.filter(wire => a.wires.includes(wire)).length]).toEqual([0, 1]);
+      w.hub.deaf = false;
+      a.show();
+      await w.advance(400);
+      expect([a.sharing.state, w.hub.only.items[0]!.picks!.list[0]!.prices[0]!.price]).toEqual(['synced', 2]);
+    });
+    it('gives the lock to a page of the browser that becomes seen, waits behind it, and writes again when that page goes away before the end', async () => {
+      const { w, one, a, b } = await searching();
+      a.hide();
+      read(a, 2, w.now);
+      await w.advance(6000);
+      const second = one.open();
+      await w.settle();
+      expect([a.live.length, second.live.length, w.hub.only.sockets.size, price(b)]).toEqual([0, 1, 2, 2]);
+      // What it finds meanwhile leaves through the saved list, by the page that is seen.
+      read(a, 3, w.now);
+      await w.advance(400);
+      expect([price(b), price(second)]).toEqual([3, 3]);
+      // That page is hidden in turn: the one that searches writes again, still hidden.
+      second.hide();
+      await w.settle();
+      expect([a.live.length, second.live.length, w.hub.only.sockets.size]).toEqual([1, 0, 2]);
+      read(a, 4, w.now);
+      await w.advance(5000);
+      expect(price(b)).toBe(4);
+      // Seen again before the end, the other page takes it back; the search ends, and the hidden page waits for nothing any more.
+      second.show();
+      await w.settle();
+      read(a, 5, w.now);
+      a.search(false);
+      await w.advance(400);
+      expect([price(b), a.live.length, second.live.length]).toEqual([5, 0, 1]);
+      second.close();
+      await w.advance(60_000);
+      expect([a.live.length, w.hub.only.sockets.size]).toEqual([0, 1]);
+    });
+    it('connects again while the search lasts, when it lost its connection or never had one', async () => {
+      const { w, one, a, b } = await searching();
+      a.hide();
+      const sockets = a.wires.length;
+      a.cut();
+      read(a, 2, w.now);
+      await w.advance(600);
+      expect([a.wires.length, a.sharing.state]).toEqual([sockets, 'offline']);
+      await w.advance(400);
+      expect([a.wires.length, a.sharing.state, price(b)]).toEqual([sockets + 1, 'synced', 2]);
+      a.search(false);
+      await w.settle();
+      expect(a.live.length).toBe(0);
+      // A page that was hidden before it searched: it connects when the search starts, if no page that is seen writes.
+      a.search(true);
+      await w.settle();
+      expect([a.live.length, a.sharing.state]).toEqual([1, 'synced']);
+      read(a, 3, w.now);
+      await w.advance(5000);
+      expect(price(b)).toBe(3);
+      a.search(false);
+      await w.settle();
+      const second = one.open();
+      await w.settle();
+      a.search(true);
+      await w.settle();
+      // A page that is seen writes: the search of the hidden one goes through it.
+      expect([a.live.length, second.live.length]).toEqual([0, 1]);
+      read(a, 4, w.now);
+      await w.advance(400);
+      expect(price(b)).toBe(4);
+      a.search(false);
+      await w.advance(60_000);
+      expect([a.live.length, second.live.length]).toEqual([0, 1]);
+    });
+    it('sends from the page that writes what a page that does not found or chose', async () => {
+      const { w, one, a, b } = await searching();
+      a.search(false);
+      const second = one.open();
+      await w.settle();
+      read(a, 4, w.now);
+      a.choose([a.stores[1]!, a.stores[0]!]);
+      await w.advance(400);
+      expect([a.live.length, price(b), b.stores.map(storeId), w.hub.only.stores]).toEqual([0, 4, [inter, u].map(storeId), shareStores([inter, u])]);
+      expect(second.sharing.state).toBe('synced');
+    });
+  });
+  it('never lets what a device proposes while it searches replace a choice made by somebody at the same time', async () => {
+    for (const first of ['choice', 'proposal'] as const) {
+      const { w, a, b } = await shops();
+      w.hub.auto = false;
+      a.edit(all => propose(all, 'a0', [reference('ean:1'), reference('ean:2')]));
+      b.edit(all => choose(all, 'a0', [reference('ean:9', { prices: [] })]));
+      await w.advance(300);
+      // Both are on their way: the server hears one, then the other.
+      for (const tab of first === 'choice' ? [b, a] : [a, b]) w.hub.deliver(tab.live[0]!, 'up');
+      w.hub.auto = true;
+      await w.advance(2000);
+      for (const tab of [a, b]) expect(tab.items[0], first).toMatchObject({ chosen: true, references: [{ id: 'ean:9' }] });
+      expect(w.hub.only.items[0]!.picks, first).toMatchObject({ chosen: true, list: [{ id: 'ean:9' }] });
+      expect([a.sharing.state, b.sharing.state]).toEqual(['synced', 'synced']);
+      // A proposal made before anybody chose is followed by the one that searches later.
+      const c = await shops();
+      c.a.edit(all => propose(all, 'a0', [reference('ean:1')]));
+      await c.w.advance(400);
+      c.b.edit(all => propose(all, 'a0', [reference('ean:2')]));
+      await c.w.advance(400);
+      expect([c.a.items[0]!.references.map(each => each.id), c.a.items[0]!.chosen]).toEqual([['ean:2'], false]);
+    }
+  });
+  it('makes every device leave out the same prices of an article too long, and say nothing more', async () => {
+    const stores = Array.from({ length: 20 }, (_, at) => shop('coursesu', `magasin-${String(at).padStart(2, '0')}`));
+    const { w, a, b } = await shops();
+    a.choose(stores);
+    await w.advance(400);
+    const read = (tab: typeof a, from: number, minutes: number) => tab.edit(all => choose(all, 'a0', Array.from({ length: 10 }, (_, nth) => reference(`ean:${nth}`, {
+      prices: stores.slice(from).map((store, at) => seen(store, 1 + nth, new Date(w.now - (minutes + nth * 20 + at) * 60_000).toISOString(), { url: `https://www.coursesu.com/p/${'x'.repeat(60)}-${nth}-${at}` })) }))));
+    read(a, 0, 500); read(b, 8, 0);
+    await w.advance(3000);
+    const [long] = w.hub.only.items;
+    expect(JSON.stringify(long).length).toBeLessThanOrEqual(12_000);
+    expect(long!.picks!.list).toHaveLength(10);
+    expect(long!.picks!.list.flatMap(each => each.prices).length).toBeGreaterThan(20);
+    for (const tab of [a, b]) expect(shareItems(tab.items, w.hub.only.items, tab.stores, w.now)).toEqual(w.hub.only.items);
+    // Each device still has more than what fits, and says so to nobody.
+    expect(a.items[0]!.references.flatMap(each => each.prices).length).toBeGreaterThan(long!.picks!.list.flatMap(each => each.prices).length);
+    const said = w.hub.changes.length;
+    await w.advance(200_000);
+    expect([w.hub.changes.length, a.sharing.state, b.sharing.state]).toEqual([said, 'synced', 'synced']);
+  });
+});
+
+describe('a page of the first version of the site', () => {
+  /** What that page sends: products as an array, never a store, never a price. */
+  const former = async (w: ReturnType<typeof world>, key: string) => {
+    const wire = new Wire(`wss://courses.example/api/listes/${hash(key)}/direct`, w.hub), heard: any[] = [];
+    wire.onmessage = ({ data }) => { if (data !== 'pong') heard.push(JSON.parse(String(data))); };
+    wire.onopen = () => wire.send(JSON.stringify({ type: 'hello', key }));
+    await w.settle();
+    let n = 0;
+    return { heard, change: async (changes: unknown[]) => { wire.send(JSON.stringify({ type: 'change', n: ++n, changes })); await w.settle(); } };
+  };
+  const old = (id: string) => ({ id, name: `Produit ${id}`, brand: 'Exemple', quantity: '470 g' });
+  it('shares a list with a page of today: its choices are followed, and keep the prices that the list had', async () => {
+    const { w, a, b, key } = await shops();
+    a.edit(all => choose(all, 'a0', [reference('ean:1'), reference('ean:2')]));
+    await w.advance(400);
+    const page = await former(w, key);
+    expect(page.heard[0]).toMatchObject({ type: 'list', stores: shareStores([u, inter]) });
+    await page.change([{ op: 'set', id: 'a0', fields: { picks: [old('ean:2'), old('ean:3')] } }, { op: 'put', item: { id: 'v1', pos: 9, name: 'Riz', words: [], need: null, picks: [old('ean:7')], taken: null } },
+      { op: 'set', id: 'a1', fields: { taken: new Date(w.now).toISOString() } }]);
+    await w.advance(400);
+    for (const tab of [a, b]) {
+      expect(tab.items.map(item => [item.name, item.chosen, item.references.map(each => each.id), !!item.taken])).toEqual([['Lait', true, ['ean:2', 'ean:3'], false], ['Pain', false, [], true], ['Riz', true, ['ean:7'], false]]);
+      expect(tab.items[0]!.references[0]!.prices).toHaveLength(1);
+      expect(tab.sharing.state).toBe('synced');
+    }
+    expect(w.hub.only.items[0]!.picks).toMatchObject({ chosen: true, list: [{ id: 'ean:2', prices: [{ price: 1.25 }] }, { id: 'ean:3', prices: [] }] });
+    // Nothing is answered to it that it did not cause.
+    expect(w.hub.changes.filter(changes => JSON.stringify(changes).includes('ean:7'))).toHaveLength(1);
+    const said = w.hub.changes.length;
+    await w.advance(100_000);
+    expect(w.hub.changes.length).toBe(said);
+  });
+  it('made a list that a page of today joins: no stores, products without prices; it gets those of this device', async () => {
+    const w = world(), key = 'K'.repeat(32);
+    w.hub.lists.set(hash(key), { owner: 'O'.repeat(32), sockets: new Set(), stores: [],
+      items: [{ id: 'x0', pos: 0, name: 'Lait', words: ['lait entier'], need: null, picks: [old('ean:1')], taken: null }, { id: 'x1', pos: 1, name: 'Pain', words: [], need: null, picks: null, taken: null }] as any });
+    const a = w.browser().open();
+    a.choose([u]);
+    expect(await w.wait(a.sharing.peek(key))).toEqual({ articles: 2, stores: [] });
+    expect(await w.wait(a.sharing.join(key))).toBe('');
+    await w.advance(400);
+    expect(a.items[0]).toMatchObject({ name: 'Lait', chosen: true, references: [{ id: 'ean:1', prices: [] }] });
+    expect([a.stores, w.hub.only.stores, a.sharing.state]).toEqual([[u], shareStores([u]), 'synced']);
+    // Nothing of the articles was written again: it knows no price yet.
+    expect(w.hub.changes).toEqual([[{ op: 'stores', stores: shareStores([u]) }]]);
+    expect(Array.isArray(w.hub.only.items[0]!.picks)).toBe(true);
+    a.edit(all => all.map(item => (item.id === 'x0' ? { ...item, references: item.references.map(each => ({ ...each, prices: [seen(u, 1.5)] })) } : item)));
+    await w.advance(400);
+    expect(w.hub.only.items[0]!.picks).toEqual({ chosen: true, list: [{ ...old('ean:1'), prices: [{ store: storeId(u), price: 1.5, unit: '', at: '2026-12-25T09:00:00.000Z' }] }] });
+    for (const text of w.hub.said) expect(text).not.toMatch(PRIVATE);
   });
 });
 
@@ -1257,8 +1632,8 @@ describe('several tabs of one browser', () => {
     const [list] = [...w.hub.lists.values()];
     expect(list!.items.map(item => item.name).sort()).toEqual(['Lait', 'Pain', 'Riz']);
     expect(a.names.slice().sort()).toEqual(['Lait', 'Pain', 'Riz']);
-    expect(w.hub.changes).toEqual([]);
-    expect(first.live.length).toBe(0);
+    // Without locks, a page that was told follows the other list at once; with them, the page that joined writes.
+    if (locks || !told) expect([w.hub.changes, first.live.length]).toEqual([[], 0]);
     // Looked at again. Told of the other list in time, it shows it, and what was typed is for that one. Not told, it has nothing of
     // that list, and would take all its articles for removed: it follows nothing any more.
     first.me.deaf = false;
@@ -1492,6 +1867,7 @@ describe.each([2, 3])('%i devices of one to three tabs, some asleep, some hidden
     for (let seed = 1; seed <= 80; seed++) {
       const next = seeded(seed * 7919 + count), below = (max: number) => Math.floor(next() * max);
       const w = world(), devices = Array.from({ length: count }, () => { const browser = w.browser({ random: next }); return { browser, tabs: [browser.open()] }; });
+      devices[0]!.tabs[0]!.choose([u, inter]);
       devices[0]!.tabs[0]!.add('t0-x', 'Farine');
       expect(await devices[0]!.tabs[0]!.sharing.create()).toBe('');
       await w.settle();
@@ -1502,7 +1878,7 @@ describe.each([2, 3])('%i devices of one to three tabs, some asleep, some hidden
       let made = 0, typed = 0;
       for (let at = 0; at < 140; at++) {
         const nth = below(count), device = devices[nth]!, awake = device.tabs.filter(tab => tab.me.alive && !tab.me.asleep);
-        const tab = awake[below(awake.length)], kind = below(20), some = tab?.items[below(tab.items.length)];
+        const tab = awake[below(awake.length)], kind = below(22), some = tab?.items[below(tab.items.length)];
         // Only a page that is seen is changed by hand.
         const seen = tab && !tab.me.hidden ? tab : undefined;
         if (kind < 6) {
@@ -1513,8 +1889,19 @@ describe.each([2, 3])('%i devices of one to three tabs, some asleep, some hidden
           else if (kind === 2) seen.edit(all => removeItem(all, some.id));
           else if (kind === 3) seen.edit(all => setNeed(all, some.id, below(3) ? { amount: 1 + below(3), unit: 'pack' } : null));
           else if (kind === 4) seen.edit(all => setTaken(all, new Set([some.id]), !some.taken, w.now));
-          else seen.edit(all => choose(all, some.id, below(3) ? [reference(`ean:${below(4)}`)] : []));
+          else seen.edit(all => choose(all, some.id, below(3) ? [reference(`ean:${below(4)}`, { prices: [] })] : []));
         }
+        // A search on this page: what it proposes where nobody chose, the prices it reads, each device at its own moment.
+        else if (kind === 18) { if (tab) tab.search(!tab.session.running); }
+        else if (kind === 19) {
+          const finder = tab && (seen || tab.session.running) ? tab : undefined;
+          if (!finder || !some) continue;
+          const read = (id: string) => reference(id, { prices: [u, inter, auchan].filter(() => below(3) > 0).map(store => seen1(store, below(4) ? 1 + below(2) / 10 : null, new Date(w.now - below(3) * 1000).toISOString())) });
+          if (!some.chosen && below(2)) finder.alone(all => propose(all, some.id, [read(`ean:${below(4)}`), read(`ean:${4 + below(2)}`)]));
+          else finder.alone(all => all.map(item => (item.id !== some.id ? item : { ...item, references: item.references.map(each => ({ ...each, prices: [...each.prices.filter(mine => mine.store === storeId(auchan)), ...read(each.id).prices.filter(mine => mine.store !== storeId(auchan))] })) })));
+        }
+        else if (kind === 20) { if (seen) seen.choose([[u], [u, inter], [inter, u], [inter]][below(4)]!.map(store => seen.stores.find(mine => storeId(mine) === storeId(store)) ?? store)); }
+
         else if (kind < 9) await w.advance(below(400));
         else if (kind === 9) await w.advance(below(90_000));
         else if (kind < 14) { const waiting = w.hub.waiting(); if (waiting.length) w.hub.deliver(...waiting[below(waiting.length)]!); await w.settle(); }
@@ -1522,7 +1909,7 @@ describe.each([2, 3])('%i devices of one to three tabs, some asleep, some hidden
         else if (kind === 15) { if (tab) { if (tab.me.hidden) tab.show(); else tab.hide(); } }
         else if (kind === 16) { if (awake.length > 1 || below(2)) tab?.sleep(); }
         else if (kind === 17) { if (tab) { tab.close(); device.tabs.push(device.browser.open({ hidden: tab.me.hidden })); } }
-        else if (device.tabs.filter(one => one.me.alive).length < 3) device.tabs.push(device.browser.open({ hidden: below(3) === 0 }));
+        else if (kind === 21 && device.tabs.filter(one => one.me.alive).length < 3) device.tabs.push(device.browser.open({ hidden: below(3) === 0 }));
         await w.settle();
       }
       // Everything is delivered; on each device a page is looked at: a new one where all sleep, or are hidden.
@@ -1531,12 +1918,19 @@ describe.each([2, 3])('%i devices of one to three tabs, some asleep, some hidden
       // A page that is looked at: one that becomes seen, which takes the place of any that sleeps, or a new one.
       const looked = devices.map(device => { const tab = device.tabs.find(one => one.me.alive && !one.me.asleep); tab?.show(); return tab ?? device.browser.open(); });
       await w.advance(400_000);
-      const list = w.hub.only.items;
+      for (const device of devices) for (const tab of device.tabs) if (tab.me.alive && !tab.me.asleep && tab.session.running) tab.search(false);
+      await w.advance(400_000);
+      const list = w.hub.only.items, { stores } = w.hub.only;
+      expect(stores.length, `seed ${seed}`).toBeGreaterThan(0);
       devices.forEach((device, nth) => {
         expect(looked[nth]!.sharing.state, `seed ${seed}`).toBe('synced');
-        for (const tab of [looked[nth]!, ...device.tabs.filter(one => one.me.alive && !one.me.asleep)]) expect(shareItems(tab.items, list), `seed ${seed}`).toEqual(list);
-        expect(device.browser.kept()!.base, `seed ${seed}`).toEqual(list);
+        for (const tab of [looked[nth]!, ...device.tabs.filter(one => one.me.alive && !one.me.asleep)]) {
+          expect(shareItems(tab.items, list, tab.stores, w.now), `seed ${seed}`).toEqual(list);
+          expect(shareStores(tab.stores), `seed ${seed}`).toEqual(stores);
+        }
+        expect([device.browser.kept()!.base, device.browser.kept()!.stores], `seed ${seed}`).toEqual([list, stores]);
       });
+      expect(JSON.stringify(w.hub.said), `seed ${seed}`).not.toMatch(/auchan|searched_from|distance/);
       // Then only pings: no change, no new socket.
       const said = w.hub.changes.length, sockets = w.hub.wires.length;
       await w.advance(2_880_000);

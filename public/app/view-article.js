@@ -8,6 +8,7 @@ import { WHY, columnsOf, credit, found, onWidth, productList, progress, roomy, s
 import { amountLabel, contentOf, toAsk, typedAmount } from './quantity.js';
 import { MAX_REFERENCES } from './selection.js';
 import { ignoreSecondTap } from './steps-view.js';
+import { pricesGiven } from './view-share.js';
 import { some } from './words.js';
 
 /** @typedef {import('./items.js').Item} Item */
@@ -65,8 +66,9 @@ function holdsLine(unit, save) {
   return { element, show };
 }
 
-/** @param {import('./session.js').Session} session @param {import('./app.js').Go} go @returns {import('./app.js').View} */
-export function make(session, go) {
+/** @param {import('./session.js').Session} session @param {import('./app.js').Go} go @param {import('./view-share.js').Sharing} sharing
+ * @returns {import('./app.js').View} */
+export function make(session, go, sharing) {
   /** The article shown, and what this visit of it holds. */
   let id = '';
   /** @type {import('./product-line.js').Placed | null} */
@@ -323,7 +325,7 @@ export function make(session, go) {
 
     write(title, item.name);
     const unread = !shown.length, nothing = !unread && !products && !busy, noStores = !session.stores.length;
-    write(lead, noStores ? 'Choisissez vos magasins pour voir les prix.' : unread ? (!session.recalled || busy ? '' : item.references.length ? 'Derniers prix connus.' : 'Les prix ne sont pas encore cherchés.')
+    write(lead, noStores ? 'Choisissez vos magasins pour voir les prix.' : unread ? (!session.recalled || busy ? '' : item.references.length ? 'Derniers prix connus.' : pricesGiven(session, sharing) ? 'Pas encore de prix ici. Si un autre appareil l’a déjà cherché, le produit est peut-être à choisir là-bas.' : 'Les prix ne sont pas encore cherchés.')
       : nothing ? `Rien trouvé dans ${some(shown.length, 'magasin')}.` : !products ? ''
       : `Du moins cher ${by ? `${PER[by]} ` : ''}au plus cher. Cochez tout ce qui vous va.`);
     const failed = unanswered(session), full = ids.size >= MAX_REFERENCES ? `${MAX_REFERENCES} produits cochés\u00a0: c’est le plus possible.` : '';

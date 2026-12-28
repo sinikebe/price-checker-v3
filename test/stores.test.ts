@@ -84,3 +84,14 @@ describe('real store choices', () => {
     expect(locatorTargets({version:1,targets:[{...t,adapter:'__proto__'}]})).toEqual([]);
   });
 });
+
+describe('a store that came with a shared list', () => {
+  it('is read without where its visitor looked from, nor how far it is', () => {
+    const bare = parseStore({ ...card, distance_km: null }, 'intermarche', 'drive', '');
+    expect(bare).toMatchObject({ key: '00123', distance_km: null, searched_from: '' });
+    expect(parseSelection(JSON.stringify([bare]))).toEqual([bare]);
+    // What the extension answers still has to say them.
+    expect(parseStore({ ...card, distance_km: null }, 'intermarche', 'drive', from)).toBeNull();
+    expect(parseStore({ ...card, distance_km: undefined }, 'intermarche', 'drive', '')).toBeNull();
+  });
+});
