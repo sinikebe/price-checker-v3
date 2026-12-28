@@ -2,7 +2,8 @@
 /* The connection of a shared list. The local list stays what the screens show and change: this sends what changed in it and
  * puts in it what the others changed, beside it. What the server last said (`base`) and what was sent and not answered (`sent`)
  * are kept on the device, so that nothing changed here is forgotten before the server answered it, whatever closes meanwhile.
- * Every page that is seen has its own socket and depends on no other tab: one that the browser put to sleep holds nothing back.
+ * One page writes for the whole browser, and it is always one that is seen: the one that holds the lock has the socket, merges and
+ * saves. A page takes the lock from whoever has it each time it is seen, so that one the browser put to sleep holds nothing back.
  * The key of the list never goes in an address, a log or an error: the address of the socket holds its SHA-256. */
 import { MAX_ITEMS, named, readItems, writeItems } from './items.js';
 import { applied, changesOf, readChanges, readShared, received, shareItems } from './shared.js';
@@ -19,13 +20,14 @@ import { record } from './stores.js';
  * @typedef {'off' | 'connecting' | 'synced' | 'sending' | 'offline' | 'full' | 'many' | 'ended'} State */
 /** @typedef {{send(data: string): void, close(code?: number): void, onopen: (() => void) | null, onmessage: ((event: {data: unknown}) => void) | null,
  *   onclose: ((event: {code: number}) => void) | null, onerror: (() => void) | null}} Socket */
+/** @typedef {{request(name: string, options: {steal?: boolean, signal?: AbortSignal}, callback: (lock: unknown) => unknown): Promise<unknown>}} Locks */
 /** What the page tells: it is seen again or hidden, the network is back or gone, the browser brought it back as it was left (`restored`),
- * another tab saved something about sharing.
- * @typedef {{online(): boolean, hidden(): boolean, origin: string, listen(listener: (what: 'visible' | 'hidden' | 'online' | 'offline' | 'restored' | 'storage') => void): void}} Page */
-/** Everything that reaches outside, replaceable in tests. `random` spreads the delays,
+ * another tab saved something about sharing. `touched`: when the visitor last pressed or typed something on this page.
+ * @typedef {{online(): boolean, hidden(): boolean, touched?(): number, origin: string, listen(listener: (what: 'visible' | 'hidden' | 'online' | 'offline' | 'restored' | 'storage') => void): void}} Page */
+/** Everything that reaches outside, replaceable in tests. `locks: null` is a browser without any; `random` spreads the delays,
  * `bytes` makes the owners, `key` a key from an owner, `id` the SHA-256 of a key.
  * @typedef {{WebSocket?: new (url: string) => Socket, fetch?: (url: string, init: {method: string, headers: Record<string, string>, body: string}) => Promise<{status: number}>,
- *   storage?: {getItem(key: string): string | null, setItem(key: string, value: string): void, removeItem(key: string): void},
+ *   storage?: {getItem(key: string): string | null, setItem(key: string, value: string): void, removeItem(key: string): void}, locks?: Locks | null,
  *   setTimeout?: (run: () => void, ms: number) => unknown, clearTimeout?: (timer: any) => void, now?: () => number, random?: () => number,
  *   bytes?: (count: number) => Uint8Array, key?: (owner: string) => Promise<string>, id?: (key: string) => Promise<string>, page?: Page}} Deps */
 /** What is kept of a share. `owner` is only known by the device that created it. `sent`: the changes on their way when it was saved.
@@ -34,11 +36,14 @@ import { record } from './stores.js';
 
 /** Where the share is kept, the list that was there before joining one, and the articles of the copy that a share left here. */
 export const SHARE_KEY = 'price-checker.partage', FORMER_KEY = SHARE_KEY + '.avant', COPY_KEY = SHARE_KEY + '.copie';
+/** Where the page that writes says how the share goes, for the other pages of the browser; and what that page holds. */
+export const STATE_KEY = SHARE_KEY + '.etat', LOCK = 'price-checker-partage';
 const KEY = /^[A-Za-z0-9_-]{32}$/;
 /** Quick changes go together; a ping while the page is seen, and how long its answer, a hello's or a change's may take. */
-const GROUP_MS = 300, PING_MS = 240_000, PONG_MS = 10_000, ANSWER_MS = 20_000;
-/** A hidden page keeps its socket this long; seen again after longer than `AWAY_MS`, it takes a new one, sooner it pings and waits `SOON_MS`. */
-const HIDDEN_MS = 60_000, AWAY_MS = 20_000, SOON_MS = 4000;
+const GROUP_MS = 300, PING_MS = 120_000, PONG_MS = 10_000, ANSWER_MS = 20_000;
+/** The breaker: more changes than this in a minute that nobody pressed anything for, and the page stops sending for a minute, then twice
+ * as long each time, up to an hour. A change counts as asked for when the visitor touched the page a little before. */
+const MOST_UNASKED = 30, MINUTE = 60_000, LONGEST_STOP = 3_600_000, ASKED_MS = 10_000;
 /** A lost connection is tried again after one second, then twice as long each time, up to this. */
 const FIRST_WAIT = 1000, MAX_WAIT = 180_000;
 /** What one message holds at most, under what the server accepts. */
@@ -87,13 +92,15 @@ const web = /** @type {any} */ (globalThis);
 
 /** @returns {Page} */
 function browserPage() {
+  let touched = 0;
   return {
-    online: () => web.navigator.onLine !== false, hidden: () => web.document.hidden, origin: web.location.origin,
+    online: () => web.navigator.onLine !== false, hidden: () => web.document.hidden, touched: () => touched, origin: web.location.origin,
     listen(listener) {
+      for (const input of ['pointerdown', 'keydown', 'input']) web.addEventListener(input, () => { touched = Date.now(); }, { capture: true, passive: true });
       web.addEventListener('online', () => listener('online'));
       web.addEventListener('offline', () => listener('offline'));
       web.document.addEventListener('visibilitychange', () => listener(web.document.hidden ? 'hidden' : 'visible'));
-      web.addEventListener('storage', (/** @type {{key: string | null}} */ { key }) => { if (key === null || key === SHARE_KEY || key === FORMER_KEY) listener('storage'); });
+      web.addEventListener('storage', (/** @type {{key: string | null}} */ { key }) => { if (key === null || key.startsWith(SHARE_KEY)) listener('storage'); });
       // Back to a page that the browser kept as it was: its socket is gone, and anything may have been saved since.
       web.addEventListener('pageshow', (/** @type {{persisted: boolean}} */ event) => { if (event.persisted) listener('restored'); });
     },
@@ -106,6 +113,7 @@ export function makeSharing(session, deps = {}) {
   const ask = deps.fetch ?? ((url, init) => web.fetch(url, init));
   // It throws where the browser has none, or forbids it: the share then lasts as long as the page.
   const storage = deps.storage ?? { getItem: key => web.localStorage.getItem(key), setItem: (key, value) => web.localStorage.setItem(key, value), removeItem: key => web.localStorage.removeItem(key) };
+  const locks = deps.locks === undefined ? /** @type {Locks | undefined} */ (web.navigator?.locks) ?? null : deps.locks;
   const later = deps.setTimeout ?? ((run, ms) => setTimeout(run, ms)), cancel = deps.clearTimeout ?? (timer => clearTimeout(timer));
   const now = deps.now ?? Date.now, random = deps.random ?? Math.random;
   const bytes = deps.bytes ?? (count => crypto.getRandomValues(new Uint8Array(count))), idOf = deps.id ?? shareId, keyOf = deps.key ?? ownerKey;
@@ -115,20 +123,48 @@ export function makeSharing(session, deps = {}) {
 
   /** @returns {Kept | null} */
   const saved = () => { try { return readKept(storage.getItem(SHARE_KEY), now()); } catch { return null; } };
-  /** What this page knows of the share. While it is connected, `base` and `sent` are its own: every tab has its own socket. */
+  /** What this page knows of the share. Only the page that writes changes `base` and `sent`. */
   let kept = saved();
+  /** The key of the share that the browser had saved when this page last looked, or wrote it. */
+  let known = kept?.key ?? null;
   /** Never ahead of the list: what `base` has and the saved list has not would be taken for removed here, and removed for everybody. When the
    * browser refuses the list, the share lasts as long as the page too, or goes on from what was saved before. */
-  const keep = () => { try { if (kept && session.saved === false) return; if (kept) storage.setItem(SHARE_KEY, JSON.stringify(kept)); else storage.removeItem(SHARE_KEY); } catch { /* It lasts as long as the page. */ } };
-  /** Whether what is saved is still the share that this page follows. Another tab may have joined, left or brought back a list: the
+  const keep = () => {
+    try {
+      if (kept && session.saved === false) return;
+      if (kept) storage.setItem(SHARE_KEY, JSON.stringify(kept)); else storage.removeItem(SHARE_KEY);
+      known = kept?.key ?? null;
+    } catch { /* It lasts as long as the page. */ }
+  };
+  /** Whether what is saved is still what this page left or found there. Another tab may have joined, left or brought back a list: the
    * saved list is then another one, and nothing of it may be taken for removed here, or it would be removed for everybody. */
   const follows = () => {
-    if (session.saved === false) return true;
-    try { const value = JSON.parse(storage.getItem(SHARE_KEY) ?? 'null'); return (record(value) ? value.key : null) === (kept?.key ?? null); } catch { return true; }
+    try { const value = JSON.parse(storage.getItem(SHARE_KEY) ?? 'null'); return (record(value) && typeof value.key === 'string' ? value.key : null) === known; } catch { return true; }
   };
+  /** What the page that writes says of the share to the other pages of the browser. @returns {{state: string, unsent: number}} */
+  const told = () => {
+    try { const value = JSON.parse(storage.getItem(STATE_KEY) ?? 'null'); return { state: record(value) ? String(value.state) : '', unsent: record(value) && typeof value.unsent === 'number' ? value.unsent : 0 }; }
+    catch { return { state: '', unsent: 0 }; }
+  };
+  /** What this page last said there; `forget` when another page may have said something else since. */
+  let saying = '';
+  /** @param {string} [how] Nothing: nothing to say any more. */
+  const say = (how, unsent = 0) => {
+    const text = how ? JSON.stringify({ state: how, unsent }) : '';
+    if (text === saying) return;
+    saying = text;
+    try { if (text) storage.setItem(STATE_KEY, text); else storage.removeItem(STATE_KEY); } catch { /* The other pages then take it for up to date. */ }
+  };
+  const forget = () => { saying = '?'; say(); };
   /** Whether the share was stopped or expired since the page is open. */
   let over = false;
-  /** Grows each time the connection is given up: what was started before is then of no use. */
+  /** Whether this page is the one that writes for the browser, and what gives the lock back. */
+  let holding = false;
+  /** @type {(() => void) | null} */
+  let release = null;
+  /** The request that waits for the page that writes to be hidden or closed. @type {AbortController | null} */
+  let waiting = null;
+  /** Grows each time this page stops writing, or asks to: what was started before is then of no use. */
   let turn = 0;
   /** @type {Socket | null} */
   let socket = null;
@@ -143,13 +179,12 @@ export function makeSharing(session, deps = {}) {
    * out until that article changes again. @type {Map<string, string>} */
   const refused = new Map();
   let single = false;
-  /** Since when the page is hidden, and whether something of its own still waited to leave then. @type {number | null} */
-  let hiddenAt = page.hidden() ? now() : null;
-  let owed = false;
+  /** The breaker: when the last changes left that nobody asked for, until when nothing is sent, how many times it stopped, and when last. */
+  let unasked = /** @type {number[]} */ ([]), stopped = 0, stops = 0, lastStop = 0;
   /** Timers: the next try, the changes that wait to go together, the next ping, its answer or a hello's, the answer to a change, the next day,
-   * the end of a socket that is not looked at.
-   * @type {Record<'again' | 'group' | 'beat' | 'pong' | 'answer' | 'day' | 'sleep', unknown>} */
-  const timers = { again: undefined, group: undefined, beat: undefined, pong: undefined, answer: undefined, day: undefined, sleep: undefined };
+   * the end of a stop.
+   * @type {Record<'again' | 'group' | 'beat' | 'pong' | 'answer' | 'day' | 'stop', unknown>} */
+  const timers = { again: undefined, group: undefined, beat: undefined, pong: undefined, answer: undefined, day: undefined, stop: undefined };
   /** @param {keyof typeof timers} name */
   const halt = name => { if (timers[name] !== undefined) cancel(timers[name]); timers[name] = undefined; };
   /** @param {keyof typeof timers} name @param {number} ms @param {() => void} run */
@@ -172,13 +207,6 @@ export function makeSharing(session, deps = {}) {
       for (const listener of [...listeners]) try { listener(); } catch (error) { reportError(error); }
     });
   };
-  /** Says where things are, when that changed. */
-  const show = () => {
-    /** @type {State} */
-    const next = !kept ? (over ? 'ended' : 'off') : !ready ? (socket || dialing ? 'connecting' : 'offline')
-      : blocked ? blocked : flying !== null || timers.group !== undefined ? 'sending' : 'synced';
-    if (next !== state) { state = next; tell(); }
-  };
 
   /** @param {Change} change The article it is about. */
   const about = change => (change.op === 'put' ? change.item.id : change.id);
@@ -186,6 +214,23 @@ export function makeSharing(session, deps = {}) {
   const differing = () => (kept ? changesOf(kept.base, shareItems(session.items, kept.base)) : []);
   /** What is still to send: not what the server refused alone, as long as it is the same. @returns {Change[]} */
   const pending = () => differing().filter(change => refused.get(about(change)) !== JSON.stringify(change));
+  /** How many articles have a change that the server refuses. */
+  const unsent = () => (kept && refused.size ? differing().length - pending().length : 0);
+
+  /** Says where things are, when that changed. A page that does not write says what the one that does saved for it. */
+  const show = () => {
+    /** @type {State} */
+    let next = !kept ? (over ? 'ended' : 'off') : 'synced';
+    if (kept && holding) {
+      next = !ready ? (socket || dialing ? 'connecting' : 'offline') : blocked ? blocked : flying !== null || timers.group !== undefined || timers.stop !== undefined ? 'sending' : 'synced';
+      // Not every step: the other pages only need to know what lasts.
+      say(next === 'offline' || next === 'full' || next === 'many' ? next : 'synced', unsent());
+    } else if (kept) {
+      const { state: how } = told();
+      next = how === 'offline' || how === 'full' || how === 'many' ? how : locks ? 'synced' : 'offline';
+    }
+    if (next !== state) { state = next; tell(); }
+  };
 
   /** Puts in the local list what the server said, then remembers it: in this order, so that a page closed between the two only
    * sends again what the server already has. @param {SharedItem[]} remote The whole list. @param {boolean} mine @param {boolean} [answered] */
@@ -202,29 +247,38 @@ export function makeSharing(session, deps = {}) {
   /** Sends what changed here, unless a change is on its way already: its answer sends the rest. */
   const flush = () => {
     halt('group');
-    if (!kept || !socket || !ready || flying !== null || blocked) return show();
-    // A hidden page only sends what waited when it was hidden: what it learnt since comes from a tab that sends it itself.
-    if (page.hidden() && !owed) return show();
+    if (!kept || !holding || !socket || !ready || flying !== null || blocked) return show();
     if (!follows()) return look();
+    const today = now();
+    if (today < stopped) { start('stop', stopped - today, flush); return show(); }
     const all = pending(), changes = single ? all.slice(0, 1) : fitting(all);
-    if (!changes.length) { single = false; owed = false; return show(); }
+    if (!changes.length) { single = false; return show(); }
     flying = ++count;
     // Remembered before it leaves: after a reload, a field that went back to its former value meanwhile is still known as changed.
     kept = { ...kept, sent: changes }; keep();
     const ws = socket;
     try { ws.send(JSON.stringify({ type: 'change', n: flying, changes })); } catch { return lost(ws, 0); }
     start('answer', ANSWER_MS, () => lost(ws, 0));
+    // The breaker. Whatever makes a page send without end, it stops by itself: a person who ticks, or a search, never sends this much
+    // without anybody touching the page.
+    if (today - (page.touched?.() ?? 0) > ASKED_MS) {
+      unasked = [...unasked.filter(at => at > today - MINUTE), today];
+      if (unasked.length > MOST_UNASKED) {
+        if (today - lastStop > 2 * LONGEST_STOP) stops = 0;
+        stopped = today + Math.min(LONGEST_STOP, MINUTE * 2 ** stops++); lastStop = today; unasked = [];
+      }
+    }
     return show();
   };
 
-  /** Asks the server whether the socket still lives. @param {number} [wait] How long its answer may take. */
-  const ping = (wait = PONG_MS) => {
+  /** Asks the server whether the socket still lives. */
+  const ping = () => {
     halt('beat');
     const ws = socket;
-    if (!ws || !ready || page.hidden()) return;
+    if (!ws || !ready) return;
     try { ws.send('ping'); } catch { lost(ws, 0); return; }
-    start('pong', wait, () => lost(ws, 0));
-    start('beat', PING_MS, () => ping());
+    start('pong', PONG_MS, () => lost(ws, 0));
+    start('beat', PING_MS, ping);
   };
 
   /** @param {Socket} ws */
@@ -233,15 +287,17 @@ export function makeSharing(session, deps = {}) {
   const cut = () => {
     if (socket) silence(socket);
     socket = null; ready = false; flying = null;
-    for (const name of /** @type {const} */ (['group', 'beat', 'pong', 'answer', 'day'])) halt(name);
+    for (const name of /** @type {const} */ (['group', 'beat', 'pong', 'answer', 'day', 'stop'])) halt(name);
     if (blocked !== 'full') blocked = '';
   };
-  /** Gives the connection up, without forgetting the share. */
+  /** Stops writing for the browser, without forgetting the share: the socket is closed and the lock given back. */
   const quit = () => {
     cut();
-    for (const name of /** @type {const} */ (['again', 'sleep'])) halt(name);
-    blocked = ''; attempt = 0; single = false; owed = false; turn++;
+    halt('again');
+    blocked = ''; attempt = 0; single = false; holding = false; turn++;
     refused.clear();
+    release?.(); release = null;
+    waiting?.abort(); waiting = null;
   };
   /** What the visitor has of their own, to set aside when another list is joined: nothing is lost. A copy that a share left here is not
    * theirs as long as they added nothing to it; what they added, or could not send to the list they follow, goes with the list that
@@ -260,7 +316,7 @@ export function makeSharing(session, deps = {}) {
   /** The list stays here: a copy, or the visitor's own. @param {boolean} copy */
   const mark = copy => { try { if (copy) storage.setItem(COPY_KEY, JSON.stringify(session.items.map(({ id }) => id))); else storage.removeItem(COPY_KEY); } catch { /* It is then taken for the visitor's own. */ } };
   /** The share is over for everybody: the list stays here, a copy unless this device shared it. */
-  const end = () => { quit(); if (kept) mark(!kept.owner); kept = null; keep(); over = true; show(); tell(); };
+  const end = () => { quit(); if (kept) mark(!kept.owner); kept = null; say('ended'); keep(); over = true; show(); tell(); };
 
   /** The socket closed, or does not answer. @param {Socket} ws @param {number} code */
   function lost(ws, code) {
@@ -268,14 +324,13 @@ export function makeSharing(session, deps = {}) {
     cut();
     // No such list any more, or it was stopped. Too many devices (4429) or anything else: later.
     if (code === 4404 || code === 4410) return end();
-    // A hidden page starts nothing: it connects when it is seen again.
-    if (!page.hidden()) start('again', Math.min(MAX_WAIT, FIRST_WAIT * 2 ** attempt++) * (0.5 + random() / 2), () => { void connect(); });
+    start('again', Math.min(MAX_WAIT, FIRST_WAIT * 2 ** attempt++) * (0.5 + random() / 2), () => { void connect(); });
     return show();
   }
 
   /** @param {Socket} ws @param {unknown} data */
   const hear = (ws, data) => {
-    if (socket !== ws || !kept || typeof data !== 'string') return;
+    if (socket !== ws || !kept || !holding || typeof data !== 'string') return;
     if (data === 'pong') return halt('pong');
     let message;
     try { message = JSON.parse(data); } catch { return; }
@@ -286,9 +341,7 @@ export function makeSharing(session, deps = {}) {
       halt('pong');
       take(readShared(message.items, now()), false, true);
       ready = true; attempt = 0; blocked = '';
-      // What changed while there was no socket is this device's own, also for a page that is hidden since.
-      owed = true;
-      start('beat', PING_MS, () => ping()); flush();
+      start('beat', PING_MS, ping); flush();
     } else if (!ready) {
       return;
     } else if (message.type === 'changed') {
@@ -325,40 +378,79 @@ export function makeSharing(session, deps = {}) {
 
   async function connect() {
     halt('again');
-    if (!kept || socket || dialing) return;
-    // A hidden page starts nothing; without network, the browser says when it is back.
-    if (page.hidden() || !page.online()) return show();
+    if (!kept || !holding || socket || dialing) return;
+    // Without network, the browser says when it is back.
+    if (!page.online()) return show();
     if (!follows()) return look();
-    // What the last connected tab saved goes with the saved list; what this page remembers from before its socket closed may be older,
-    // and what the list got since would be taken for changed here.
-    const last = session.saved === false ? null : saved();
-    if (last) kept = { ...last, ...(!last.sent && kept.sent && { sent: kept.sent }) };
-    seen = session.items;
     const { key } = kept, mine = turn;
     dialing = true; show();
     /** @type {Socket | null} */
     let ws = null;
     try { ws = new Socket(await address(key)); } catch { /* Tried again later. */ }
     dialing = false;
-    if (mine !== turn || kept?.key !== key || socket || page.hidden()) { if (ws) silence(ws); void connect(); return; }
+    if (mine !== turn || kept?.key !== key || socket) { if (ws) silence(ws); void connect(); return; }
     if (!ws) { start('again', Math.min(MAX_WAIT, FIRST_WAIT * 2 ** attempt++) * (0.5 + random() / 2), () => { void connect(); }); show(); return; }
     const opened = socket = ws;
     opened.onopen = () => {
       try { opened.send(JSON.stringify({ type: 'hello', key })); } catch { lost(opened, 0); return; }
       start('pong', PONG_MS, () => lost(opened, 0));
     };
-    opened.onmessage = ({ data }) => hear(opened, data);
+    // Whatever goes wrong while a message is worked out, the page does not stay as it is: it starts again from a new socket.
+    opened.onmessage = ({ data }) => { try { hear(opened, data); } catch (error) { lost(opened, 0); reportError(error); } };
     opened.onclose = ({ code }) => lost(opened, code);
     // A socket that never opened closes without a word in some browsers.
     start('pong', PONG_MS + ANSWER_MS, () => lost(opened, 0));
     show();
   }
 
+  /** This page is the one that writes for the browser. @returns {Promise<void>} Settles when it is not any more. */
+  const hold = () => {
+    holding = true;
+    // What the page that wrote before last saved goes with the saved list; what this page remembers may be older.
+    const last = session.saved === false ? null : saved();
+    if (last && kept && last.key === kept.key) kept = last;
+    seen = session.items; saying = '';
+    void connect(); show();
+    return new Promise(resolve => { release = resolve; });
+  };
+  /** Waits for the page that writes to be hidden or closed. Never more: two windows side by side would take it from each other. */
+  function queue() {
+    if (!locks || !kept || holding || page.hidden()) return;
+    const mine = ++turn, { signal } = waiting = new AbortController();
+    locks.request(LOCK, { signal }, () => { if (mine !== turn || !kept || page.hidden()) return undefined; waiting = null; return hold(); })
+      // Taken by a page that was seen after this one.
+      .catch(() => { if (mine === turn && holding) { quit(); queue(); show(); } });
+  }
+  /** This page is seen: it takes the lock from whoever has it, since that one may be asleep and nothing would say so. */
+  const claim = () => {
+    if (!kept || holding || page.hidden()) return;
+    if (!locks) { void hold(); return; }
+    waiting?.abort(); waiting = null;
+    const mine = ++turn;
+    let had = false;
+    locks.request(LOCK, { steal: true }, () => {
+      if (mine !== turn || !kept || page.hidden()) return undefined;
+      had = true;
+      return hold();
+    }).catch(() => {
+      if (mine !== turn) return;
+      // Taken in turn by a page seen later; or locks that do not work here, and each page that is seen connects.
+      if (had) { quit(); queue(); } else void hold();
+      show();
+    });
+  };
+
   /** Another tab saved something about sharing: this one follows when the share is another, or none. */
   function look() {
     if (!follows()) {
-      quit(); kept = saved(); over = false;
-      if (kept) void connect();
+      const was = kept;
+      quit();
+      // A page whose list could not be saved does not have the list that the other tab joined: it follows nothing any more.
+      kept = session.saved === false ? null : saved();
+      try { known = readKept(storage.getItem(SHARE_KEY), now())?.key ?? null; } catch { /* As it was. */ }
+      over = !!was && !kept && told().state === 'ended';
+      // The tab that joined or created it is the one that writes; this one waits for its turn.
+      queue();
     }
     show(); tell();
   }
@@ -390,39 +482,36 @@ export function makeSharing(session, deps = {}) {
   session.on(() => {
     if (session.items === seen) return;
     seen = session.items;
-    if (!kept) return;
+    // A page that does not write changes the saved list: the one that writes sends it.
+    if (!kept || !holding) return;
     // The visitor may have made room.
     if (blocked === 'many') blocked = '';
-    // Nobody changes a list on a hidden page: it comes from another tab, which sends it itself.
-    if (page.hidden()) { owed = false; show(); return; }
     if (pending().length && timers.group === undefined && flying === null) start('group', GROUP_MS, flush);
     show();
   });
   page.listen(what => {
     if (what === 'storage') return look();
-    if (what === 'hidden') {
-      hiddenAt = now();
-      if (!kept) return undefined;
-      // The browser may put the page to sleep at any moment: what waits leaves now, and nothing new starts.
-      owed = timers.group !== undefined || flying !== null;
-      if (timers.group !== undefined) flush();
-      halt('again');
-      start('sleep', HIDDEN_MS, () => { cut(); show(); });
-      return undefined;
-    }
-    // The browser says the network is gone: no answer will come on this socket, and the state says so at once.
-    if (what === 'offline') { if (socket) lost(socket, 0); return undefined; }
-    if (page.hidden()) return undefined;
-    const away = hiddenAt === null ? 0 : now() - hiddenAt;
-    hiddenAt = null; owed = false; halt('sleep');
-    if (what === 'restored') look();
     if (!kept) return undefined;
-    // Nothing says that the socket outlived a sleep: a new one costs less than a list that looks up to date and is not.
-    if (what === 'restored' || away > AWAY_MS) cut();
-    if (!socket) { attempt = 0; void connect(); } else { ping(SOON_MS); flush(); }
+    if (what === 'hidden') {
+      // The browser may put the page to sleep at any moment, and a page that sleeps must hold nothing: what waits leaves now, the socket
+      // closes without waiting for the answer, which the next connection settles, and another page may write.
+      if (holding) flush();
+      quit(); show();
+    } else if (what === 'offline') {
+      // The browser says the network is gone: no answer will come on this socket, and the state says so at once.
+      if (socket) lost(socket, 0);
+    } else if (page.hidden()) {
+      return undefined;
+    } else if (what === 'online') {
+      if (holding && !socket) { attempt = 0; void connect(); }
+    } else {
+      // Seen again, or brought back as it was left: nothing says that the socket outlived it, nor that another page does not sleep on the lock.
+      if (what === 'restored') { look(); quit(); }
+      if (holding) { if (!socket) { attempt = 0; void connect(); } } else claim();
+    }
     return undefined;
   });
-  if (kept) void connect();
+  claim();
   show();
 
   return {
@@ -439,7 +528,7 @@ export function makeSharing(session, deps = {}) {
       return aside.count;
     },
     /** How many articles have a change that the server refuses: it is not sent again until that article changes. */
-    get unsent() { return kept && refused.size ? differing().length - pending().length : 0; },
+    get unsent() { return kept && !holding ? told().unsent : unsent(); },
     /** Called when one of the above changed. @param {() => void} listener @returns {() => void} Stops it. */
     on(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     /** Shares the present list: makes its key and its owner, and sends it. Nothing changes when a list is shared here already.
@@ -458,7 +547,7 @@ export function makeSharing(session, deps = {}) {
       // Another tab joined or created one meanwhile: that one counts, this one expires by itself.
       if (kept || saved()) { look(); return ''; }
       over = false; kept = { v: 1, key, owner, base: items }; keep();
-      void connect(); show(); tell();
+      forget(); claim(); show(); tell();
       return '';
     },
     /** Whether a list exists and how many articles it has, without joining it. @param {string} key
@@ -484,7 +573,7 @@ export function makeSharing(session, deps = {}) {
       mark(false);
       seen = session.items;
       over = false; kept = { v: 1, key, owner: null, base: remote }; keep();
-      void connect(); show(); tell();
+      forget(); claim(); show(); tell();
       return '';
     },
     /** How many articles joining another list would set aside. */
@@ -492,7 +581,7 @@ export function makeSharing(session, deps = {}) {
     /** Stops here only: the list stays as a copy, the others go on. */
     leave() {
       if (kept) mark(!kept.owner);
-      quit(); kept = null; keep(); over = false;
+      quit(); kept = null; keep(); over = false; forget();
       show(); tell();
     },
     /** Stops for everybody. Only the device that created the share can. `full`: not today. @returns {Promise<'' | 'offline' | 'full' | 'failed'>} */
@@ -512,7 +601,7 @@ export function makeSharing(session, deps = {}) {
       try { raw = storage.getItem(FORMER_KEY); } catch { /* None can be read. */ }
       const list = raw === null ? null : readItems(raw, now());
       if (!list) return false;
-      quit(); kept = null; keep(); over = false;
+      quit(); kept = null; keep(); over = false; forget();
       session.change(() => list);
       mark(false);
       seen = session.items;

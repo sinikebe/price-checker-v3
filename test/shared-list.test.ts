@@ -1,7 +1,7 @@
 import { SELF, evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { BLOCK, FREE, KEPT_MS, LAST, WEIGHT, nameOf, ownerKey, type SharedItem } from "../src/shared-list";
+import { BLOCK, FREE, KEPT_MS, LAST, LIST_ROWS, WEIGHT, nameOf, ownerKey, type SharedItem } from "../src/shared-list";
 
 const DAY_MS = 86_400_000, LIMIT = env.SHARED_ROWS_A_DAY, MOST = Math.floor(LIMIT * (1 - LAST));
 /** The rows that the weight of a list costs. */
@@ -213,6 +213,23 @@ describe("the budget of rows", () => {
     await shared();
     expect((await spent()).rows).toBe(BLOCK + 1);
   }, 60_000);
+
+  it("stops a list that writes without end, and it alone", async () => {
+    newDay();
+    const { key, name } = await shared([item("a")]), device = await connect(name, key);
+    let n = 0;
+    // As two tabs that answer each other would do.
+    for (;; n++) if ((await device.change(n, { op: "set", id: "a", fields: { pos: n + 1 } })).type === "refused") break;
+    expect(n).toBeLessThan(LIST_ROWS);
+    expect(n).toBeGreaterThan(LIST_ROWS - BLOCK - 5);
+    const { rows } = await spent();
+    expect(rows).toBeLessThanOrEqual(LIST_ROWS * (1 + 1 / BLOCK));
+    // The others go on; so does this one the next day.
+    const other = await shared([item("b")]), calm = await connect(other.name, other.key);
+    expect((await calm.change(1, { op: "del", id: "b" })).gone).toEqual(["b"]);
+    vi.setSystemTime(Date.now() + DAY_MS);
+    expect((await device.change(1, { op: "del", id: "a" })).gone).toEqual(["a"]);
+  }, 30_000);
 
   it("charges what a list weighs, at its creation and when it grows", async () => {
     newDay();

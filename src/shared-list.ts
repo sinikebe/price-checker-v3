@@ -13,7 +13,10 @@ type Row = { name: string; day: string; paid: number; items: string };
 const KEY = /^[A-Za-z0-9_-]{32}$/;
 export const MAX_ITEMS = 100, MAX_MESSAGE = 200_000;
 const MAX_CHANGES = 200, MAX_ITEM = 6_000, MAX_DEVICES = 20;
-/** A page that is seen says something every four minutes: one that is silent for longer sleeps, and gives its place. */
+/** The rows that one list may buy in a day, removal aside: a page that went wrong must not close sharing for everybody else. A long
+ * day of shopping and searches takes a few hundred. */
+export const LIST_ROWS = 1_500;
+/** A page that is seen says something every few minutes: one that is silent for longer sleeps, and gives its place. */
 const ASLEEP_MS = 5 * 60_000;
 /** Rows are bought from the Budget this many at a time: one call for twenty changes. */
 export const BLOCK = 20;
@@ -138,6 +141,8 @@ export class SharedList extends DurableObject<Env> {
   private last: Promise<unknown> = Promise.resolve();
   /** The row as it is stored, once read: only this object writes it. Null when there is no list. */
   private row?: Row | null;
+  /** What this list bought on a day. Only in memory: what goes wrong keeps the object awake, and a list that slept was calm. */
+  private bought = { day: "", rows: 0 };
   /** The smallest count of ordinary rows that the Budget refused, and its day: a day only fills up, so it is not asked again
    * for as many. Forgotten with the memory, which costs one call. */
   private refused = { day: "", rows: 0 };
@@ -167,10 +172,13 @@ export class SharedList extends DurableObject<Env> {
     if (paid < rows) {
       const more = last ? rows - paid : Math.ceil((rows - paid) / BLOCK) * BLOCK;
       if (!last && this.refused.day === day && more >= this.refused.rows) return null;
+      const bought = this.bought.day === day ? this.bought.rows : 0;
+      if (!last && bought + more > LIST_ROWS) return null;
       const charged = await this.ctx.exports.Budget.getByName("budget").take(more, last);
       if (charged === null && !last) this.refused = { day, rows: more };
       // Charged on a day that ended while asking: those rows are lost rather than written on the next one.
       if (charged !== day || today() !== day) return null;
+      if (!last) this.bought = { day, rows: bought + more };
       paid += more;
     }
     return paid - rows;

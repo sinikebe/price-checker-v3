@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ITEMS_KEY, addItem, choose, readItems, removeItem, renameItem, setHolds, setNeed, setTaken, writeItems } from '../public/app/items.js';
 import type { Item } from '../public/app/items.js';
 import type { Reference } from '../public/app/selection.js';
 import { applied, readShared, shareItems } from '../public/app/shared.js';
 import type { Change, SharedItem } from '../public/app/shared.js';
-import { FORMER_KEY, SHARE_KEY, linkKey, makeSharing, shareId, ownerKey } from '../public/app/sharing.js';
+import { FORMER_KEY, LOCK, SHARE_KEY, STATE_KEY, linkKey, makeSharing, shareId, ownerKey } from '../public/app/sharing.js';
 import type { Deps, Sharing } from '../public/app/sharing.js';
 
 type List = readonly Item[];
@@ -75,7 +75,8 @@ class Hub {
   /** What may be delivered now: per socket and direction, in the order it was said. */
   waiting(): [Wire, 'up' | 'down'][] {
     if (this.deaf) return [];
-    return this.wires.filter(wire => !wire.frozen && wire.state !== 'closed').flatMap(wire => [...(wire.up.length ? [[wire, 'up'] as [Wire, 'up']] : []), ...(wire.down.length && !wire.asleep ? [[wire, 'down'] as [Wire, 'down']] : [])]);
+    // What a page sent before it closed its socket still arrives.
+    return this.wires.filter(wire => !wire.frozen).flatMap(wire => [...(wire.up.length ? [[wire, 'up'] as [Wire, 'up']] : []), ...(wire.down.length && !wire.asleep && wire.state !== 'closed' ? [[wire, 'down'] as [Wire, 'down']] : [])]);
   }
   deliver(wire: Wire, way: 'up' | 'down') {
     if (way === 'down') {
@@ -120,6 +121,33 @@ class Hub {
   get open() { return this.wires.filter(wire => wire.state !== 'closed'); }
 }
 
+/** `navigator.locks` for the tabs of one browser: one holder, a queue, `steal` and a signal. */
+class FakeLocks {
+  held: { tab: object, reject: (error: unknown) => void } | null = null;
+  queue: { tab: object, grant: () => void }[] = [];
+  request(tab: object, options: { steal?: boolean, signal?: AbortSignal }, callback: (lock: unknown) => unknown) {
+    return new Promise((resolve, reject) => {
+      const grant = () => {
+        const me = { tab, reject };
+        this.held = me;
+        const free = () => { if (this.held === me) { this.held = null; this.queue.shift()?.grant(); } };
+        Promise.resolve().then(() => callback({ name: LOCK })).then(value => { free(); resolve(value); }, error => { free(); reject(error); });
+      };
+      if (options.steal) { const old = this.held; this.held = null; old?.reject(new DOMException('stolen', 'AbortError')); grant(); }
+      else if (!this.held) grant();
+      else {
+        const entry = { tab, grant };
+        this.queue.push(entry);
+        options.signal?.addEventListener('abort', () => { if (this.queue.includes(entry)) { this.queue = this.queue.filter(other => other !== entry); reject(new DOMException('aborted', 'AbortError')); } });
+      }
+    });
+  }
+  closed(tab: object) {
+    this.queue = this.queue.filter(entry => entry.tab !== tab);
+    if (this.held?.tab === tab) { this.held = null; this.queue.shift()?.grant(); }
+  }
+}
+
 function world() {
   const hub = new Hub();
   let now = T0, ids = 0;
@@ -151,17 +179,17 @@ function world() {
     await settle();
   };
 
-  /** One browser on one device: a storage, and tabs. */
-  function browser({ random = () => 0.5 }: { random?: () => number } = {}) {
-    const data = new Map<string, string>();
+  /** One browser on one device: a storage, locks unless it has none, and tabs. */
+  function browser({ locks = true, random = () => 0.5 }: { locks?: boolean, random?: () => number } = {}) {
+    const data = new Map<string, string>(), manager = locks ? new FakeLocks() : null;
     /** Every write, in order. */
     const writes: string[] = [];
-    const tabs: { me: object & { alive: boolean, asleep: boolean }, heard(key: string): void }[] = [];
+    const tabs: { me: object & { alive: boolean, asleep: boolean, deaf: boolean }, heard(key: string): void }[] = [];
     function open({ hidden = false, online = true }: { hidden?: boolean, online?: boolean } = {}) {
-      const me = { alive: true, asleep: false, hidden, online, full: false };
+      const me = { alive: true, asleep: false, hidden, online, full: false, touched: 0, deaf: false, broken: false };
       const wires: Wire[] = [];
       let page: (what: 'visible' | 'hidden' | 'online' | 'offline' | 'restored' | 'storage') => void = () => {};
-      const told = (key: string) => { for (const other of tabs) if (other.me !== me) events.push(() => { if (other.me.alive && !other.me.asleep) other.heard(key); }); };
+      const told = (key: string) => { for (const other of tabs) if (other.me !== me) events.push(() => { if (other.me.alive && !other.me.asleep && !other.me.deaf) other.heard(key); }); };
       const storage = {
         getItem: (key: string) => data.get(key) ?? null,
         setItem: (key: string, value: string) => { writes.push(key); if (data.get(key) === value) return; data.set(key, value); told(key); },
@@ -175,6 +203,7 @@ function world() {
       const session = {
         get items() { return items; }, get saved() { return saved; },
         change(change: (items: List) => List) {
+          if (me.broken) { me.broken = false; throw new Error('the list could not be worked out'); }
           const before = saved ? read() : items, after = change(before);
           // Full: what is shown is not what the device keeps, until it accepts again.
           saved = !me.full;
@@ -188,19 +217,22 @@ function world() {
       const deps: Deps = {
         WebSocket: tabSocket,
         fetch: (url, init) => (me.online ? hub.fetch(url, init) : Promise.reject(new TypeError('Failed to fetch'))),
-        storage,
+        storage, locks: manager && { request: (_name, options, callback) => manager.request(me, options, callback) },
         setTimeout: (run, ms) => { const id = ++ids; timers.push({ at: now + ms, id, run: () => { if (me.alive && !me.asleep) run(); } }); return id; },
         clearTimeout: id => { timers = timers.filter(timer => timer.id !== id); },
         now: () => now, random, bytes: count => Uint8Array.from({ length: count }, () => Math.floor(Math.random() * 256)), key: async owner => keyFrom(owner), id: async key => hash(key),
-        page: { online: () => me.online, hidden: () => me.hidden, origin: ORIGIN, listen: listener => { page = listener; } },
+        page: { online: () => me.online, hidden: () => me.hidden, touched: () => me.touched, origin: ORIGIN, listen: listener => { page = listener; } },
       };
       const sharing: Sharing = makeSharing(session, deps);
       const tab = {
         me, session, sharing, wires,
         get items() { return session.items; },
         get names() { return session.items.map(item => item.name); },
-        edit: (change: (items: List) => List) => session.change(change),
-        add: (id: string, name: string) => session.change(all => addItem(all, id, name)),
+        /** A person changes the list on this page. */
+        edit: (change: (items: List) => List) => { me.touched = now; return session.change(change); },
+        add: (id: string, name: string) => tab.edit(all => addItem(all, id, name)),
+        /** The page changes the list by itself: nobody pressed anything. */
+        alone: (change: (items: List) => List) => session.change(change),
         heard(key: string) { if (key === ITEMS_KEY) { items = read(); tell(); } else page('storage'); },
         show() { me.hidden = false; if (me.alive) page('visible'); },
         hide() { me.hidden = true; page('hidden'); },
@@ -209,14 +241,14 @@ function world() {
         /** The browser puts the tab to sleep for ever, without a word: no event, no timer, no message handled; for the server its socket is still open. */
         sleep() { me.asleep = true; for (const wire of wires) wire.asleep = true; },
         /** The browser says the network is gone; the socket itself says nothing yet. */
-        offline() { me.online = false; page('offline'); },
+        offline() { me.online = false; for (const wire of wires) wire.up = []; page('offline'); },
         back() { me.online = true; page('online'); },
         /** The connection drops: the page is told. */
         cut(code = 1006) { for (const wire of wires) if (wire.state !== 'closed') { hub.left(wire); wire.accepted = false; wire.state = 'closed'; wire.up = []; wire.down = []; wire.onclose?.({ code }); } },
         /** The connection is dead and nothing says so. */
         freeze() { for (const wire of wires) if (wire.state !== 'closed') { wire.frozen = true; hub.left(wire); } },
         /** The tab is closed, or reloaded: nothing of it runs any more. */
-        close() { me.alive = false; for (const wire of wires) if (wire.state !== 'closed') { wire.state = 'closed'; hub.left(wire); } },
+        close() { me.alive = false; for (const wire of wires) if (wire.state !== 'closed') { wire.state = 'closed'; hub.left(wire); } manager?.closed(me); },
         get live() { return wires.filter(wire => wire.state !== 'closed'); },
       };
       tabs.push(tab);
@@ -699,29 +731,27 @@ describe('keeping the connection', () => {
     await w.settle();
     expect([w.hub.wires.length, a.sharing.state]).toEqual([sockets + 2, 'synced']);
   });
-  it('sends at once what waits when the page is hidden, then starts nothing, and closes its socket after a minute', async () => {
-    const { w, a, b } = await pair();
+  it('sends at once what waits when the page is hidden, closes its socket without waiting for the answer, and connects again when seen', async () => {
+    const { w, one, a, b } = await pair();
     const sockets = w.hub.wires.length;
     a.add('a2', 'Sel');
     await w.advance(50);
     a.hide();
+    // In the same turn: nothing waits for the server.
+    expect([a.live.length, one.kept()!.sent?.length]).toEqual([0, 1]);
     await w.settle();
-    expect([sharedNames(w), b.names, a.live.length]).toEqual([['Lait', 'Pain', 'Sel'], ['Lait', 'Pain', 'Sel'], 1]);
-    // What the others say still comes while the socket is there.
+    expect([sharedNames(w), b.names, w.hub.only.sockets.size]).toEqual([['Lait', 'Pain', 'Sel'], ['Lait', 'Pain', 'Sel'], 1]);
+    // Hidden, it starts nothing and hears nothing.
     b.add('b0', 'Riz');
-    await w.advance(59_000);
-    expect([a.names, a.live.length]).toEqual([['Lait', 'Pain', 'Sel', 'Riz'], 1]);
-    await w.advance(1000);
-    expect([a.live.length, w.hub.only.sockets.size]).toEqual([0, 1]);
-    b.add('b1', 'Beurre');
     await w.advance(3_600_000);
-    expect([w.hub.wires.length, a.names]).toEqual([sockets, ['Lait', 'Pain', 'Sel', 'Riz']]);
+    expect([w.hub.wires.length, a.names, a.live.length]).toEqual([sockets, ['Lait', 'Pain', 'Sel'], 0]);
     a.show();
     await w.settle();
-    expect([w.hub.wires.length, a.sharing.state, a.names]).toEqual([sockets + 1, 'synced', ['Lait', 'Pain', 'Sel', 'Riz', 'Beurre']]);
+    expect([w.hub.wires.length, a.sharing.state, a.names, one.kept()!.sent]).toEqual([sockets + 1, 'synced', ['Lait', 'Pain', 'Sel', 'Riz'], undefined]);
+    expect(w.hub.changes).toHaveLength(2);
   });
-  it('sends what was made while a change was on its way when the page is hidden, and not what another tab saved since', async () => {
-    const { w, one, a, b } = await pair();
+  it('leaves to the next connection what a change on its way kept waiting when the page was hidden', async () => {
+    const { w, a, b } = await pair();
     w.hub.auto = false;
     a.add('a2', 'Sel');
     await w.advance(300);
@@ -729,40 +759,24 @@ describe('keeping the connection', () => {
     await w.settle();
     a.hide();
     w.hub.auto = true;
-    await w.advance(1000);
-    expect([w.hub.changes.length, b.names]).toEqual([2, ['Lait', 'Pain', 'Sel', 'Riz']]);
-    // Another tab of the browser, that is seen, changes the list: it sends it, the hidden one does not.
-    const seen = one.open();
-    await w.settle();
-    const [hidden] = a.live, said = hidden!.said;
-    seen.add('s0', 'Beurre');
-    await w.advance(1000);
-    expect([a.names, b.names, hidden!.said, w.hub.changes.length]).toEqual([['Lait', 'Pain', 'Sel', 'Riz', 'Beurre'], ['Lait', 'Pain', 'Sel', 'Riz', 'Beurre'], said, 3]);
-    // Not either when the server speaks to the hidden tab before the other one sent it.
-    w.hub.auto = false;
-    seen.add('s1', 'Farine');
-    b.add('b0', 'Sucre');
-    await w.advance(300);
-    w.hub.deliver(b.live[0]!, 'up');
-    w.hub.deliver(hidden!, 'down');
-    await w.settle();
-    expect([a.names.includes('Sucre'), a.names.includes('Farine'), hidden!.up.length, hidden!.said]).toEqual([true, true, 0, said]);
-    w.hub.auto = true;
-    await w.advance(1000);
-    expect([b.names.length, sharedNames(w).length, hidden!.said]).toEqual([7, 7, said]);
+    await w.advance(60_000);
+    expect([b.names, a.live.length]).toEqual([['Lait', 'Pain', 'Sel'], 0]);
+    a.show();
+    await w.advance(400);
+    expect([b.names, a.names, a.sharing.state, w.hub.changes.length]).toEqual([['Lait', 'Pain', 'Sel', 'Riz'], ['Lait', 'Pain', 'Sel', 'Riz'], 'synced', 2]);
   });
-  it('pings every 4 minutes while the page is seen, and reconnects when no pong came after 10 s', async () => {
+  it('pings every 2 minutes, and reconnects when no pong came after 10 s', async () => {
     const { w, a } = await pair();
     const [wire] = a.live, frames = () => a.wires.reduce((sum, one) => sum + one.said, 0), before = frames();
-    await w.advance(239_000);
+    await w.advance(119_000);
     expect(frames()).toBe(before);
     await w.advance(1500);
     expect(frames()).toBe(before + 1);
-    await w.advance(480_000);
+    await w.advance(240_000);
     expect([frames(), a.live[0], a.sharing.state]).toEqual([before + 3, wire, 'synced']);
     // The connection dies without a word.
     a.freeze();
-    await w.advance(240_000);
+    await w.advance(120_000);
     expect(a.live[0]).toBe(wire);
     await w.advance(9000);
     expect(a.live[0]).toBe(wire);
@@ -771,41 +785,17 @@ describe('keeping the connection', () => {
     expect(a.live[0]).not.toBe(wire);
     expect(a.sharing.state).toBe('synced');
   });
-  it('pings at once when seen again after a short while, and takes a dead socket for dead after 4 s', async () => {
-    const { w, a, b } = await pair();
-    const [wire] = a.live, said = wire!.said;
-    a.hide();
-    await w.advance(20_000);
-    a.show();
-    await w.settle();
-    expect([wire!.said, a.live[0], a.sharing.state]).toEqual([said + 1, wire, 'synced']);
-    await w.advance(60_000);
-    expect(a.live[0]).toBe(wire);
-    a.hide();
-    await w.advance(5000);
-    a.freeze();
-    b.add('b0', 'Riz');
-    a.show();
-    await w.advance(3900);
-    expect([a.live[0], a.names]).toEqual([wire, ['Lait', 'Pain']]);
-    await w.advance(100 + 1000);
-    expect(a.live[0]).not.toBe(wire);
-    expect([a.sharing.state, a.names]).toEqual(['synced', ['Lait', 'Pain', 'Riz']]);
-  });
-  it('takes a new socket at once when seen again after more than 20 s, when the browser brings the page back, and when it loads', async () => {
+  it('takes a new socket each time it is seen again, when the browser brings the page back, and when it loads seen', async () => {
     const { w, one, a, b } = await pair();
     const [wire] = a.live;
     a.hide();
-    await w.advance(20_001);
-    // The socket looks open and is not: the phone slept.
-    a.freeze();
     b.add('b0', 'Riz');
     await w.advance(400);
     a.show();
     await w.settle();
     expect(a.live[0]).not.toBe(wire);
     expect([a.live.length, a.sharing.state, a.names]).toEqual([1, 'synced', ['Lait', 'Pain', 'Riz']]);
-    // From the page cache: no time passed for the page, and its socket is gone all the same.
+    // From the page cache: no time passed for the page, nothing told it that it was hidden, and its socket is gone all the same.
     const [second] = a.live;
     a.freeze();
     b.add('b1', 'Sel');
@@ -814,13 +804,29 @@ describe('keeping the connection', () => {
     await w.settle();
     expect(a.live[0]).not.toBe(second);
     expect([a.sharing.state, a.names]).toEqual(['synced', ['Lait', 'Pain', 'Riz', 'Sel']]);
-    // A page that loads hidden waits to be seen; one that loads seen connects at once.
-    const behind = one.open({ hidden: true }), front = one.open();
-    await w.settle();
-    expect([behind.live.length, behind.sharing.state, front.live.length, front.sharing.state]).toEqual([0, 'offline', 1, 'synced']);
+    // A page that loads hidden waits to be seen.
+    a.close();
+    const behind = one.open({ hidden: true });
+    await w.advance(5000);
+    expect(behind.live.length).toBe(0);
     behind.show();
     await w.settle();
     expect([behind.live.length, behind.sharing.state]).toEqual([1, 'synced']);
+  });
+  it('starts again from a new socket when a message could not be worked out, and never stays as it is', async () => {
+    const reported = vi.fn();
+    vi.stubGlobal('reportError', reported);
+    try {
+      const { w, a, b } = await pair();
+      const [wire] = a.live;
+      a.me.broken = true;
+      b.add('b0', 'Riz');
+      await w.advance(400);
+      expect([a.live.includes(wire!), a.sharing.state, a.names]).toEqual([false, 'offline', ['Lait', 'Pain']]);
+      await w.advance(2000);
+      expect([a.sharing.state, a.names, a.live.length]).toEqual(['synced', ['Lait', 'Pain', 'Riz'], 1]);
+      expect(reported).toHaveBeenCalledTimes(1);
+    } finally { vi.unstubAllGlobals(); }
   });
   it('waits for the next UTC day when the budget is used up, or for a reconnection', async () => {
     const { w, a, b } = await pair();
@@ -982,7 +988,6 @@ describe('stopping', () => {
     a.close();
     w.hub.lists.clear();
     const again = one.open();
-    expect(again.sharing.state).toBe('connecting');
     await w.settle();
     expect([again.sharing.state, again.names, one.kept()]).toEqual(['ended', ['Lait', 'Pain'], null]);
     await w.advance(600_000);
@@ -991,85 +996,279 @@ describe('stopping', () => {
 });
 
 describe('several tabs of one browser', () => {
-  it('gives every tab that is seen its own socket, and still ends with one list that nobody repeats', async () => {
+  it('lets one page write for all: the one seen last; the other shows what it saves, and its changes go through it', async () => {
     const { w, one, a, b } = await pair();
     const second = one.open();
     await w.settle();
-    expect([a.sharing.state, second.sharing.state, second.sharing.mine, second.sharing.link, w.hub.only.sockets.size]).toEqual(['synced', 'synced', true, a.sharing.link, 3]);
-    second.add('s0', 'Riz');
-    b.add('b0', 'Sel');
-    await w.advance(100);
-    a.edit(all => renameItem(all, 'a0', 'Lait entier'));
-    b.edit(all => setNeed(all, 'a0', { amount: 2, unit: 'pack' }));
-    await w.advance(2000);
-    expect(a.items).toEqual(second.items);
-    expect(shareItems(a.items, w.hub.only.items)).toEqual(w.hub.only.items);
-    expect(shareItems(b.items, w.hub.only.items)).toEqual(w.hub.only.items);
-    expect(b.items).toMatchObject([{ name: 'Lait entier', need: { amount: 2, unit: 'pack' } }, {}, {}, {}]);
-    const said = w.hub.changes.length;
-    await w.advance(200_000);
-    expect(w.hub.changes.length).toBe(said);
-    // One closes: the other needs nothing of it.
-    a.close();
-    second.add('s1', 'Beurre');
-    await w.advance(1000);
-    expect(b.names).toContain('Beurre');
-    expect(one.kept()!.base).toEqual(w.hub.only.items);
-  });
-  it('tells every tab when one joins, leaves or stops', async () => {
-    const { w, one, two, a, b, key } = await pair();
-    const second = one.open(), other = two.open();
-    await w.settle();
-    other.sharing.leave();
-    await w.settle();
-    expect([b.sharing.state, other.sharing.state, b.live.length, w.hub.only.sockets.size]).toEqual(['off', 'off', 0, 2]);
-    expect(await w.wait(other.sharing.join(key))).toBe('');
-    await w.settle();
-    expect([b.sharing.state, other.sharing.state, b.sharing.link, w.hub.only.sockets.size]).toEqual(['synced', 'synced', a.sharing.link, 4]);
-    expect(await w.wait(second.sharing.stop())).toBe('');
-    await w.settle();
-    // On the other device, the tab that the server told says so; the one that learnt it from that tab only knows there is no share.
-    expect([a.sharing.state, second.sharing.state]).toEqual(['ended', 'ended']);
-    expect([other.sharing.state, b.sharing.state].sort()).toEqual(['ended', 'off']);
-    expect([one.kept(), two.kept(), w.hub.open.length]).toEqual([null, null, 0]);
-  });
-  it('never takes for removed the articles of a list that another tab just left for its former one', async () => {
-    const w = world(), one = w.browser(), two = w.browser(), a = one.open(), c = two.open();
-    a.add('a0', 'Lait'); a.add('a1', 'Pain');
-    c.add('c0', 'Le mien');
-    await a.sharing.create();
-    await w.settle();
-    expect(await w.wait(c.sharing.join(one.kept()!.key))).toBe('');
-    const second = two.open();
-    await w.settle();
-    w.hub.auto = false;
+    // The page opened last has the socket; the first one waits, and takes nothing back by itself.
+    expect([a.live.length, second.live.length, w.hub.only.sockets.size, a.sharing.state, second.sharing.state, a.sharing.mine, a.sharing.link]).toEqual([0, 1, 2, 'synced', 'synced', true, second.sharing.link]);
     a.add('a2', 'Riz');
-    await w.advance(300);
-    w.hub.deliver(a.live[0]!, 'up');
-    // The first tab brings its former list back; the second hears the server before it hears the first tab.
-    expect(c.sharing.restore()).toBe(true);
-    w.hub.deliver(second.live[0]!, 'down');
-    w.hub.auto = true;
-    await w.advance(5000);
-    expect([sharedNames(w), a.names, c.names, second.names]).toEqual([['Lait', 'Pain', 'Riz'], ['Lait', 'Pain', 'Riz'], ['Le mien'], ['Le mien']]);
-    expect([second.sharing.state, c.sharing.state, two.kept(), w.hub.only.sockets.size]).toEqual(['off', 'off', null, 1]);
+    b.add('b0', 'Sel');
+    await w.advance(400);
+    expect([a.names, second.names, b.names]).toEqual([['Lait', 'Pain', 'Riz', 'Sel'], ['Lait', 'Pain', 'Riz', 'Sel'], ['Lait', 'Pain', 'Riz', 'Sel']]);
+    // Each change left once.
+    expect(w.hub.changes).toHaveLength(2);
+    const sockets = w.hub.wires.length;
+    await w.advance(1_800_000);
+    expect([w.hub.wires.length, w.hub.changes.length, a.live.length, second.live.length]).toEqual([sockets, 2, 0, 1]);
+    // The page that writes closes: the one that waited writes.
+    second.close();
+    await w.settle();
+    expect([a.live.length, a.sharing.state, w.hub.only.sockets.size]).toEqual([1, 'synced', 2]);
+    a.add('a3', 'Beurre');
+    await w.advance(400);
+    expect([b.names.at(-1), one.kept()!.base]).toEqual(['Beurre', w.hub.only.items]);
   });
-  it('starts again from what the last connected tab saved, not from what a tab remembers from before it was hidden', async () => {
+  it('gives the lock back to a page that is seen when the one that writes is hidden, and to the one that is seen again after', async () => {
     const { w, one, a, b } = await pair();
     const second = one.open();
     await w.settle();
     second.hide();
-    await w.advance(61_000);
-    b.edit(all => renameItem(all, 'a0', 'Lait entier'));
-    await w.advance(1000);
-    a.close();
-    b.edit(all => renameItem(all, 'a0', 'Lait bio'));
-    await w.advance(1000);
-    const said = w.hub.changes.length;
+    await w.settle();
+    expect([a.live.length, second.live.length, w.hub.only.sockets.size]).toEqual([1, 0, 2]);
+    b.add('b0', 'Riz');
+    await w.advance(400);
+    expect([a.names, second.names]).toEqual([['Lait', 'Pain', 'Riz'], ['Lait', 'Pain', 'Riz']]);
     second.show();
+    await w.settle();
+    expect([a.live.length, second.live.length, w.hub.only.sockets.size, a.sharing.state, second.sharing.state]).toEqual([0, 1, 2, 'synced', 'synced']);
+    // Both hidden: nobody writes, nobody holds anything.
+    second.hide(); a.hide();
+    await w.advance(60_000);
+    expect(w.hub.only.sockets.size).toBe(1);
+    a.show();
+    await w.settle();
+    expect([a.live.length, a.sharing.state]).toEqual([1, 'synced']);
+  });
+  it('takes the lock while a change of the other page is on its way, and settles it', async () => {
+    for (const heard of [true, false]) {
+      const { w, one, a, b } = await pair();
+      const second = one.open({ hidden: true });
+      await w.settle();
+      w.hub.auto = false;
+      a.add('a2', 'Riz');
+      await w.advance(300);
+      expect(one.kept()!.sent).toHaveLength(1);
+      if (!heard) a.live[0]!.up = [];
+      second.show();
+      await w.settle();
+      expect([a.live.length, second.live.length]).toEqual([0, 1]);
+      w.hub.auto = true;
+      await w.advance(1000);
+      expect([sharedNames(w), b.names, second.names, a.names, second.sharing.state, one.kept()!.sent], String(heard)).toEqual([['Lait', 'Pain', 'Riz'], ['Lait', 'Pain', 'Riz'], ['Lait', 'Pain', 'Riz'], ['Lait', 'Pain', 'Riz'], 'synced', undefined]);
+      // Once: the page that took over knew what was on its way, and sent it again only where the server had not heard it.
+      expect(w.hub.changes, String(heard)).toHaveLength(1);
+    }
+  });
+  it('sends from another page of the browser, and shows on another device, what a hidden page left waiting', async () => {
+    const { w, one, a, b } = await pair();
+    // Sent as the page was hidden: the other device has it, and a page opened beside knows it was answered.
+    a.add('a2', 'Riz');
+    a.hide();
+    const fresh = one.open();
+    await w.settle();
+    expect([b.names, fresh.names, fresh.sharing.state, one.kept()!.sent, w.hub.changes.length]).toEqual([['Lait', 'Pain', 'Riz'], ['Lait', 'Pain', 'Riz'], 'synced', undefined, 1]);
+    // It could not leave: the page had no connection. The page opened beside sends it.
+    fresh.offline();
+    fresh.add('f0', 'Sel');
+    fresh.hide();
     await w.advance(1000);
-    // What the list got from the others while this tab was away is not sent back as changed here.
-    expect([sharedNames(w), second.names, b.names, w.hub.changes.length, second.sharing.state]).toEqual([['Lait bio', 'Pain'], ['Lait bio', 'Pain'], ['Lait bio', 'Pain'], said, 'synced']);
+    expect(b.names).toEqual(['Lait', 'Pain', 'Riz']);
+    const third = one.open();
+    await w.advance(400);
+    expect([b.names, third.sharing.state, w.hub.changes.length]).toEqual([['Lait', 'Pain', 'Riz', 'Sel'], 'synced', 2]);
+  });
+  it('shows on every page what only the one that writes knows: no connection, the budget, what the server refuses, the end', async () => {
+    const { w, one, two, a, b } = await pair();
+    const second = one.open(), other = two.open();
+    await w.settle();
+    second.offline();
+    await w.settle();
+    expect([second.sharing.state, a.sharing.state, JSON.parse(one.data.get(STATE_KEY)!)]).toEqual(['offline', 'offline', { state: 'offline', unsent: 0 }]);
+    second.back();
+    await w.settle();
+    expect([second.sharing.state, a.sharing.state]).toEqual(['synced', 'synced']);
+    w.hub.full = true;
+    a.add('a2', 'Riz');
+    await w.advance(400);
+    expect([second.sharing.state, a.sharing.state]).toEqual(['full', 'full']);
+    w.hub.full = false;
+    second.cut();
+    await w.advance(2000);
+    expect([second.sharing.state, a.sharing.state, b.names]).toEqual(['synced', 'synced', ['Lait', 'Pain', 'Riz']]);
+    w.hub.invalid.add('Interdit');
+    a.add('a3', 'Interdit');
+    await w.advance(400);
+    expect([second.sharing.unsent, a.sharing.unsent, a.sharing.state]).toEqual([1, 1, 'synced']);
+    // Stopped by a page that does not write: every page of every browser says so.
+    expect(await w.wait(a.sharing.stop())).toBe('');
+    await w.settle();
+    expect([a.sharing.state, second.sharing.state, other.sharing.state, b.sharing.state]).toEqual(['ended', 'ended', 'ended', 'ended']);
+    expect([one.kept(), two.kept(), w.hub.open.length]).toEqual([null, null, 0]);
+    // Left: nothing says « ended » any more.
+    expect(await b.sharing.create()).toBe('');
+    await w.settle();
+    b.sharing.leave();
+    await w.settle();
+    expect([b.sharing.state, other.sharing.state]).toEqual(['off', 'off']);
+  });
+  it('tells every tab when one joins or leaves', async () => {
+    const { w, two, a, b, key } = await pair();
+    const other = two.open();
+    await w.settle();
+    other.sharing.leave();
+    await w.settle();
+    expect([b.sharing.state, other.sharing.state, w.hub.only.sockets.size]).toEqual(['off', 'off', 1]);
+    expect(await w.wait(b.sharing.join(key))).toBe('');
+    await w.settle();
+    // The page that joined writes.
+    expect([b.sharing.state, other.sharing.state, other.sharing.link, b.live.length, other.live.length, w.hub.only.sockets.size]).toEqual(['synced', 'synced', a.sharing.link, 1, 0, 2]);
+  });
+  it('never takes for removed the articles of a list that another tab just left for its former one', async () => {
+    for (const locks of [true, false]) {
+      const w = world(), one = w.browser(), two = w.browser({ locks }), a = one.open(), c = two.open();
+      a.add('a0', 'Lait'); a.add('a1', 'Pain');
+      c.add('c0', 'Le mien');
+      await a.sharing.create();
+      await w.settle();
+      expect(await w.wait(c.sharing.join(one.kept()!.key))).toBe('');
+      const second = two.open();
+      await w.settle();
+      w.hub.auto = false;
+      a.add('a2', 'Riz');
+      await w.advance(300);
+      w.hub.deliver(a.live[0]!, 'up');
+      // The first tab brings its former list back; the second hears the server before it hears the first tab.
+      expect(c.sharing.restore()).toBe(true);
+      w.hub.deliver(second.live[0]!, 'down');
+      w.hub.auto = true;
+      await w.advance(5000);
+      expect([sharedNames(w), a.names, c.names, second.names], String(locks)).toEqual([['Lait', 'Pain', 'Riz'], ['Lait', 'Pain', 'Riz'], ['Le mien'], ['Le mien']]);
+      expect([second.sharing.state, c.sharing.state, two.kept(), w.hub.only.sockets.size]).toEqual(['off', 'off', null, 1]);
+    }
+  });
+  it.each([[true, true], [true, false], [false, true], [false, false]])('sends nothing more to the former list from a page whose list could not be saved, once another tab joined another one (locks: %s, told: %s)', async (locks, told) => {
+    const w = world(), one = w.browser(), two = w.browser({ locks }), elsewhere = w.browser(), a = one.open(), first = two.open(), m = elsewhere.open();
+    ['Pain', 'Lait', 'Riz'].forEach((name, at) => a.add(`s${at}`, name));
+    await a.sharing.create();
+    await w.settle();
+    expect(await w.wait(first.sharing.join(one.kept()!.key))).toBe('');
+    m.add('m1', 'Autre liste');
+    await m.sharing.create();
+    const second = two.open();
+    await w.settle();
+    first.me.deaf = !told;
+    expect(await w.wait(second.sharing.join(elsewhere.kept()!.key))).toBe('');
+    // From now on the browser refuses the list, and something is typed in the first tab at once.
+    first.me.full = true;
+    first.add('q2', 'Ajout');
+    await w.advance(10_000);
+    const [list] = [...w.hub.lists.values()];
+    expect(list!.items.map(item => item.name).sort()).toEqual(['Lait', 'Pain', 'Riz']);
+    expect(a.names.slice().sort()).toEqual(['Lait', 'Pain', 'Riz']);
+    expect(w.hub.changes).toEqual([]);
+    expect(first.live.length).toBe(0);
+    // Looked at again. Told of the other list in time, it shows it, and what was typed is for that one. Not told, it has nothing of
+    // that list, and would take all its articles for removed: it follows nothing any more.
+    first.me.deaf = false;
+    first.hide(); first.show();
+    await w.advance(10_000);
+    expect([m.names, first.live.length, first.sharing.state]).toEqual(told ? [['Autre liste', 'Ajout'], 1, 'synced'] : [['Autre liste'], 0, 'off']);
+    expect(list!.items.map(item => item.name).sort()).toEqual(['Lait', 'Pain', 'Riz']);
+  });
+});
+
+describe('an exchange that would never end', () => {
+  type Tab = Awaited<ReturnType<typeof pair>>['a'];
+  /** An article is ticked, then unticked just as the tick leaves, before its answer is worked out: what the review found. Then the
+   * server hears what was sent, answers the page that sent it and tells the others after, as it does, round after round.
+   * @returns How many rounds had something to hear. */
+  const tickThenUntick = async (w: ReturnType<typeof world>, tab: Tab, tabs: Tab[], rounds: number, change: [(all: List) => List, (all: List) => List, string]) => {
+    w.hub.auto = false;
+    let first = true;
+    for (const wire of tabs.flatMap(each => each.live)) {
+      const send = wire.send.bind(wire);
+      wire.send = data => { send(data); if (first && data.includes(change[2])) { first = false; tab.edit(change[1]); } };
+    }
+    tab.edit(change[0]);
+    let busy = 0;
+    for (let at = 0; at < rounds; at++) {
+      await w.advance(300);
+      const heard = w.hub.waiting().filter(([, way]) => way === 'up');
+      if (heard.length) busy++;
+      for (const [wire] of heard) w.hub.deliver(wire, 'up');
+      for (const each of tabs) for (const wire of each.live) while (wire.down.length) { w.hub.deliver(wire, 'down'); await w.settle(); }
+    }
+    w.hub.auto = true;
+    await w.settle();
+    return busy;
+  };
+  const tick: [(all: List) => List, (all: List) => List, string] = [all => setTaken(all, new Set(['a0']), true, T0), all => setTaken(all, new Set(['a0']), false, T0), '"taken":"'];
+  it('does not start between two pages of one browser that are both seen: one of them writes', async () => {
+    const { w, one, a, b } = await pair();
+    const second = one.open();
+    await w.settle();
+    expect(await tickThenUntick(w, a, [a, second, b], 40, tick)).toBe(2);
+    expect(w.hub.changes).toHaveLength(2);
+    expect([a.items[0]!.taken, second.items[0]!.taken, b.items[0]!.taken, w.hub.only.items[0]!.taken]).toEqual([undefined, undefined, undefined, null]);
+    // The same with an article removed, then put back while the removal is on its way.
+    const bread = a.items[1]!;
+    expect(await tickThenUntick(w, a, [a, second, b], 40, [all => removeItem(all, 'a1'), all => [all[0]!, bread], '"del"'])).toBe(2);
+    await w.advance(3_600_000);
+    expect([w.hub.changes.length, b.names, second.names, a.names]).toEqual([4, ['Lait', 'Pain'], ['Lait', 'Pain'], ['Lait', 'Pain']]);
+  });
+  it('is stopped by the page itself in a browser without locks, where two pages both write: a minute, then twice as long each time', async () => {
+    const w = world(), one = w.browser({ locks: false }), two = w.browser(), a = one.open(), b = two.open();
+    a.add('a0', 'Lait'); a.add('a1', 'Pain');
+    await a.sharing.create();
+    await w.settle();
+    expect(await w.wait(b.sharing.join(one.kept()!.key))).toBe('');
+    const second = one.open();
+    await w.settle();
+    expect([a.live.length, second.live.length]).toEqual([1, 1]);
+    w.hub.changes = [];
+    // Each page has its own idea of what the server knows, over one saved list: they answer each other at every round, until one stops.
+    const busy = await tickThenUntick(w, a, [a, second, b], 400, tick);
+    // What was sent in the ten seconds after the visitor pressed something is theirs; thirty-one more, then nothing for a minute.
+    expect(busy).toBeGreaterThan(40);
+    expect(busy).toBeLessThanOrEqual(39 + 31);
+    expect(w.hub.changes.length).toBeGreaterThanOrEqual(busy - 2);
+    expect(w.hub.changes.length).toBeLessThanOrEqual(busy);
+    // Then two minutes, four, up to an hour: a day of it costs less than what it did in twelve seconds before.
+    await tickThenUntick(w, a, [a, second, b], 1000, [all => all, all => all, 'nothing']);
+    expect(w.hub.changes.length).toBeLessThanOrEqual(busy + 3 * 32);
+    w.hub.auto = false;
+    for (let hour = 0; hour < 24; hour++) await tickThenUntick(w, a, [a, second, b], 400, [all => all, all => all, 'nothing']).then(() => w.advance(3_600_000 - 120_000));
+    expect(w.hub.changes.length).toBeLessThanOrEqual(busy + 3 * 32 + 30 * 32);
+    for (const tab of [a, second]) expect(['synced', 'sending']).toContain(tab.sharing.state);
+  });
+  it('is stopped whatever makes a page send without anybody asking: more than thirty changes in a minute', async () => {
+    const { w, a, b } = await pair();
+    let made = 0;
+    const burst = async (count: number) => { for (let at = 0; at < count; at++) { a.alone(all => addItem(all, `x${made}`, `Article ${made++}`)); await w.advance(400); } };
+    await w.advance(60_000);
+    await burst(40);
+    // Thirty-one left, then nothing for a minute; what the others say still comes meanwhile.
+    expect([w.hub.changes.length, b.names.length, a.sharing.state]).toEqual([31, 2 + 31, 'sending']);
+    b.add('b0', 'Des autres');
+    await w.advance(400);
+    expect(a.names).toContain('Des autres');
+    await w.advance(60_000 - 9 * 400);
+    expect([w.hub.changes.length, b.names.length, a.sharing.state]).toEqual([33, 2 + 41, 'synced']);
+    // Again at once: two minutes this time.
+    await burst(40);
+    const before = w.hub.changes.length;
+    await w.advance(110_000);
+    expect(w.hub.changes.length).toBe(before);
+    await w.advance(10_000);
+    expect([w.hub.changes.length, a.sharing.state]).toEqual([before + 1, 'synced']);
+  });
+  it('is never taken for one when a person ticks forty articles in a minute, nor when a search sends every 5 s for an hour', async () => {
+    const { w, a, b } = await pair(Array.from({ length: 40 }, (_, at) => `Article ${at}`));
+    for (let at = 0; at < 40; at++) { a.edit(all => setTaken(all, new Set([`a${at}`]), true, w.now)); await w.advance(1000); }
+    expect([w.hub.changes.length, b.items.filter(item => item.taken).length]).toEqual([40, 40]);
+    for (let at = 0; at < 720; at++) { a.alone(all => setNeed(all, 'a0', { amount: 1 + at % 9, unit: 'pack' })); await w.advance(5000); }
+    expect([w.hub.changes.length, a.sharing.state]).toEqual([40 + 720, 'synced']);
   });
 });
 
@@ -1184,6 +1383,7 @@ function seeded(seed: number) {
 describe.each([2, 3])('%i devices of one to three tabs, some asleep, some hidden, some reloaded, against the model of the server, in random orders', count => {
   it('all end with the same shared articles, and stop talking', async () => {
     const pool = ['Lait', 'Pain', 'Riz', 'Sel', 'Beurre', 'Œufs', 'lait', 'PAIN'];
+    let worst = 0;
     for (let seed = 1; seed <= 80; seed++) {
       const next = seeded(seed * 7919 + count), below = (max: number) => Math.floor(next() * max);
       const w = world(), devices = Array.from({ length: count }, () => { const browser = w.browser({ random: next }); return { browser, tabs: [browser.open()] }; });
@@ -1194,7 +1394,7 @@ describe.each([2, 3])('%i devices of one to three tabs, some asleep, some hidden
       for (const device of devices.slice(1)) expect(await w.wait(device.tabs[0]!.sharing.join(key))).toBe('');
       await w.settle();
       w.hub.auto = false;
-      let made = 0;
+      let made = 0, typed = 0;
       for (let at = 0; at < 140; at++) {
         const nth = below(count), device = devices[nth]!, awake = device.tabs.filter(tab => tab.me.alive && !tab.me.asleep);
         const tab = awake[below(awake.length)], kind = below(20), some = tab?.items[below(tab.items.length)];
@@ -1202,6 +1402,7 @@ describe.each([2, 3])('%i devices of one to three tabs, some asleep, some hidden
         const seen = tab && !tab.me.hidden ? tab : undefined;
         if (kind < 6) {
           if (!seen) continue;
+          typed++;
           if (kind === 0 || !some) seen.add(`t${nth}-${made++}`, pool[below(pool.length)]!);
           else if (kind === 1) seen.edit(all => renameItem(all, some.id, pool[below(pool.length)]!));
           else if (kind === 2) seen.edit(all => removeItem(all, some.id));
@@ -1222,7 +1423,8 @@ describe.each([2, 3])('%i devices of one to three tabs, some asleep, some hidden
       // Everything is delivered; on each device a page is looked at: a new one where all sleep, or are hidden.
       w.hub.auto = true;
       await w.settle();
-      const looked = devices.map(device => device.tabs.find(tab => tab.me.alive && !tab.me.asleep && !tab.me.hidden) ?? device.browser.open());
+      // A page that is looked at: one that becomes seen, which takes the place of any that sleeps, or a new one.
+      const looked = devices.map(device => { const tab = device.tabs.find(one => one.me.alive && !one.me.asleep); tab?.show(); return tab ?? device.browser.open(); });
       await w.advance(400_000);
       const list = w.hub.only.items;
       devices.forEach((device, nth) => {
@@ -1234,6 +1436,10 @@ describe.each([2, 3])('%i devices of one to three tabs, some asleep, some hidden
       const said = w.hub.changes.length, sockets = w.hub.wires.length;
       await w.advance(2_880_000);
       expect([w.hub.changes.length, w.hub.wires.length], `seed ${seed}`).toEqual([said, sockets]);
+      worst = Math.max(worst, said / Math.max(1, typed));
+      // An exchange that never ends would send far more than what was typed.
+      expect(said, `seed ${seed}`).toBeLessThanOrEqual(2 * typed + 5);
     }
+    expect(worst).toBeGreaterThan(0.3);
   }, 120_000);
 });
