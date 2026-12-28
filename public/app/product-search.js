@@ -1,5 +1,4 @@
 // @ts-check
-import { freshness } from './freshness.js';
 import { record, text } from './stores.js';
 import { parseResults, searchTarget } from './products.js';
 import { follow } from './steps.js';
@@ -7,74 +6,24 @@ import { follow } from './steps.js';
  * @param {string} reason */
 export const unavailable = reason => ['store_unavailable', 'no_location', 'address_changed'].includes(reason);
 
-/** What the list of the shops is called, once `answered` of the `total` gave a result.
- * @param {number} total @param {number} answered */
-export function shopsLabel(total, answered) {
-  const one = total === 1;
-  if (!answered) return one ? 'Votre magasin' : `Vos ${total} magasins`;
-  if (answered === total) return one ? 'Votre magasin a répondu' : `Vos ${total} magasins ont répondu`;
-  return `${answered} magasin${answered > 1 ? 's' : ''} sur ${total} ${answered > 1 ? 'ont' : 'a'} répondu`;
-}
-
-/** What the results on screen say at a glance: a list may be empty, or hold only a part of what the shop sells.
- * @param {readonly import('./products.js').Results[]} results */
-export function shopsNote(results) {
-  const empty = results.filter(r => !r.items.length).length, partial = results.filter(r => r.partial && r.items.length).length;
-  return [empty && `${empty} sans produit`, partial && `${partial} liste${partial > 1 ? 's' : ''} partielle${partial > 1 ? 's' : ''}`].filter(Boolean).join(' · ');
-}
-
-/** What is said when no shop shows a product, never more than what is known: some may not have answered, or may have
- * given products that could not be read.
- * @param {string} query @param {number} total @param {readonly import('./products.js').Results[]} results Of those that answered. */
-export function nothingFound(query, total, results) {
-  if (!results.length || results.some(r => r.items.length)) return '';
-  const skipped = results.reduce((sum, r) => sum + r.skipped, 0);
-  if (skipped) return `Aucun produit à montrer pour « ${query} » : ${skipped === 1 ? 'une référence écartée, faute d’informations sûres' : `${skipped} références écartées, faute d’informations sûres`}.`;
-  const where = total === 1 ? 'votre magasin' : results.length === total ? 'vos magasins' : results.length === 1 ? 'le seul magasin qui a répondu' : 'les magasins qui ont répondu';
-  return `Aucun produit trouvé pour « ${query} » dans ${where}.`;
-}
-
-/** What is said of results that were kept: how old they are.
- * @param {readonly import('./products.js').Results[]} results @param {number} [now] */
-export function keptLabel(results, now = Date.now()) {
-  return `Résultats gardés, ${keptAge(results, now)}. Relancez la recherche pour des prix à jour.`;
-}
-/** How old kept results are, in a few words. @param {readonly import('./products.js').Results[]} results @param {number} [now] */
-export function keptAge(results, now = Date.now()) {
-  const dates = results.flatMap(r => r.items.length ? r.items.map(offer => offer.at ?? r.observedAt) : r.observedAt).sort(), [oldest, latest] = [dates[0], dates[dates.length - 1]].map(at => freshness(at, now).label);
-  return `lus ${oldest === latest ? latest : `${latest} pour les plus récents, ${oldest} pour les plus anciens`}`;
-}
-
-/** What a search over `total` shops says at its end, when `missing` of them gave no answer.
- * @param {number} total @param {number} missing */
-export function searchEnd(total, missing) {
-  if (missing === total) return total > 1 ? 'Recherche terminée : aucun magasin n’a donné de résultat. La raison est sous chaque nom.'
-    : 'Recherche terminée : ce magasin n’a pas donné de résultat. La raison est sous son nom.';
-  const left = missing ? `, sauf dans ${missing} magasin${missing > 1 ? 's' : ''} : la raison est sous ${missing > 1 ? 'leur' : 'son'} nom` : '';
-  return `Recherche terminée${left}. Les prix affichés excluent les frais de livraison et les remises conditionnelles.`;
-}
+/** Why a store did not give its prices, and what the visitor can do about it. @type {Record<string, string>} */
+const ERRORS = {
+  cancelled: 'Recherche arrêtée. Les prix déjà trouvés sont gardés.', busy: 'L’extension est occupée. Attendez un instant, puis réessayez.',
+  carrefour_selection: 'Choisissez ce Drive sur le site de Carrefour, puis réessayez.',
+  wrong_store: 'Le magasin n’a pas pu être confirmé sur son site\u00a0: aucun prix ne lui est attribué.',
+  context_unconfirmed: 'Le magasin n’a pas pu être confirmé sur son site\u00a0: aucun prix ne lui est attribué.',
+  context_changed: 'Le magasin a changé sur le site pendant la recherche. Réessayez.', store_unavailable: 'Ce magasin ne peut pas être choisi en ce moment sur son site.',
+  address_changed: 'Le site ne retrouve pas l’adresse de ce magasin. Réessayez, ou ajoutez-le de nouveau dans «\u00a0Magasins\u00a0».',
+  no_location: 'Le site ne propose pas la ville de ce magasin.', extension_stopped: 'L’extension s’est arrêtée. Rechargez cette page, puis réessayez.',
+  invalid_response: 'Le site a répondu sans prix utilisable.', invalid_job: 'L’extension a refusé la demande. Vérifiez qu’elle est à jour, puis réessayez.',
+  unsupported: 'L’extension ne sait pas encore chercher dans ce magasin.', timeout: 'Le site n’a pas répondu à temps. Regardez son onglet, puis réessayez.',
+  manual_timeout: 'L’étape n’a pas été terminée en 10 minutes. Réessayez quand vous voulez.', tab_closed: 'L’onglet du magasin a été fermé.',
+  skipped: 'Vous avez continué sans ce magasin.', cookies_required: 'Répondez au bandeau de cookies dans l’onglet du magasin, puis réessayez.',
+  challenge: 'Le site veut vérifier que vous êtes une personne. Faites-le dans son onglet, puis réessayez.',
+};
 /** @param {string} reason */
-export function searchError(reason) {
-  if (reason === 'cancelled') return 'Recherche annulée. Les résultats déjà reçus restent visibles.';
-  if (reason === 'busy') return 'L’extension est occupée. Attendez la fin de sa tâche avant de réessayer.';
-  if (reason === 'carrefour_selection') return 'Choisissez ce drive sur le site Carrefour, puis réessayez. Si le bon drive est déjà actif, mettez l’extension à jour. Aucun prix d’un autre magasin n’est affiché.';
-  if (reason === 'wrong_store' || reason === 'context_unconfirmed') return 'Le magasin ou le mode n’a pas pu être confirmé. Aucun prix ne lui est attribué.';
-  if (reason === 'context_changed') return 'Le choix du magasin a pu changer sur le site pendant la recherche. Aucun prix ajouté.';
-  if (reason === 'store_unavailable') return 'Ce magasin ne peut pas être choisi en ce moment sur le site : il est peut-être fermé, sans créneau ou modifié.';
-  if (reason === 'address_changed') return 'Le site n’a pas retrouvé l’adresse enregistrée pour ce magasin. Réessayez, ou recherchez-le à nouveau dans les réglages.';
-  if (reason === 'no_location') return 'Le site ne propose pas la ville de ce magasin.';
-  if (reason === 'extension_stopped') return 'L’extension s’est arrêtée. Rechargez-la puis vérifiez sa connexion.';
-  if (reason === 'invalid_response') return 'La réponse reçue est inexploitable. Aucun prix ajouté.';
-  if (reason === 'invalid_job') return 'L’extension a refusé cette demande. Vérifiez qu’elle est à jour, puis réessayez.';
-  if (reason === 'unsupported') return 'Ce magasin ou ce mode n’est pas pris en charge par l’extension connectée.';
-  if (reason === 'timeout') return 'Délai dépassé. Vérifiez l’onglet marchand, puis relancez explicitement la recherche.';
-  if (reason === 'manual_timeout') return 'L’étape n’a pas été terminée en 10 minutes dans l’onglet du magasin. Relancez la recherche quand vous voulez.';
-  if (reason === 'tab_closed') return 'L’onglet du magasin a été fermé. Relancez la recherche pour le rouvrir.';
-  if (reason === 'skipped') return 'Magasin passé.';
-  if (reason === 'cookies_required') return 'Répondez au bandeau de cookies dans l’onglet marchand, puis réessayez ici.';
-  if (reason === 'challenge') return 'Le site demande une vérification humaine ou refuse l’accès. Regardez son onglet : terminez la vérification s’il en propose une, puis relancez la recherche. Sinon, réessayez plus tard.';
-  return 'Recherche interrompue. Vérifiez l’onglet marchand (cookies, connexion ou contrôle du site), puis réessayez ici.';
-}
+export const searchError = reason => (Object.hasOwn(ERRORS, reason) ? ERRORS[reason] : 'La recherche s’est interrompue. Regardez l’onglet du magasin, puis réessayez.');
+
 /** What a search looks like to the pages of the shops, which take no notice of accents, case or punctuation. The extension
  * refuses two searches that look the same in one request: they are asked for one after the other. A search stays named by
  * `searchKey`, and « pâte » and « pâté » are both made. @param {string} query */

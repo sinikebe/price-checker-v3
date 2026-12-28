@@ -3,28 +3,27 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Tester l’extension — Price Checker</title>
+    <title>Ajouter l’extension — Price Checker</title>
     <meta name="description" content="Installer l’extension de test Price Checker dans Chrome ou Edge et vérifier sa connexion.">
-    <meta name="theme-color" content="#2f8061">
+    <meta name="theme-color" content="#005e53">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="icon" href="/favicon.ico" sizes="64x64">
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-    <link rel="stylesheet" href="/style.css">
-    <script type="module" src="/app/settings.js"></script>
+    <link rel="stylesheet" href="/style/base.css">
+    <link rel="stylesheet" href="/style/pages.css">
     <script type="module" src="/app/pwa.js"></script>
     <script type="module" src="/app/extension-test.js"></script>
   </head>
   <body>
     <header class="site-header">
       <a class="site-name" href="/">Price Checker</a>
-      <nav aria-label="Pages du site"><a href="/produits">Produits</a><a href="/liste">Liste</a></nav>
-      <pc-settings></pc-settings>
+      <nav class="tabs" aria-label="Pages du site"><a href="/">Ma liste</a><a href="/#ou-acheter">Où acheter</a><a href="/#magasins">Magasins</a></nav>
     </header>
     <main class="extension-test">
-      <h1>Tester l’extension</h1>
-      <p class="lead">Un seul ZIP pour dev, prod et les prévisualisations que vous autorisez, dans Chrome et Edge sur ordinateur. Aucun compte GitHub ni outil de développement à installer.</p>
+      <h1>Ajouter l’extension</h1>
+      <p class="lead">Les magasins n’affichent leurs prix que sur leur site. L’extension les lit pour vous, seulement quand vous le demandez. Elle s’ajoute à Chrome et Edge sur ordinateur, à la main pendant les essais.</p>
 
-      <h2>1. Récupérer le paquet</h2>
+      <h2>1. Télécharger l’extension</h2>
       <p><a id="download-extension" class="primary download-link" href="/extension/price-checker-extension-0.17.2-chromium-shared-07029642678b.zip" download="price-checker-extension-0.17.2-chromium-shared-07029642678b.zip">Télécharger le ZIP pour Chrome et Edge</a></p>
       <p>Version 0.17.2 · ZIP de 89 Ko. Aucun compte requis. Une connexion Internet est nécessaire.</p>
       <p class="package-name"><strong>Paquet de cette campagne :</strong> <span id="package-filename">Price Checker pour Chrome et Edge</span></p>
@@ -65,18 +64,18 @@
       <div id="extension-details"></div>
       <details class="diagnostic" hidden>
         <summary>Diagnostic à transmettre en cas de problème</summary>
-        <p>Uniquement le résultat et les versions. Aucun cookie, identifiant, adresse de livraison ou contenu de panier.</p>
+        <p>Uniquement le résultat et les versions. Aucun cookie, identifiant, adresse ni contenu de votre liste.</p>
         <label for="extension-report">Compte rendu du test</label>
         <textarea id="extension-report" rows="7" readonly spellcheck="false"></textarea>
         <button id="copy-report" type="button">Copier le diagnostic</button>
         <p id="copy-status" role="status"></p>
       </details>
-      <p class="notice">Une connexion réussie ne valide pas encore la récupération des prix chez les enseignes.</p>
+      <p class="notice">Une connexion réussie ne prouve pas encore que les prix seront trouvés chez chaque magasin.</p>
 
       <h2>Mettre à jour ou retirer l’extension</h2>
       <p>Les ZIP de test ne se mettent pas à jour automatiquement. Pour un nouveau paquet, extrayez-le, supprimez l’ancienne extension depuis la page des extensions, puis chargez le nouveau dossier et rechargez cette page. Gardez une seule version active.</p>
       <p>Pour arrêter le test, utilisez simplement le bouton « Supprimer » de sa carte dans le navigateur.</p>
-      <p><a href="/">Revenir à l’accueil</a></p>
+      <p><a class="primary" href="/#magasins">Choisir mes magasins</a></p>
     </main>
     <!-- site-footer -->
   </body>

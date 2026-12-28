@@ -7,7 +7,8 @@ import { record } from './stores.js';
 import { normalize } from './text.js';
 
 /** @typedef {'g' | 'ml' | 'piece'} Unit */
-/** A quantity the visitor wants: a whole number. @typedef {{amount: number, unit: Unit}} Need */
+/** What a quantity wanted is counted in: what compares, or 'pack', a number of packages whatever they hold. @typedef {Unit | 'pack'} NeedUnit */
+/** A quantity the visitor wants: a whole number. @typedef {{amount: number, unit: NeedUnit}} Need */
 /** What the visitor said one package holds, in whole units. @typedef {Partial<Record<Unit, number>>} Holds */
 /** @typedef {import('./selection.js').Reference} Reference */
 /** @typedef {import('./selection.js').SeenPrice} SeenPrice */
@@ -21,8 +22,10 @@ import { normalize } from './text.js';
 
 /** @type {readonly Unit[]} */
 export const UNITS = ['g', 'ml', 'piece'];
+/** What a quantity wanted may be counted in, packages first: they need nothing read on a packaging. @type {readonly NeedUnit[]} */
+export const NEEDS = ['pack', 'g', 'ml', 'piece'];
 /** The most that can be asked for, or said of one package. */
-export const MOST = { g: 1_000_000, ml: 1_000_000, piece: 999 };
+export const MOST = { g: 1_000_000, ml: 1_000_000, piece: 999, pack: 99 };
 
 const MASS = new Map([['mg', 1], ['g', 1000], ['kg', 1_000_000]]);
 const VOLUME = new Map([['ml', 1000], ['cl', 10_000], ['dl', 100_000], ['l', 1_000_000]]);
@@ -197,50 +200,51 @@ export function toAsk(content) {
 
 /**
  * How many whole packages a quantity takes at one price, what they hold together and what they cost, in cents. Null
- * when it cannot be said: unavailable, unknown content, or a price that stands for another content.
- * @param {Need} need @param {Content} content @param {SeenPrice} seen
+ * when it cannot be said: unavailable, unknown content, or a price that stands for another content. A number of packages
+ * is that number, whatever they hold: `milli` is null then, and no content is needed.
+ * @param {Need} need @param {Content | null} content @param {SeenPrice} seen
+ * @returns {{count: number, milli: number | null, cents: number} | null}
  */
 export function packagesFor(need, content, seen) {
-  if (seen.price === null || content.milli === null || content.unit !== need.unit || content.disputed.has(seen.store)) return null;
+  if (seen.price === null) return null;
+  if (need.unit === 'pack') return { count: need.amount, milli: null, cents: need.amount * Math.round(seen.price * 100) };
+  if (!content || content.milli === null || content.unit !== need.unit || content.disputed.has(seen.store)) return null;
   const count = Math.ceil(need.amount * 1000 / content.milli);
   return { count, milli: count * content.milli, cents: count * Math.round(seen.price * 100) };
 }
 
-/** The unit most likely wanted for these references: the one the first readable packaging is sold in.
- * @param {readonly Reference[]} references @returns {Unit} */
-export function likelyUnit(references) {
-  for (const { quantity } of references) { const unit = readAmount(quantity)?.unit; if (unit) return unit; }
-  return references.some(({ quantity }) => readPieces(quantity) ?? likelyPieces(quantity) ?? new RegExp(PIECE).test(fold(quantity))) ? 'piece' : 'g';
-}
-
 const numbers = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 });
 
-/** @param {number} milli Thousandths of the unit. @param {Unit} unit */
+/** An amount as people say it: from a thousand grams or millilitres on, in kilograms or litres.
+ * @param {number} milli Thousandths of the unit. @param {Unit} unit */
 export function amountLabel(milli, unit) {
-  return `${numbers.format(milli / 1000)}\u00a0${unit !== 'piece' ? unit : milli >= 2000 ? 'pièces' : 'pièce'}`;
+  if (unit === 'piece') return `${numbers.format(milli / 1000)}\u00a0${milli >= 2000 ? 'pièces' : 'pièce'}`;
+  return milli >= 1_000_000 ? `${numbers.format(milli / 1_000_000)}\u00a0${unit === 'g' ? 'kg' : 'l'}` : `${numbers.format(milli / 1000)}\u00a0${unit}`;
 }
 
 /** @param {Need} need */
-export function needLabel(need) { return amountLabel(need.amount * 1000, need.unit); }
+export function needLabel({ amount, unit }) {
+  return unit === 'pack' ? `${numbers.format(amount)}\u00a0${amount >= 2 ? 'paquets' : 'paquet'}` : amountLabel(amount * 1000, unit);
+}
 
 /** What was typed for a quantity: a whole number, or null when the field is empty, or why it is refused.
- * @param {string} raw @param {Unit} unit @returns {{amount: number | null, refusal: string}} */
+ * @param {string} raw @param {NeedUnit} unit @returns {{amount: number | null, refusal: string}} */
 export function typedAmount(raw, unit) {
   const typed = raw.replace(/\s/g, ''), value = /^\d{1,9}$/.test(typed) ? Number(typed) : 0;
   if (!typed) return { amount: null, refusal: '' };
   return value >= 1 && value <= MOST[unit] ? { amount: value, refusal: '' }
-    : { amount: null, refusal: `Indiquez un nombre entier, de 1 à ${amountLabel(MOST[unit] * 1000, unit)}.` };
+    : { amount: null, refusal: `Indiquez un nombre entier, de 1 à ${numbers.format(MOST[unit])}\u00a0${{ pack: 'paquets', piece: 'pièces', g: 'g', ml: 'ml' }[unit]}.` };
 }
 
-/** @param {unknown} value @returns {value is Unit} */
-export function isUnit(value) { return UNITS.some(unit => unit === value); }
+/** @param {unknown} value @returns {value is NeedUnit} */
+export function isNeedUnit(value) { return NEEDS.some(unit => unit === value); }
 
-/** @param {unknown} value @param {Unit} unit @returns {value is number} */
+/** @param {unknown} value @param {NeedUnit} unit @returns {value is number} */
 const allowed = (value, unit) => Number.isSafeInteger(value) && Number(value) >= 1 && Number(value) <= MOST[unit];
 
 /** A quantity read back from storage; nothing when it is not one. @param {unknown} value @returns {Need | undefined} */
 export function readNeed(value) {
-  return record(value) && isUnit(value.unit) && allowed(value.amount, value.unit) ? { amount: value.amount, unit: value.unit } : undefined;
+  return record(value) && isNeedUnit(value.unit) && allowed(value.amount, value.unit) ? { amount: value.amount, unit: value.unit } : undefined;
 }
 
 /** What the visitor said of a package, read back from storage. @param {unknown} value @returns {Holds | undefined} */

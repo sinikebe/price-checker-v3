@@ -17,8 +17,6 @@ import { MAX_SELECTED, areaOf, brandOf, record, storeId, text } from './stores.j
 /** `quantity` is the text of the packaging; `holds`, in the basket, what the visitor said a package holds.
  * @typedef {{id: string, name: string, brand: string, quantity: string, holds?: import('./quantity.js').Holds, prices: SeenPrice[]}} Reference */
 
-/** Where the selection is kept: for this tab, until it is closed. */
-export const SELECTION_KEY = 'price-checker.selection';
 export const MAX_REFERENCES = 50;
 /** One per store that can be chosen, so that no price of a chosen store is ever left out. */
 const MAX_PRICES = MAX_SELECTED;
@@ -57,36 +55,8 @@ export function addReference(selection, brand, offer) {
   return [...selection, { id, name: offer.name, brand: offer.brand, quantity: offer.quantity, prices: [] }];
 }
 
-/** @param {readonly Reference[]} selection @param {string} id */
-export function removeReference(selection, id) {
-  return selection.filter(r => r.id !== id);
-}
-
 /** What one store shows on screen. @typedef {{store: Store, result: Results}} Shown */
 /** @typedef {import('./by-product.js').Product} Product */
-
-/**
- * The selection with everything on screen added, in the order of the page and by the rules of ticking one by one.
- * The same selection when it adds nothing. `left` counts the references that found no room.
- * @param {readonly Reference[]} selection @param {readonly Product[]} products
- * @returns {{selection: readonly Reference[], left: number}}
- */
-export function tickAll(selection, products) {
-  /** @type {Set<string>} */
-  const left = new Set();
-  for (const { id, sales: [{ store, offer }] } of products) {
-    selection = addReference(selection, store.brand, offer);
-    if (!selection.some(r => r.id === id)) left.add(id);
-  }
-  return { selection, left: left.size };
-}
-
-/** The selection without what is on screen: what another search ticked stays.
- * @param {readonly Reference[]} selection @param {readonly Product[]} products */
-export function untickAll(selection, products) {
-  const ids = new Set(products.map(p => p.id));
-  return selection.filter(r => !ids.has(r.id));
-}
 
 /** Whether what was read at a date stands against what was read at another. A date to come is a clock that was wrong: it
  * does not hold. @param {string} known @param {string} at @param {number} now */
@@ -121,16 +91,6 @@ export function sortedPrices(reference) {
   return [...reference.prices].sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity) || a.name.localeCompare(b.name, 'fr'));
 }
 
-/** @param {number} count */
-export function selectionLabel(count) {
-  return count <= 0 ? 'Aucune référence sélectionnée' : count === 1 ? '1 référence sélectionnée' : `${count} références sélectionnées`;
-}
-
-/** What is said of the references that the limit kept out. @param {number} left */
-export function leftOut(left) {
-  return left <= 0 ? '' : `La sélection est limitée à ${MAX_REFERENCES} références : ${left} ${left === 1 ? 'n’a pas été ajoutée' : 'n’ont pas été ajoutées'}.`;
-}
-
 /** @param {unknown} value @returns {SeenPrice | null} */
 function parsePrice(value) {
   if (!record(value) || !text(value.store, 2500) || !text(value.name, 250) || (value.channel !== 'drive' && value.channel !== 'delivery') ||
@@ -138,12 +98,6 @@ function parsePrice(value) {
       (value.price !== null && (typeof value.price !== 'number' || !Number.isFinite(value.price) || value.price <= 0 || value.price >= 10000))) return null;
   const url = productPage(brandOf(value.store), value.url);
   return { store: value.store, name: value.name, channel: value.channel, area: value.area, catalogue: value.catalogue, price: value.price, unit: value.unit, ...(url && { url }), at: value.at };
-}
-
-/** The saved selection. Anything unreadable, malformed or repeated is dropped, never thrown.
- * @param {string | null} raw @returns {Reference[]} */
-export function parseReferences(raw) {
-  try { return readReferences(JSON.parse(raw ?? '[]')); } catch { return []; }
 }
 
 /** References read back from storage, field by field. @param {unknown} value @returns {Reference[]} */

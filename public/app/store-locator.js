@@ -3,22 +3,24 @@
 import { record, text, parseLocations, MIN_ADDRESS } from './stores.js';
 import { follow } from './steps.js';
 
-/** @param {string} reason */
+/** Why a retailer gave no store, in one or two short sentences. The page puts the way to try again beside it.
+ * @param {string} reason */
 export function locatorError(reason) {
-  if (reason === 'cookies_required') return 'Choisissez vos préférences de cookies dans l’onglet de l’enseigne, puis revenez ici et relancez la recherche.';
-  if (reason === 'challenge') return 'Le site demande une vérification humaine ou refuse l’accès. Regardez l’onglet de l’enseigne : terminez la vérification s’il en propose une, puis relancez la recherche. Sinon, réessayez plus tard.';
-  if (reason === 'store_cards_not_ready') return 'La liste des magasins n’a pas pu être confirmée sur le site. Revenez à l’onglet marchand pour la vérifier, puis réessayez ici.';
-  if (reason === 'cancelled') return 'Recherche annulée.';
-  if (reason === 'busy') return 'L’extension est déjà occupée. Attendez la fin de sa tâche avant de réessayer.';
-  if (reason === 'timeout') return 'Le site n’a pas répondu à temps. Vérifiez l’onglet de l’enseigne avant de réessayer.';
-  if (reason === 'manual_timeout') return 'L’étape n’a pas été terminée en 10 minutes dans l’onglet de l’enseigne. Relancez la recherche quand vous voulez.';
-  if (reason === 'tab_closed') return 'L’onglet de l’enseigne a été fermé. Relancez la recherche pour le rouvrir.';
-  if (reason === 'invalid_response') return 'La réponse reçue est inexploitable. Aucun magasin n’a été ajouté.';
-  if (reason === 'invalid_job') return 'L’extension a refusé cette demande. Vérifiez l’adresse saisie et que l’extension est à jour, puis réessayez.';
-  if (reason === 'address_changed') return 'L’adresse proposée a changé. Relancez la recherche et confirmez la commune.';
-  if (reason === 'no_location') return 'Le site ne propose pas cette ville. Vérifiez la commune ou le code postal.';
-  if (reason === 'extension_stopped') return 'L’extension s’est arrêtée. Rechargez-la puis vérifiez sa connexion.';
-  return 'Recherche interrompue par le site ou l’extension. Vérifiez l’onglet de l’enseigne (connexion, cookies ou contrôle du site), puis réessayez.';
+  if (reason === 'cookies_required') return 'Le site demande votre choix pour les cookies. Faites-le dans son onglet.';
+  if (reason === 'challenge') return 'Le site demande une vérification. Faites-la dans son onglet, ou réessayez plus tard.';
+  if (reason === 'store_cards_not_ready') return 'Le site n’a pas montré ses magasins. Regardez son onglet.';
+  if (reason === 'cancelled') return 'Recherche arrêtée.';
+  if (reason === 'skipped') return 'Vous avez continué sans ce magasin.';
+  if (reason === 'busy') return 'L’extension est occupée. Attendez qu’elle ait fini.';
+  if (reason === 'timeout') return 'Le site n’a pas répondu à temps. Regardez son onglet.';
+  if (reason === 'manual_timeout') return 'L’étape n’a pas été faite en 10 minutes dans l’onglet du magasin.';
+  if (reason === 'tab_closed') return 'L’onglet du magasin a été fermé.';
+  if (reason === 'invalid_response') return 'La réponse du site n’a pas été comprise. Aucun magasin ajouté.';
+  if (reason === 'invalid_job') return 'L’extension a refusé la demande. Vérifiez votre commune, et l’extension dans « Magasins ».';
+  if (reason === 'address_changed') return 'Le site ne retrouve plus cette commune.';
+  if (reason === 'no_location') return 'Le site ne connaît pas cette commune. Vérifiez le code postal et le nom.';
+  if (reason === 'extension_stopped') return 'L’extension s’est arrêtée. Rechargez cette page, puis vérifiez l’extension dans « Magasins ».';
+  return 'Le site ou l’extension a arrêté la recherche. Regardez l’onglet du magasin.';
 }
 
 /** One explicit request, bounded wait, no retry. Late/unrelated messages cannot replace newer results.

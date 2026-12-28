@@ -1,0 +1,17 @@
+/* The pages to read: the news, and the way to add the extension. */
+main { display: block; padding: 1.25rem 1rem 2rem; }
+main > * + * { margin-top: 1rem; }
+main > h2, main > section + section { margin-top: 2rem; }
+main section > h2 { margin-bottom: 0.75rem; }
+main ol, main ul { padding-left: 1.25rem; list-style: disc; }
+main ol { list-style: decimal; }
+main li + li { margin-top: 0.5rem; }
+main details > p { margin-bottom: 0.75rem; }
+.extension-test a, .package-name { overflow-wrap: anywhere; }
+.extension-test code { background: var(--surface); padding: 0.1rem 0.2rem; }
+.notice { padding: 0.75rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.75rem; }
+.probe-status { font-weight: 600; }
+.probe-status[data-state="connected"] { color: var(--fresh-today); }
+.diagnostic label { display: block; font-weight: 600; }
+.diagnostic textarea { width: 100%; padding: 0.75rem; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 0.75rem; }
+.diagnostic button { min-height: 3rem; padding: 0 1rem; color: var(--accent); background: none; border: 2px solid var(--accent); border-radius: 0.75rem; }

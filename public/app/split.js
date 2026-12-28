@@ -1,11 +1,11 @@
 // @ts-check
-/* The basket split over several stores: each article where it costs the least among the stores left ticked, and what
+/* The list split over several stores: each article where it costs the least among the stores left ticked, and what
  * each store makes the visitor save. It only rests on the totals of the stores. No DOM and no storage here, so it can
  * be tested on its own. */
 import { MAX_SELECTED, storeId } from './stores.js';
 import { better } from './totals.js';
 
-/** @typedef {import('./basket.js').Article} Article */
+/** @typedef {import('./totals.js').Article} Article */
 /** @typedef {import('./totals.js').Line} Line */
 /** @typedef {import('./totals.js').Missing} Missing */
 /** @typedef {import('./totals.js').Total} Total */

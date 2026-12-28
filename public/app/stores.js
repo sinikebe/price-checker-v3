@@ -105,14 +105,6 @@ export function beyondRadius(results, radius, selection) {
   const within = withinRadius(results, radius);
   return results.filter(s => !within.includes(s) && !selection.some(c => storeId(c) === storeId(s))).length;
 }
-/** What the pane says about them. Only drives are filtered by distance, so it names them.
- * @param {number} count @param {number} radius */
-export function beyondLabel(count, radius) {
-  if (count <= 0) return '';
-  const km = radius.toLocaleString('fr-FR');
-  return count === 1 ? `1 résultat drive est au-delà de la distance maximale de ${km} km.`
-    : `${count} résultats drive sont au-delà de la distance maximale de ${km} km.`;
-}
 /** @param {string | null} raw */
 export function parsePreferences(raw) {
   try {

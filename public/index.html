@@ -3,56 +3,28 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Price Checker</title>
-    <meta name="description" content="Comparez le prix de vos courses entre les magasins que vous choisissez.">
-    <meta name="theme-color" content="#2f8061">
+    <title>Price Checker — où acheter sa liste de courses</title>
+    <meta name="description" content="Écrivez votre liste de courses et voyez dans quel magasin elle coûte le moins cher.">
+    <meta name="theme-color" content="#005e53">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="icon" href="/favicon.ico" sizes="64x64">
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-    <link rel="stylesheet" href="/style.css">
-    <script type="module" src="/app/settings.js"></script>
-    <script type="module" src="/app/cart.js"></script>
+    <link rel="stylesheet" href="/style/base.css">
+    <link rel="stylesheet" href="/style/list.css">
+    <link rel="stylesheet" href="/style/article.css">
+    <link rel="stylesheet" href="/style/where.css">
+    <link rel="stylesheet" href="/style/stores.css">
+    <script type="module" src="/app/app.js"></script>
     <script type="module" src="/app/pwa.js"></script>
   </head>
   <body>
     <header class="site-header">
       <a class="site-name" href="/">Price Checker</a>
-      <nav aria-label="Pages du site"><a href="/produits">Produits</a><a href="/liste">Liste</a></nav>
-      <pc-settings></pc-settings>
+      <nav class="tabs" aria-label="Pages du site"><a href="/">Ma liste</a><a href="/#ou-acheter">Où acheter</a><a href="/#magasins">Magasins</a></nav>
     </header>
-
-    <main class="aisle">
-      <h1>Comparez le prix de vos courses entre vos magasins</h1>
-      <p class="lead">Price Checker calcule ce que coûte votre panier dans chacun des magasins que vous choisissez.</p>
-
-      <ol class="signs" role="list" aria-label="Le principe">
-        <li>
-          <strong>Choisissez vos magasins</strong>
-          Enseigne par enseigne, dans les réglages.
-        </li>
-        <li>
-          <strong>Cherchez vos produits</strong>
-          Votre navigateur relève alors les prix sur les sites des enseignes.
-        </li>
-        <li>
-          <strong>Remplissez votre panier</strong>
-          Avec les produits que vous achetez vraiment.
-        </li>
-      </ol>
-
-      <ul class="labels" role="list" aria-label="Ce à quoi nous tenons">
-        <li><strong>Pas de compte.</strong> Vos réglages restent sur votre appareil.</li>
-        <li><strong>Pas de collecte massive.</strong> Les enseignes ne sont consultées que lorsque vous lancez une recherche.</li>
-      </ul>
-
-      <p class="notice">Choisissez vos magasins dans les réglages, recherchez leurs produits avec l’extension, puis ajoutez ceux que vous achetez à votre panier. Il reste sur votre appareil.</p>
-      <p class="actions">
-        <button type="button" class="primary" data-open-settings>Choisir mes magasins</button>
-        <a class="secondary" href="/produits">Rechercher des produits</a>
-      </p>
-      <p>Vous participez aux essais ? <a href="/tester-extension">Installer et vérifier l’extension Chrome ou Edge</a>.</p>
+    <main>
+      <noscript><div class="view-body"><h1>Où vos courses coûtent-elles le moins cher ?</h1><p>Price Checker a besoin de JavaScript pour tenir votre liste et comparer les prix de vos magasins.</p></div></noscript>
     </main>
-    <pc-cart></pc-cart>
     <!-- site-footer -->
   </body>
 </html>

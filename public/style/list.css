@@ -1,0 +1,23 @@
+/* « Ma liste » */
+.list-look { font-size: var(--small); overflow-wrap: anywhere; }
+/* Two lines each, whatever is known: a price that comes moves nothing. */
+.list-rows .row { min-height: 4rem; }
+.list-rows .row-note { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.list-rows .row-price { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.35; }
+.list-rows .row-price small { max-width: 7rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 400; }
+.list-rows .row-name small { font-weight: 400; }
+.list-progress { display: flex; flex-direction: column; gap: 0.35rem; }
+/* One line for each step, whatever it says: the lines under it stay in place. */
+.list-progress > p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-height: 1.5em; }
+.list-progress > .hint { display: block; }
+.list-track { display: flex; gap: 0.25rem; }
+.list-track span { flex: 1; height: 0.5rem; border-radius: 0.25rem; background: var(--line); }
+.list-track span[data-done] { background: var(--accent); }
+.undo-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; }
+.undo-line:not(:has(p:not(:empty))) { display: none; }
+.list-example .row::after { content: none; }
+/* The answer stands beside the list there. */
+main[data-columns] .list-answer { display: none; }
+p.hint:empty { display: none; }
+main[data-columns] .view-bar:not(:has(> :not([hidden], .list-answer))) { display: none; }
+.list-progress:focus { outline: none; }

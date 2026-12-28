@@ -25,14 +25,3 @@ export function place(parent, children) {
   for (const child of [...parent.children]) if (!kept.has(/** @type {HTMLElement} */ (child))) child.remove();
   children.forEach((child, at) => { if (parent.children[at] !== child) parent.insertBefore(child, parent.children[at] ?? null); });
 }
-
-/**
- * Closes a dialog when the visitor clicks around it. Its content fills it, so a click that lands on the dialog
- * itself is a click around it, unless the press began inside, as when selecting text.
- * @param {HTMLDialogElement} dialog
- */
-export function closeFromOutside(dialog) {
-  let outside = false;
-  dialog.addEventListener("pointerdown", event => { outside = event.target === dialog; });
-  dialog.addEventListener("click", event => { if (outside && event.target === dialog) dialog.close(); });
-}

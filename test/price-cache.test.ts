@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { fromEntries, replaces, searchKey, shopKey, toEntries, unused } from '../public/app/price-cache.js';
-import { searchesOf } from '../public/app/basket.js';
 import type { Offer, Results } from '../public/app/products.js';
 import type { Store } from '../public/app/stores.js';
 
@@ -69,8 +68,5 @@ describe('what a cache keeps of a search', () => {
     expect(unused(lists, prices, new Set(['mayo']))).toEqual({ lists: [lists[0]], prices: [['u', 'a'], ['u', 'd']] });
     expect(unused(lists, prices, new Set(['mayo', 'lait']))).toEqual({ lists: [], prices: [['u', 'd']] });
     expect(unused([{ search: 'mayo', shop: 'u', products: 7 }], prices, new Set(['mayo'])).prices).toHaveLength(5);
-  });
-  it('only wants the searches that an article opens on', () => {
-    expect(searchesOf([{ id: '1', name: 'Sauce du dimanche', search: 'Mayonnaise', references: [] }, { id: '2', name: 'Lait', references: [] }])).toEqual(new Set(['mayonnaise', 'lait']));
   });
 });
