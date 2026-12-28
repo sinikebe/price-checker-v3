@@ -19,7 +19,7 @@ import { price as euros, some } from './words.js';
 
 /** Why nothing was asked of the stores. @type {Partial<Record<import('./session.js').Refusal, string>>} */
 const WHY = {
-  busy: 'Une recherche est déjà en cours.', offline: 'Pas de connexion Internet\u00a0: les magasins ne peuvent pas répondre.',
+  busy: 'Une recherche est déjà en cours.', elsewhere: 'Une recherche est en cours dans un autre onglet. Ses prix arriveront ici aussi.', offline: 'Pas de connexion Internet\u00a0: les magasins ne peuvent pas répondre.',
   many: `Une recherche prend ${MAX_STORES} magasins au plus. Gardez-en moins dans «\u00a0Magasins\u00a0».`,
   nothing: 'Tous les prix sont déjà ceux d’aujourd’hui.', failed: 'L’extension n’a pas répondu. Réessayez.',
   extension: 'L’extension ne répond pas. Ajoutez-la, ou rechargez cette page.', extensions: 'Plusieurs extensions répondent. Gardez-en une seule.', stores: 'Choisissez d’abord un magasin.',

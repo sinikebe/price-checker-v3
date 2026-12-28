@@ -75,3 +75,5 @@ span.article-price .article-store { color: var(--muted); text-decoration: none; 
 /* The next article and the way back stand side by side when they fit. */
 [data-view="article"] > .view-bar { flex-direction: row; flex-wrap: wrap; }
 [data-view="article"] > .view-bar > * { flex: 1 1 9rem; width: auto; }
+/* A small phone keeps its room for the products: the way back to the list is at the top too. */
+@media (max-width: 23rem) { [data-view="article"] > .view-bar > .article-home { display: none; } }

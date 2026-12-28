@@ -355,6 +355,17 @@ describe('the list on the device', () => {
     expect(changeItems(all => addItem(all, 't', 'Thé'))).toMatchObject({ saved: true, items: [{ name: 'Lait' }, { name: 'Riz' }, { name: 'Café' }, { name: 'Thé' }] });
     expect(readItems(again.get(ITEMS_KEY) ?? null)!.map(item => item.name)).toEqual(['Lait', 'Riz', 'Café', 'Thé']);
   });
+  it('puts together what another tab saved and what this page could not save', () => {
+    const former = [addItem([], 'l', 'Lait'), 'Beurre'].reduce<any>((all, name) => typeof name === 'string' ? addItem(all, 'b', name) : name, []);
+    const { kept } = device({ [ITEMS_KEY]: writeItems(former) });
+    vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: () => { throw new Error('quota'); } });
+    expect(changeItems(all => addItem(all, 'c', 'Café'))).toMatchObject({ saved: false });
+    // Meanwhile the other tab takes the milk away and adds tea.
+    const { kept: again } = device({ [ITEMS_KEY]: writeItems(addItem(former.filter((item: any) => item.id !== 'l'), 't', 'Thé')) });
+    expect(savedItems().map(item => item.name)).toEqual(['Beurre', 'Thé', 'Café']);
+    expect(changeItems(all => addItem(all, 'r', 'Riz'))).toMatchObject({ saved: true });
+    expect(readItems(again.get(ITEMS_KEY) ?? null)!.map(item => item.name)).toEqual(['Beurre', 'Thé', 'Café', 'Riz']);
+  });
   it('does without storage', () => {
     vi.stubGlobal('localStorage', undefined);
     expect(savedItems()).toEqual([]);

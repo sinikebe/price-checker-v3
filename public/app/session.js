@@ -20,7 +20,7 @@ import { STORAGE_KEY, parseSelection, storeId } from './stores.js';
 /** @typedef {import('./item-row.js').Running} Running */
 /** @typedef {import('./item-row.js').Found} Found */
 /** Why a search did not start: a view says it in its own words. `nothing`: all was read today already.
- * @typedef {'' | 'busy' | 'empty' | 'stores' | 'many' | 'offline' | 'extension' | 'extensions' | 'nothing' | 'failed'} Refusal */
+ * @typedef {'' | 'busy' | 'elsewhere' | 'empty' | 'stores' | 'many' | 'offline' | 'extension' | 'extensions' | 'nothing' | 'failed'} Refusal */
 /** How the last search ended: the stores that did not answer everything, and whether the visitor stopped it.
  * @typedef {{failed: Store[], stopped: boolean, read: number}} Ended */
 /** @typedef {{state: 'unknown' | 'checking' | 'ready' | 'absent' | 'several' | 'incompatible', info: import('./extension-probe.js').ExtensionInfo | null}} Extension */
@@ -28,6 +28,8 @@ import { STORAGE_KEY, parseSelection, storeId } from './stores.js';
 
 /** One search of the whole list takes this many stores at most. */
 export const MAX_STORES = 20;
+/** What a tab holds while it searches. */
+const LOCK = 'price-checker-search';
 /** What a look at the prices of something stands for: it is in no list. @param {string} query @returns {Item} */
 export const lookItem = query => ({ id: 'look', name: query, words: [], references: [], chosen: false });
 
@@ -52,6 +54,8 @@ export function makeSession() {
   let records = 'ready';
   /** @type {AbortController | null} */
   let controller = null;
+  /** Whether this page is finding out if another tab searches. */
+  let claiming = false;
   /** Whether a price could not be saved, and whether what is kept was read once. */
   let refused = false, recalled = false;
 
@@ -176,9 +180,25 @@ export function makeSession() {
     return extension;
   };
 
-  /** @param {readonly Item[]} list @param {readonly Store[]} where @returns {Promise<Refusal>} */
+  /** One search at a time for the whole browser: two tabs would ask the stores the same things. The other tab gets what is found.
+   * @param {readonly Item[]} list @param {readonly Store[]} where @returns {Promise<Refusal>} */
   const search = async (list, where) => {
-    if (running) return 'busy';
+    if (running || claiming) return 'busy';
+    const locks = globalThis.navigator?.locks;
+    if (!locks) return begin(list, where);
+    claiming = true;
+    try {
+      return await locks.request(LOCK, { ifAvailable: true }, lock => {
+        claiming = false;
+        if (lock) return begin(list, where);
+        // Said until the other tab is done.
+        void locks.request(LOCK, { mode: 'shared' }, () => { if (refusal === 'elsewhere') { refusal = ''; tell(); } }).catch(() => {});
+        return 'elsewhere';
+      });
+    } catch { return claiming ? begin(list, where) : 'failed'; } finally { claiming = false; }
+  };
+  /** @param {readonly Item[]} list @param {readonly Store[]} where @returns {Promise<Refusal>} */
+  const begin = async (list, where) => {
     if (!list.length) return 'empty';
     if (!where.length) return 'stores';
     if (where.length > MAX_STORES) return 'many';
@@ -239,11 +259,15 @@ export function makeSession() {
     stop(); stores = next; reasons.clear(); ended = null; refusal = '';
     return true;
   };
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let later;
   /** What another tab, or another page of the site, saved. It is taken as it is. */
   const reload = () => {
     const now = savedItems();
     if (JSON.stringify(now) !== JSON.stringify(items)) items = now;
-    chosen(savedStores()); tell(); void recall().then(tell);
+    chosen(savedStores()); tell();
+    // The answers that another tab gets come one after the other: they are read together.
+    clearTimeout(later); later = setTimeout(() => { void recall().then(tell); }, 300);
   };
   addEventListener('storage', ({ key }) => { if (key === ITEMS_KEY || key === STORAGE_KEY || key === null) reload(); });
   // Back to a page that the browser kept as it was, or that stayed open until the next day.

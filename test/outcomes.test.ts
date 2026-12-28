@@ -48,6 +48,16 @@ describe('the ways to buy the list', () => {
     expect(outcomes([{ ...mayonnaise, need: { amount: 1000, unit: 'g' } }], [a, b], none).totals.map(({ store, cents }) => [store.key, cents])).toEqual([['b', 375], ['a', 552]]);
   });
 
+  it('takes a package for as much as another only within a tenth, and never a sack for what is meant', () => {
+    const flour = item('Farine', [], { references: [reference([seen(a, 2, { unit: '2,00 €/kg' })], '1 kg'), reference([seen(b, 1.6, { unit: '2,29 €/kg' })], '700 g')] });
+    // 700 g are not a kilogram: two of them.
+    expect(outcomes([flour], [a, b], none).totals.map(({ store, cents, lines }) => [store.key, cents, lines[0]?.count])).toEqual([['a', 200, 1], ['b', 320, 2]]);
+    const jam = item('Confiture', [], { references: [reference([seen(a, 2, { unit: '4,26 €/kg' })], '470 g'), reference([seen(b, 1.98, { unit: '4,40 €/kg' })], '450 g')] });
+    expect(outcomes([jam], [a, b], none).totals.map(({ store, cents, lines }) => [store.key, cents, lines[0]?.count])).toEqual([['b', 198, 1], ['a', 200, 1]]);
+    const rice = item('Riz', [], { references: [reference([seen(a, 7.5, { unit: '1,50 €/kg' })], '5 kg'), reference([seen(a, 1.9, { unit: '1,90 €/kg' })], '1 kg'), reference([seen(b, 1.85, { unit: '1,85 €/kg' })], '1 kg')] });
+    expect(outcomes([rice], [a, b], none).totals.map(({ store, cents, lines }) => [store.key, cents, lines[0]?.count])).toEqual([['b', 185, 1], ['a', 190, 1]]);
+  });
+
   it('has no other way with a single store, nor when a second store brings nothing', () => {
     const list = [item('Lait', [seen(a, 1), seen(b, 1)]), item('Riz', [seen(a, 2), seen(b, 3)])];
     expect(outcomes(list, [a], none)).toMatchObject({ pair: null, split: null, others: [] });

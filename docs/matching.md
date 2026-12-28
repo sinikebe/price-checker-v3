@@ -73,7 +73,9 @@ Dans chaque magasin, le site propose **le produit évident et sûr, en vente, qu
 pièce**. À prix au kilo égal, celui qui coûte le moins à payer. Tous les magasins sont comparés dans la même unité.
 
 Évident ne suffit pas : « Pommes de terre », « Sel régénérant lave-vaisselle » ou « Lait de toilette » commencent par
-l’article. Un produit évident n’est **sûr** que dans l’un de ces deux cas.
+l’article. Un produit évident n’est jamais **sûr** si le mot qui suit l’article en fait un autre aliment : « pommes
+noisettes », « crème dessert », « lait d’amande » (la liste `TURNS`), sauf si le visiteur a écrit ce mot. Sinon, il l’est dans
+l’un de ces deux cas.
 
 1. **Sa fiche le confirme** (voir plus haut).
 2. **Son nom est ordinaire**, et rien ne dit le contraire :
@@ -132,8 +134,8 @@ Un doute donne donc une ligne sans prix, jamais un prix douteux.
   magasin seul sans code-barres, ces articles restent plus souvent sans proposition.
 - **Les fiches peuvent se tromper de majorité.** Si la plupart des produits évidents montrés sont d’une autre espèce (des
   plats de pâtes pour « pâtes »), ce sont eux que les fiches confirment.
-- **Trois listes de mots écrites à la main**, en français : ce qui ne change pas la chose après « de », ce qui envoie à un
-  autre rayon, et les familles trop larges d’Open Food Facts.
+- **Quatre listes de mots écrites à la main** : ce qui ne change pas la chose après « de », ce qui en fait un autre aliment, ce
+  qui envoie à un autre rayon, et les familles trop larges d’Open Food Facts.
 - **Le moins cher, pas le plus proche.** Pour « lait », le site propose le moins cher au litre parmi les évidents : entier
   ou écrémé, bio ou non, de n’importe quelle marque. Pour un produit précis, l’écrire ou le cocher.
 - **Le prix au kilo est celui que le magasin écrit.** Faux chez lui, il fausse l’ordre et la proposition.

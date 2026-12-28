@@ -50,7 +50,8 @@ Toutes les fonctions de `items.js` sont pures : elles rendent la même liste qua
   autre. Les onglets ouverts se mettent à jour.
 - **Une proposition n’est écrite que par la page qui l’a trouvée** : une réponse reçue, une fiche relue ou un changement fait
   ici. Ce qu’un autre onglet enregistre est repris tel quel, sinon deux onglets se corrigeraient sans fin.
-- **Enregistrement refusé.** La liste marche, le temps de la page, et l’écran le dit.
+- **Enregistrement refusé.** La liste marche, le temps de la page, et l’écran le dit. Si le navigateur accepte de nouveau, ce
+  qui a été fait ici rejoint ce qu’un autre onglet a enregistré entre-temps.
 
 ### Reprise des versions précédentes
 
@@ -75,6 +76,8 @@ nouvelle clé écrite, elles ne sont plus relues. Rien d’autre n’est repris.
 - **D’où elle part.** « Chercher les prix » dans la liste, pour tous les articles. Dans un article, pour lui seul ; ajouter un
   autre mot le cherche aussitôt. « Réessayer », pour un seul magasin. `#prix=` cherche ses mots quand on y vient depuis
   le site ; ouverte directement, l’adresse attend « Chercher les prix ».
+- **Un seul onglet cherche à la fois.** Un verrou du navigateur (`navigator.locks`) le garantit : l’autre onglet le dit, ne
+  demande rien, et montre les prix trouvés à mesure.
 - **Avant de partir**, le site vérifie qu’une seule extension répond et relit ce que l’appareil garde. Sinon il dit pourquoi
   rien n’est parti : pas de magasin choisi, plus de 20 magasins, pas de connexion, pas d’extension, une recherche déjà en cours,
   ou « Tous les prix sont déjà ceux d’aujourd’hui ». Sans magasin ou sans extension, il mène à « Magasins ».

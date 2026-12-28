@@ -83,6 +83,10 @@ const SAME = cut(['poule', 'vache', 'ferme', 'fermier', 'campagne', 'france', 'p
  * « huile moteur », « œufs en chocolat ». They only count when the visitor did not write them. */
 const ELSEWHERE = cut(['lave', 'vaisselle', 'linge', 'moteur', 'toilette', 'corps', 'cheveux', 'visage', 'douche', 'bain', 'solaire', 'massage',
   'demaquillant', 'nettoyant', 'chien', 'chat', 'animaux', 'jouet', 'bougie', 'chocolat', 'surprise', 'bonbon']);
+/** Words that make another food of the one they follow, whatever its record says: « pommes noisettes », « crème dessert », « lait
+ * d’amande ». They only count right after the article, when the visitor did not write them. */
+const TURNS = cut(['noisette', 'frite', 'dauphine', 'duchesse', 'rissolée', 'dessert', 'glacé', 'glacée', 'amande', 'cacahuète', 'avoine', 'soja', 'coco',
+  'farci', 'cuisiné', 'curry']);
 
 /** @param {Word} a @param {Word} b */
 const same = (a, b) => a.fold === b.fold && (a.own === b.own || a.own === a.fold || b.own === b.fold);
@@ -213,7 +217,7 @@ function sort(item, shown, facts) {
     : !one.next || sure.some(other => other.next === one.next) || (nexts.get(one.next)?.size ?? 0) >= ENOUGH);
   // Where the records tell the kind of enough products, one that they do not know is not ordinary.
   const unknown = sure.length >= ENOUGH;
-  const safe = new Set(best < 4 ? [] : kept.filter(one => sure.includes(one) || (!(unknown && one.answer === 'absent') && ordinary(one)))
+  const safe = new Set(best < 4 ? [] : kept.filter(one => !(TURNS.has(one.next) && !written.has(one.next)) && (sure.includes(one) || (!(unknown && one.answer === 'absent') && ordinary(one))))
     .map(({ product }) => product));
   const { products: main, units: [unit = null] } = byUnitPrice(kept.map(({ product }) => product));
   return { main, more: found.filter(({ product, sure }) => sure > 0 && (sure < best || apart.has(product))).map(({ product }) => product),

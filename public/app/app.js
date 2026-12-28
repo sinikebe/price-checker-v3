@@ -3,6 +3,7 @@
  * that a search goes on while the visitor moves. On a wide window the list, the article and the answer stand side by side. */
 import { el, place } from './dom.js';
 import { makeSession } from './session.js';
+import { ignoreSecondTap } from './steps-view.js';
 import { make as makeArticle } from './view-article.js';
 import { make as makeList } from './view-list.js';
 import { make as makePrices } from './view-prices.js';
@@ -71,8 +72,15 @@ const middle = () => {
   return items.find(({ id }) => id === last) ?? items.find(item => !item.references.length && found.get(item.id)?.doubt) ?? items[0];
 };
 
+/** The last tap. When it opened a view, the second one of a double tap would fall on whatever comes under it, a link to another page
+ * included. @type {MouseEvent | null} */
+let tapped = null;
+addEventListener('click', event => { tapped = event; }, true);
+
 /** @param {boolean} [moved] Whether the visitor went somewhere: the focus follows. */
 function show(moved = true) {
+  if (moved && tapped && performance.now() - tapped.timeStamp < 500) ignoreSecondTap(tapped);
+
   const { name, param } = route(), columns = wide.matches && name !== 'magasins' && (session.items.length > 0 || name === 'prix');
   if (shown[0]?.name === '' && !main.hasAttribute('data-columns')) listTop = scrollY;
   /** @type {{name: Name, param: string}[]} */

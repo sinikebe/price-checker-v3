@@ -246,9 +246,15 @@ describe('what the site proposes', () => {
     expect(proposal(item('12 kg'), [show(u, 'Riz long')])).toEqual({ references: [], doubt: true, count: 0 });
   });
   it('takes the products that the records set aside out of what it proposes', () => {
-    const milk = ['en:milks'], shown = [show(u, kg('Lait entier', 1.2, '1,20 €/l'), kg('Lait frais', 1.5, '1,50 €/l'), kg('Lait écrémé', 1.3, '1,30 €/l'), kg('Lait coco', 0.4, '1,00 €/l'))];
-    expect(proposal(item('lait'), shown, records({ 'Lait entier': milk, 'Lait frais': milk, 'Lait écrémé': milk, 'Lait coco': ['en:coconut-milks'] }))).toMatchObject({ doubt: false, count: 3, references: [{ name: 'Lait entier' }] });
-    expect(proposal(item('lait'), shown, records({ 'Lait entier': milk, 'Lait frais': milk, 'Lait écrémé': milk, 'Lait coco': milk })).references.map(r => r.name)).toEqual(['Lait coco']);
+    const milk = ['en:milks'], shown = [show(u, kg('Lait entier', 1.2, '1,20 €/l'), kg('Lait frais', 1.5, '1,50 €/l'), kg('Lait écrémé', 1.3, '1,30 €/l'), kg('Lait ribot', 0.4, '1,00 €/l'))];
+    expect(proposal(item('lait'), shown, records({ 'Lait entier': milk, 'Lait frais': milk, 'Lait écrémé': milk, 'Lait ribot': ['en:fermented-milks'] }))).toMatchObject({ doubt: false, count: 3, references: [{ name: 'Lait entier' }] });
+    expect(proposal(item('lait'), shown, records({ 'Lait entier': milk, 'Lait frais': milk, 'Lait écrémé': milk, 'Lait ribot': milk })).references.map(r => r.name)).toEqual(['Lait ribot']);
+  });
+  it('never takes the word after the article for a detail when it makes another food of it, whatever the records say, unless it is asked', () => {
+    const apples = ['en:apples'], shown = [show(u, kg('Pommes noisettes', 0.9, '0,90 €/kg'), kg('Pommes Gala', 2.5, '2,50 €/kg'), kg('Pommes Golden', 2.2, '2,20 €/kg'), kg('Pommes Fuji', 2.9, '2,90 €/kg'))];
+    const all = records({ 'Pommes noisettes': apples, 'Pommes Gala': apples, 'Pommes Golden': apples, 'Pommes Fuji': apples });
+    expect(proposal(item('pommes'), shown, all).references.map(r => r.name)).toEqual(['Pommes Golden']);
+    expect(proposal(item('pommes noisettes'), shown, all).references.map(r => r.name)).toEqual(['Pommes noisettes']);
   });
   it('keeps the number that a retailer gives a product apart from the one of another', () => {
     const own = (price: number) => kg('Riz', price, `${price},00 €/kg`, { ean: '2000000000015' });

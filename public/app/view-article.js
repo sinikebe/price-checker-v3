@@ -349,7 +349,7 @@ export function make(session, go) {
     if (after) { write(next, `Suivant\u00a0: ${after.name}`); next.href = `#article=${encodeURIComponent(after.id)}`; }
     // The list stands beside the article on a wide window.
     home.hidden = columns;
-    home.className = [next, search, tryWord, stores].every(other => other.hidden) ? 'primary' : 'secondary';
+    home.className = [next, search, tryWord, stores].every(other => other.hidden) ? 'primary' : trying ? 'secondary' : 'secondary article-home';
     write(home, trying ? 'Garder sans prix' : 'Revenir à ma liste');
   };
   const update = () => still(draw);

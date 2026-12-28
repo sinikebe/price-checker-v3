@@ -5,6 +5,7 @@ import { el, place } from './dom.js';
 import { BRANDS } from './retailers.js';
 import { BOUGHT_KEY, boughtKey, isBought, plan, routeStores, tick, untickAll } from './shopping.js';
 import { saveBought, savedBought } from './shopping-store.js';
+import { ignoreSecondTap } from './steps-view.js';
 import { areaOf, storeId } from './stores.js';
 import { REASONS, naming, price, priceLink, productLabel, put } from './view-where.js';
 import { modeName, some } from './words.js';
@@ -95,7 +96,7 @@ export function make(session, _go) {
     sites = nextSites;
     place(bar, [...sites.values()]);
   };
-  clear.addEventListener('click', () => { saveBought(untickAll(savedBought(), shown)); update(); title.focus({ preventScroll: true }); });
+  clear.addEventListener('click', event => { ignoreSecondTap(event); saveBought(untickAll(savedBought(), shown)); update(); title.focus({ preventScroll: true }); });
   // Ticked in another tab, on the same device.
   addEventListener('storage', ({ key }) => { if ((key === BOUGHT_KEY || key === null) && element.isConnected) update(); });
 
