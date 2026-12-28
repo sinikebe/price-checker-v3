@@ -6,6 +6,7 @@ import { freshness } from './freshness.js';
 import { itemSearches, listSearches } from './items.js';
 import { searchKey, shopKey } from './price-cache.js';
 import { shopLook } from './product-search.js';
+import { codeLinks, withCodes } from './selection.js';
 
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./selection.js').Shown} Shown */
@@ -61,18 +62,20 @@ export const searchCount = plan => plan.reduce((sum, { groups }) => sum + groups
  * What the searches of one item showed, as one result for each store: each product once, as it was last read, in the order
  * of the searches then of the site. It goes to `byProduct` and to the results view as the results of one search do.
  * A store is there once one search of the item was read in it, at any date; `read` is under `searches` when some were not.
- * @param {Pick<Item, 'name' | 'words'>} item @param {readonly Store[]} stores @param {Kept} kept
+ * A product that a store shows without its EAN has it when `links` knows it: by default, from these searches and the item itself.
+ * @param {Pick<Item, 'name' | 'words'> & Partial<Pick<Item, 'references'>>} item @param {readonly Store[]} stores @param {Kept} kept
+ * @param {ReadonlyMap<string, string>} [known] From `codeLinks`.
  * @returns {{searches: number, shown: ItemShown[]}}
  */
-export function itemResults(item, stores, kept) {
-  const queries = itemSearches(item);
-  return { searches: queries.length, shown: stores.flatMap(store => {
-    const results = queries.flatMap(query => readIn(kept, query, store) ?? []);
+export function itemResults(item, stores, kept, known) {
+  const queries = itemSearches(item), read = stores.map(store => ({ store, results: queries.flatMap(query => readIn(kept, query, store) ?? []) }));
+  const links = known ?? codeLinks(read.flatMap(({ store, results }) => results.map(result => ({ store, result }))), item.references);
+  return { searches: queries.length, shown: read.flatMap(({ store, results }) => {
     if (!results.length) return [];
     const observedAt = results.map(result => result.observedAt).sort().at(-1) ?? '';
     /** @type {Map<string, {offer: import('./products.js').Offer, at: string}>} */
     const products = new Map();
-    for (const result of results) for (const { at = result.observedAt, ...offer } of result.items) {
+    for (const result of results) for (const { at = result.observedAt, ...offer } of withCodes(store.brand, result.items, links)) {
       const key = productKey(store.brand, offer), known = products.get(key);
       // The place stays the one of the search that showed it first.
       if (!known) products.set(key, { offer, at }); else if (at > known.at) Object.assign(known, { offer, at });

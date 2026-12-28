@@ -139,8 +139,15 @@ magasin, leur mode, leur destination de livraison, la réserve sur le mode chez 
 (`public/app/selection.js`). Quand une recherche suivante le retrouve, son prix et sa date sont renouvelés sans demande
 supplémentaire. Limites : 50 produits par article, un prix par magasin.
 
-Un produit porte le numéro propre au magasin quand il en donne un (Auchan), avec ou sans EAN, pour ne pas changer de nom d’une
-recherche à l’autre ; sinon l’EAN du site. Les EAN à usage interne (préfixes 02, 04 et 2) ne valent que chez l’enseigne qui les
-donne ; comme un même numéro peut y désigner deux produits dans deux magasins, il faut alors aussi le même nom. Les « EAN
-possibles », le nom et le prix ne rapprochent jamais deux produits : la même mayonnaise se coche séparément chez Auchan et
-ailleurs.
+Décision du 28 décembre 2026 : **l’EAN est la clé de tous les produits.** Il passe avant le numéro propre au magasin (Auchan), qui
+ne sert que tant que l’EAN n’est pas connu. La même mayonnaise est donc un seul produit chez Auchan et ailleurs dès que
+l’extension donne son EAN. Les EAN à usage interne (préfixes 02, 04 et 2) ne valent que chez l’enseigne qui les donne ; comme un
+même numéro peut y désigner deux produits dans deux magasins, il faut alors aussi le même nom. Les « EAN possibles », le nom et
+le prix ne rapprochent jamais deux produits.
+
+Un EAN peut arriver après le choix : l’extension le retient quand la fiche du produit est ouverte. Le produit passe alors sous
+son EAN (`recode`) et garde le numéro de l’enseigne dans `numbers` ; il reste choisi, avec ses prix, son contenu saisi et sa
+coche dans les courses. S’il existait déjà sous cet EAN, les deux n’en font plus qu’un. Un magasin qui ne montre que son numéro
+est reconnu grâce à `numbers` (`withCodes`). Une seule table (`codeLinks`), faite de tout ce qui est gardé sur l’appareil, dit
+quel EAN va avec quel numéro. En cas de doute, elle ne dit rien et un numéro sans EAN reste seul : deux EAN pour un numéro, ou un
+EAN pour deux numéros d’une même enseigne. Une ancienne version du site lit ces produits, mais oublie leurs numéros.

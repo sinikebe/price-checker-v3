@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { byProduct } from '../public/app/by-product.js';
-import { ITEMS_KEY, MAX_ITEMS, MAX_NAME, MAX_WORDS, addItem, addWord, choose, itemName, itemSearches, itemWord, listSearches, migrate, named, observeItems, pastedLines, propose, putBackItem,
+import { ITEMS_KEY, MAX_ITEMS, MAX_NAME, MAX_WORDS, addItem, addWord, choose, itemName, itemSearches, itemWord, listSearches, migrate, named, observeItems, pastedLines, propose, putBackItem, recodeItems,
   readItems, removeItem, removeWord, renameItem, setHolds, setNeed, wanted, writeItems } from '../public/app/items.js';
 import type { Item } from '../public/app/items.js';
 import { changeItems, savedItems } from '../public/app/items-store.js';
@@ -8,7 +8,7 @@ import { grouped, itemResults, readToday, searchCount, toSearch } from '../publi
 import { searchKey } from '../public/app/price-cache.js';
 import { shopLook } from '../public/app/product-search.js';
 import type { Offer, Results } from '../public/app/products.js';
-import { MAX_REFERENCES, type Reference, type SeenPrice, type Shown } from '../public/app/selection.js';
+import { MAX_REFERENCES, codeLinks, type Reference, type SeenPrice, type Shown } from '../public/app/selection.js';
 import { storeId, type Store } from '../public/app/stores.js';
 import { basketTotals } from '../public/app/totals.js';
 
@@ -453,5 +453,46 @@ describe('what the searches of one item showed', () => {
     expect(itemResults(item, [inter], read)).toEqual({ searches: 3, shown: [] });
     expect(itemResults(item, [inter, u], read).shown.map(s => s.store)).toEqual([u]);
     expect(itemResults(item, [u], new Map()).shown).toEqual([]);
+  });
+});
+
+describe('a product of Auchan whose EAN is learnt after it was chosen', () => {
+  const EAN = '3560070937059', ID = `ean:0${EAN}`, drive: Store = { ...u, brand: 'auchan', key: 'a1' }, second: Store = { ...drive, key: 'a2' };
+  const bare = offer('', 1.25, { reference: 'C1', name: 'Mayonnaise', url: 'https://www.auchan.fr/p/pr-C1' }), coded = { ...bare, ean: EAN };
+  const read = new Map([[searchKey('mayonnaise'), [{ store: drive, result: results([bare]) }, { store: second, result: results([coded]) }, { store: u, result: results([offer(EAN, 1.1)]) }]]]);
+  const item: Item = { id: 'i', name: 'mayonnaise', words: [], references: [{ id: 'auchan:C1', name: 'Mayonnaise', brand: 'Exemple', quantity: '470 g', prices: [] }], chosen: true };
+  it('is one product in every store, those that only show its number included', () => {
+    const { shared, alone } = byProduct(itemResults(item, [drive, second, u], read).shown);
+    expect(shared.map(product => [product.id, product.sales.length])).toEqual([[ID, 3]]);
+    expect(alone).toEqual([]);
+  });
+  it('stays chosen under its EAN, and the list is left alone when nothing is learnt', () => {
+    const items = [item, { ...item, id: 'j', name: 'autre', references: [], chosen: false }], links = codeLinks([...read.values()].flat());
+    const next = recodeItems(items, links);
+    expect(next[0]).toMatchObject({ chosen: true, references: [{ id: ID, numbers: ['auchan:C1'] }] });
+    expect(next[1]).toBe(items[1]);
+    expect(recodeItems(next, links)).toBe(next);
+    expect(recodeItems(items, new Map())).toBe(items);
+  });
+  it('is known by the item itself when no result says its EAN any more', () => {
+    const [known] = recodeItems([item], codeLinks([...read.values()].flat())), only = new Map([[searchKey('mayonnaise'), [{ store: drive, result: results([bare]) }]]]);
+    expect(itemResults(known!, [drive], only).shown[0]!.result.items).toEqual([coded]);
+    expect(itemResults({ name: 'mayonnaise', words: [] }, [drive], only).shown[0]!.result.items).toEqual([bare]);
+  });
+  it('keeps the number of a shop that is learnt after the product was chosen elsewhere', () => {
+    const elsewhere: Item = { ...item, references: [{ id: ID, name: 'Mayonnaise', brand: 'Exemple', quantity: '470 g', prices: [] }] };
+    const learnt = [{ ...elsewhere.references[0]!, numbers: ['auchan:C1'] }];
+    expect(choose([elsewhere], 'i', learnt)[0]?.references).toMatchObject([{ id: ID, numbers: ['auchan:C1'] }]);
+    // A proposal that did not meet the shop again does not forget it either.
+    expect(propose([{ ...elsewhere, references: learnt, chosen: false }], 'i', elsewhere.references)[0]?.references).toMatchObject([{ id: ID, numbers: ['auchan:C1'] }]);
+  });
+  it('keeps two products apart when two searches of a store leave a doubt', () => {
+    const twin = { ...coded, reference: 'C2', price: 5 };
+    const doubt = new Map([[searchKey('mayonnaise'), [{ store: drive, result: results([bare]) }, { store: second, result: results([coded]) }]], [searchKey('sauce'), [{ store: drive, result: results([twin]) }]]]);
+    expect(itemResults({ ...item, words: ['sauce'] }, [drive, second], doubt).shown[0]!.result.items.map(({ reference, price }) => [reference, price])).toEqual([['C1', 1.25], ['C2', 5]]);
+  });
+  it('is once in a store that two searches showed, with its last price', () => {
+    const two = new Map([[searchKey('mayonnaise'), [{ store: drive, result: results([bare], yesterday) }]], [searchKey('sauce'), [{ store: drive, result: results([{ ...coded, price: 1.4 }]) }]]]);
+    expect(itemResults({ ...item, words: ['sauce'] }, [drive], two).shown[0]!.result.items.map(({ ean, price }) => [ean, price])).toEqual([[EAN, 1.4]]);
   });
 });

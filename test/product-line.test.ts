@@ -1,3 +1,4 @@
+import { renamed } from '../public/app/product-line.js';
 import { describe, expect, it } from 'vitest';
 import type { Product } from '../public/app/by-product.js';
 import { arrange, asReferences, following, forOne, needFields, productLine, referenceLine, storeNames, typedNeed } from '../public/app/product-line.js';
@@ -117,5 +118,13 @@ describe('the quantity as it is typed', () => {
       const fields = needFields(need);
       expect(typedNeed(fields.amount, fields.choice).need).toEqual(need);
     }
+  });
+});
+
+describe('a line whose EAN comes while it is on screen', () => {
+  it('keeps its place, and is there once', () => {
+    const names = new Map([['auchan:C1', 'ean:1']]);
+    expect(renamed({ top: ['a', 'auchan:C1', 'b'], rest: ['c'], away: [] }, names)).toEqual({ top: ['a', 'ean:1', 'b'], rest: ['c'], away: [] });
+    expect(renamed({ top: ['ean:1', 'b'], rest: ['auchan:C1'], away: ['d'] }, names)).toEqual({ top: ['ean:1', 'b'], rest: [], away: ['d'] });
   });
 });

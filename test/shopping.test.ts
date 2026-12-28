@@ -66,3 +66,10 @@ describe('what was taken', () => {
     for (const bad of [null, '', '{', '[]', '{"v":2,"bought":[]}', '{"v":1,"bought":[{"item":"a"},3,null,{"item":"a","reference":"b","store":"c","at":"hier"}]}']) expect(readBought(bad, now)).toEqual([]);
   });
 });
+
+describe('a tick made before the EAN was known', () => {
+  it('stays on the same product, and on no other', () => {
+    const bought = tick([], { item: 'i', reference: 'auchan:C1', store: 's' }, true), key = { item: 'i', reference: 'ean:03560070937059', store: 's' };
+    expect([isBought(bought, key), isBought(bought, key, ['auchan:C1']), isBought(bought, key, ['auchan:C2']), isBought(bought, { ...key, store: 'other' }, ['auchan:C1'])]).toEqual([false, true, false, false]);
+  });
+});

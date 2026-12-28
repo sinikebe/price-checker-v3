@@ -123,6 +123,16 @@ export function arrange(before, now, ticked, frozen) {
   return placed;
 }
 
+/** Where each line stands once a product has another name on screen: the EAN that just came, in the place of the number of its
+ * retailer. @param {Placed} placed @param {ReadonlyMap<string, string>} names The new key of each former one. @returns {Placed} */
+export function renamed(placed, names) {
+  /** @type {Set<string>} */
+  const seen = new Set();
+  /** @param {readonly string[]} keys */
+  const group = keys => keys.map(key => names.get(key) ?? key).filter(key => !seen.has(key) && seen.add(key));
+  return { top: group(placed.top), rest: group(placed.rest), away: group(placed.away) };
+}
+
 /** The article that follows this one in the list. @template {{id: string}} T @param {readonly T[]} items @param {string} id @returns {T | undefined} */
 export function following(items, id) {
   const at = items.findIndex(item => item.id === id);

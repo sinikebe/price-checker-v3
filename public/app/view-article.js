@@ -3,7 +3,7 @@
  * tick of the visitor makes it their choice. The quantity wanted, other words to try and the name are changed here too. */
 import { el, place } from './dom.js';
 import { MAX_NAME, MAX_WORDS, addWord, choose, itemName, itemWord, named, removeItem, removeWord, renameItem, setHolds, setNeed } from './items.js';
-import { CHOICES, CHOICE_NAME, PER, arrange, asReferences, following, needFields, referenceLine, typedNeed } from './product-line.js';
+import { CHOICES, CHOICE_NAME, PER, arrange, asReferences, following, needFields, referenceLine, renamed, typedNeed } from './product-line.js';
 import { WHY, columnsOf, credit, found, onWidth, productList, progress, roomy, searching, steady, unanswered, write } from './product-list.js';
 import { amountLabel, contentOf, toAsk, typedAmount } from './quantity.js';
 import { MAX_REFERENCES } from './selection.js';
@@ -303,6 +303,11 @@ export function make(session, go) {
     // What the visitor ticked and no store shows now is still theirs: it stays, as it was last seen.
     for (const reference of item.references) remembered.set(reference.id, reference);
     const on = new Set([...now.products.values()].map(product => product.id)), ids = new Set(item.references.map(reference => reference.id));
+    // On screen under the number of a retailer, and named by its EAN since then: it is the same product, in the same place.
+    /** @type {Map<string, string>} */
+    const coded = new Map([...now.products.values()].flatMap(({ key, id, sales }) => (id.startsWith('ean:') ? sales.flatMap(({ store, offer }) => (offer.reference ? [/** @type {const} */ ([`${store.brand}:${offer.reference}`, key])] : [])) : [])));
+    for (const number of [...coded.keys(), ...item.references.flatMap(({ numbers = [] }) => numbers)]) if (on.has(number) || ids.has(number)) coded.delete(number); else remembered.delete(number);
+    if (placed && coded.size) placed = renamed(placed, coded);
     const kept = [...remembered.values()].filter(reference => !on.has(reference.id)).map(reference => referenceLine(reference, names, by));
     const all = new Map([...lines, ...kept.map(line => /** @type {const} */ ([line.key, line]))]);
     const frozen = busy && !!placed && placed.top.length + placed.rest.length + placed.away.length > 0;
