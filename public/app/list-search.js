@@ -58,7 +58,7 @@ const searches = count => `${count} recherche${count > 1 ? 's' : ''}`;
 
 /** How many searches were read, of how many. @param {number} read @param {number} asked */
 export function readLabel(read, asked) {
-  const lot = read ? `${searches(read)} lue${read > 1 ? 's' : ''}` : 'aucune recherche lue';
+  const lot = read ? `${searches(read)} faite${read > 1 ? 's' : ''}` : 'aucune recherche faite';
   return read === asked ? lot : `${lot} sur ${asked}`;
 }
 

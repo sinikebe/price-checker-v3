@@ -1,52 +1,99 @@
-# La liste de courses
+# Ma liste
 
-La page `/liste` garde une liste d’articles écrits librement et la recherche en une fois dans les magasins choisis. Rien
-n’est demandé à une enseigne avant « Rechercher la liste dans mes magasins », et rien n’est recherché deux fois le même jour.
+La liste est tout ce que le visiteur tient : ses articles, la quantité voulue pour chacun, et les produits qui lui vont, avec
+les prix vus. Elle s’ouvre à l’accueil (`/`). Rien n’est demandé à un magasin avant « Chercher les prix », et rien n’est cherché
+deux fois le même jour.
 
-La page a deux faces : la liste à écrire, et ses résultats, une case par article. « Modifier la liste » et « Voir les résultats »
-passent de l’une à l’autre. Elle s’ouvre sur les résultats si quelque chose a été lu pour la liste, et y passe dès qu’une
-recherche commence.
+Les règles sont dans `public/app/items.js`, l’enregistrement dans `public/app/items-store.js`, l’écran dans
+`public/app/view-list.js` et celui d’un article dans `public/app/view-article.js`.
 
-## La liste
+## Un article
 
-- **Un article** est un texte libre, recherché tel quel, et jusqu’à 5 **mots-clés** : d’autres recherches essayées pour le
-  même article. Nom et mots-clés ont au moins deux caractères, comme toute recherche. Deux articles n’ont pas le même nom ;
-  une recherche qui revient dans deux articles n’est faite qu’une fois.
-- **Limites** : celles du panier (100 articles, noms de 80 caractères). L’identifiant d’un article est celui qu’aura
-  l’article du [panier](basket.md) fait à partir de lui.
-- **Sur l’appareil** : `price-checker.list` (`localStorage`) contient `{ v: 1, items: [{ id, name, words }] }`. Un article ou
-  un mot-clé illisible est écarté seul ; une liste illisible est mise de côté sous `price-checker.list.illisible`. Chaque
-  action relit la liste enregistrée : un onglet n’écrase pas le travail d’un autre. Rien n’est envoyé au Worker.
-- **Écrire.** Le champ « Ajouter un article » reste sous l’en-tête pendant que la liste s’allonge, avec ce qui vient d’être
-  fait ; la page ne bouge pas. Plusieurs lignes collées d’un coup font autant d’articles, sans leur puce, leur case ni
-  leur numéro, et « Annuler l’ajout » les retire ensemble, sauf ceux modifiés depuis. De deux articles enregistrés sous
-  le même nom, le premier est gardé.
-- **Retirer** un article se rétablit tant que rien d’autre n’a changé. Pendant une recherche, la liste ne se modifie pas : ce
-  qui est recherché est ce qui est à l’écran.
+```js
+{ id, name, words, need?, references, chosen }
+```
 
-Les règles sont dans `public/app/list.js`, l’enregistrement dans `public/app/list-store.js`, la page dans
-`public/app/shopping-list.js`.
+| Champ | Ce qu’il tient |
+|---|---|
+| `id` | Un identifiant aléatoire. |
+| `name` | Ce que le visiteur a écrit, cherché tel quel : une ligne, de 2 à 80 caractères. |
+| `words` | Les « autres mots » : jusqu’à 5 autres recherches pour le même article, de 2 à 100 caractères chacune. |
+| `need` | La quantité voulue, si le visiteur en a donné une : `{ amount, unit }`, en `g`, `ml`, `piece` ou `pack` (des paquets). Voir [les quantités](where-to-buy.md#quantité-voulue). |
+| `references` | Les produits qui vont à l’article, 50 au plus, chacun avec le dernier prix vu dans chaque magasin. |
+| `chosen` | `true` : le visiteur a coché ces produits, il y en a au moins un. `false` : c’est ce que [le site propose](matching.md), ou rien. |
 
-## La recherche d’une liste
+- **100 articles au plus.** Deux articles n’ont pas le même nom, majuscules et espaces mises à part : ce serait la même
+  recherche. Les accents comptent : « pâté » et « pâte » sont deux articles.
+- **Une recherche par mot.** Le nom et chaque autre mot sont cherchés une fois. Une recherche que deux articles partagent n’est
+  faite qu’une fois.
+- **Ajouter.** Le champ du haut ajoute un article. Plusieurs lignes collées d’un coup font autant d’articles, sans leur puce,
+  leur case ni leur numéro quand chaque ligne en a un. « Annuler l’ajout » les retire ensemble, sauf ceux changés depuis.
+- **Voir seulement des prix.** Sous le champ, « Voir seulement les prix de « … » » ouvre `#prix=` : les mêmes produits que pour
+  un article, sans rien ajouter à la liste. « Ajouter à ma liste » en fait un article.
+- **Renommer.** Ce que le site proposait part avec l’ancien nom. Ce que le visiteur a choisi reste.
+- **Retirer.** De retour dans la liste, « Rétablir » remet l’article à sa place, tant que rien d’autre n’y a été fait.
+- **Cocher.** Dans un article, cocher ou décocher un produit en fait le choix du visiteur. Tout décocher rend la main au site.
+- **Les prix se renouvellent seuls.** Toute recherche qui retrouve un produit gardé, choisi ou proposé, met son prix à jour.
+- **Un produit coché que plus aucun magasin ne montre** reste à l’écran, tel qu’il a été vu en dernier.
 
-- **Magasin après magasin.** Toutes les recherches de la liste (noms et mots-clés, une fois chacune selon `searchKey`) sont
-  faites dans un magasin avant de passer au suivant, pour que son onglet serve à toutes. 20 magasins au plus par lancement.
-- **Seulement ce qui manque.** Une recherche déjà lue aujourd’hui dans un magasin n’y est pas refaite, qu’elle vienne de la
-  liste ou de la page Produits. Une recherche arrêtée reprend donc où elle en était, et « Relancer » ne demande à un magasin
-  que ce qui lui manque (`toSearch`, dans `public/app/list-results.js`).
-- **Chaque réponse est gardée dès qu’elle arrive** dans les [résultats gardés](product-search.md#résultats-gardés), et
-  renouvelle les prix du panier comme une recherche de la page Produits. Les recherches de la liste y restent tant qu’elles
-  sont dans la liste.
-- **Un magasin qui échoue** (refus, indisponibilité, délai dépassé, magasin passé) perd ses recherches restantes, garde sa
-  raison sous son nom, et le suivant continue. Rien n’est relancé tout seul. Seuls un arrêt demandé par le visiteur, ici ou
-  dans l’onglet du magasin, et une extension occupée ou arrêtée mettent fin à toute la recherche.
-- **Arrêter** est possible à tout moment : ce qui a été lu reste. Un arrêt n’est pas un échec : les magasins quittés ou non
-  atteints sont seulement « à lire ».
-- **À la fin**, la barre du bas le dit aussi, là où est le visiteur : « Un magasin n’a pas tout lu », avec le chemin vers lui.
-- **Pendant la recherche** : « Magasin 2 sur 5 », la recherche en cours, et les [étapes](product-search.md#étapes-et-mode-manuel)
-  de l’extension quand elle les donne. À la fin : ce qui a été lu, et par magasin ce qui manque et pourquoi.
+Toutes les fonctions de `items.js` sont pures : elles rendent la même liste quand rien ne change.
 
-Le déroulement est dans `public/app/list-search.js`, sans interface.
+## Sur l’appareil
+
+`price-checker.items` (`localStorage`) contient `{ v: 1, items: [...] }`. Rien n’est envoyé au Worker.
+
+- **Relecture prudente.** Un article illisible est écarté seul, comme un mot, un produit ou une quantité illisibles. De deux
+  articles du même nom, le premier reste. Un choix sans produit n’en est plus un.
+- **Liste illisible.** Elle est mise de côté sous `price-checker.items.illisible` avant d’être remplacée.
+- **Plusieurs onglets.** Chaque action repart de ce qui est enregistré, puis l’écrit : un onglet n’écrase pas le travail d’un
+  autre. Les onglets ouverts se mettent à jour.
+- **Enregistrement refusé.** La liste ne change pas, et l’écran le dit. Dans un navigateur qui refuse tout enregistrement, la
+  liste ne peut donc pas être remplie.
+
+### Reprise des versions précédentes
+
+Les versions précédentes gardaient deux choses à part, sous `price-checker.list` et `price-checker.basket`. Tant que
+`price-checker.items` n’existe pas, la liste est faite de ces deux clés (`migrate`, dans `items.js`). Elle est écrite sous la
+nouvelle clé au premier changement.
+
+- Les articles de l’ancienne liste viennent d’abord, dans leur ordre, avec leurs mots.
+- Chacun reçoit les produits qui étaient cochés pour lui : ceux de l’entrée qui porte son identifiant, sinon son nom. Ils
+  deviennent son choix (`chosen: true`). La quantité voulue suit.
+- Ce qui n’était que dans l’ancienne clé `price-checker.basket` suit, dans son ordre.
+- Le texte qui avait servi à chercher un article, s’il n’est pas son nom, devient un autre mot, tant qu’il reste de la place.
+- Deux entrées du même nom font une seule ligne, avec leurs produits réunis.
+
+**Les deux anciennes clés ne sont jamais écrites ni effacées** : revenir à une version précédente ne perd rien. Une fois la
+nouvelle clé écrite, elles ne sont plus relues. Rien d’autre n’est repris.
+
+## Chercher les prix
+
+`public/app/session.js` conduit la recherche, `public/app/list-search.js` la déroule, sans interface.
+
+- **D’où elle part.** « Chercher les prix » dans la liste, pour tous les articles. Dans un article, pour lui seul ; ajouter un
+  autre mot le cherche aussitôt. « Réessayer », pour un seul magasin. `#prix=` cherche ses mots à l’ouverture.
+- **Avant de partir**, le site vérifie qu’une seule extension répond et relit ce que l’appareil garde. Sinon il dit pourquoi
+  rien n’est parti : pas de magasin choisi, plus de 20 magasins, pas de connexion, pas d’extension, une recherche déjà en cours,
+  ou « Tous les prix sont déjà ceux d’aujourd’hui ». Sans magasin ou sans extension, il mène à « Magasins ».
+- **Magasin après magasin.** Toutes les recherches de la liste sont faites dans un magasin avant de passer au suivant, pour que
+  son onglet serve à toutes.
+- **Seulement ce qui manque.** Une recherche déjà faite aujourd’hui dans un magasin n’y est pas refaite (`toSearch`, dans
+  `public/app/list-results.js`). Une recherche arrêtée reprend donc où elle en était.
+- **Chaque réponse sert dès qu’elle arrive.** Elle est gardée, renouvelle les prix des produits de la liste, et le site refait
+  sa proposition pour les articles concernés. Leur ligne change aussitôt.
+- **Un magasin qui échoue** garde sa raison, et le suivant continue. Rien n’est relancé tout seul. Seuls un arrêt demandé par
+  le visiteur, ici ou dans l’onglet du magasin, et une extension occupée ou arrêtée mettent fin à toute la recherche.
+- **Arrêter** est possible à tout moment : les prix déjà trouvés restent. Un arrêt n’est pas un échec.
+- **Elle continue** quand le visiteur change de vue. Elle s’arrête s’il quitte ou recharge la page, ou change ses magasins.
+- **Pendant la recherche**, la barre du bas dit « Magasin 2 sur 5 » avec son nom, puis ce que fait l’extension. Ce que le
+  visiteur doit faire dans l’onglet du magasin s’affiche au-dessus de la liste : voir
+  [les étapes](product-search.md#étapes-et-mode-manuel).
+- **À la fin** : « Recherche terminée. », ou « Recherche arrêtée. Les prix déjà trouvés sont gardés. ». Chaque magasin qui n’a
+  pas tout donné a sa carte, avec sa raison et « Réessayer ».
+- **Le bouton principal** est « Chercher les prix » tant qu’il reste une recherche à faire aujourd’hui, « Mettre à jour les
+  prix » quand tous les articles ont déjà une réponse. Quand il ne reste rien à chercher, c’est « Voir où acheter ».
+
+Les réponses sont gardées sur l’appareil, hors de `localStorage` : voir [les résultats gardés](product-search.md#résultats-gardés).
 
 ### Contrat avec l’extension
 
@@ -60,62 +107,38 @@ Une extension dont le `pong` contient `search.batch = { max: 10 }` reçoit les r
 - un `index` hors de la demande ou déjà reçu, une autre forme et un message tardif sont ignorés. Une fin reçue avant toutes
   les parties vaut `invalid_response`.
 
-Deux recherches qui se ressemblent pour les pages des enseignes (accents, majuscules, ponctuation, « œ » et « oe » : `shopLook`
+Deux recherches qui se ressemblent pour les pages des magasins (accents, majuscules, ponctuation, « œ » et « oe » : `shopLook`
 dans `public/app/product-search.js`) ne sont jamais dans le même groupe : « pâte » et « pâté » sont faites toutes les deux,
 l’une après l’autre. Avec une extension sans `batch`, les mêmes recherches partent une à une avec `query`, dans l’ordre de la liste.
 
-## Les cases
+## Les états d’une ligne
 
-Une case par article, dans l’ordre de la liste, comme dans le chariot (`public/app/list-cases.js`, règles dans
-`public/app/list-case.js`).
+Une ligne par article, dans l’ordre de la liste. Elle mène à l’article. Ce qu’elle dit est décidé dans
+`public/app/item-row.js`, dans cet ordre :
 
-- **Ce qu’elle dit** : le nom, le nombre de produits, le nombre de magasins qui en montrent, « ✓ 2 cochés » quand son article
-  du panier a des références, « en cours… » pendant que l’une de ses recherches est lue.
-- **Deux liens séparés.** Le haut de la case ouvre l’article. Son pied est le produit le moins cher : prix, prix au kilo, au
-  litre ou à la pièce tel que le magasin l’écrit, magasin, et son âge s’il n’a pas été lu aujourd’hui. Il ouvre la fiche du
-  produit sur le site du magasin, dans un nouvel onglet.
-- **Le moins cher** (`cheapest`) est le premier du tri « prix au kilo, litre ou pièce » quand un produit a un tel prix, sinon
-  le prix à payer le plus bas. Jamais un produit indisponible.
-- **Jamais plus que ce qui est su.** Un magasin n’a répondu pour un article que si toutes ses recherches y ont été lues : un
-  article renommé depuis, ou lu pour un seul mot-clé, n’a pas de réponse. Hors recherche, « 3 magasins · incomplet » tant
-  qu’il en manque. Sans produit : « Pas encore lu », puis « Aucun produit dans 2 magasins sur 5 », et seulement quand tous
-  ont répondu à tout « Aucun produit. Ajouter un mot-clé », qui ouvre les mots-clés de l’article.
-- **Retour.** Revenir de l’écran d’un article, par un lien ou par le bouton du navigateur, ramène sa case en vue avec le focus.
-- **Pendant la recherche**, les cases se remplissent sans déplacer celle qui a le focus, sinon la première en vue.
-- **Les magasins** sont repliés sur une ligne (« 4 magasins sur 5 : tout est lu aujourd’hui », échecs et magasins à lire) ;
-  un magasin dont la recherche a échoué reste visible dessous, avec sa raison et « Relancer ».
+| État | Quand | Sous le nom | À droite |
+|---|---|---|---|
+| Avec un prix | un de ses produits a un prix dans un magasin choisi | le produit, « proposé » si le site l’a coché, le magasin, l’âge du prix s’il n’est pas du jour | le prix |
+| En cours | une de ses recherches est celle que le magasin fait en ce moment | « Recherche en cours… » | |
+| À préciser | son produit a un prix, mais il faut savoir ce que contient un paquet pour la quantité voulue | « Contenu du paquet à préciser » | « Préciser » |
+| Pas compté | son produit est indisponible, ou vendu dans une autre unité que la quantité voulue | « Indisponible en ce moment », « Vendu dans une autre unité » | « Changer » |
+| À choisir | les magasins ont montré des produits, aucun ne donne de prix | « 3 produits possibles », ou « Rien de sûr : à vérifier » | « Choisir » |
+| En attente | une de ses recherches est dans la recherche en cours | « En attente » | |
+| Ailleurs | il a des produits, sans prix dans les magasins choisis | « Pas de prix dans vos magasins » | |
+| Rien | les magasins ont répondu sans aucun produit | « Rien trouvé » | « Changer » |
+| Nouveau | rien n’a encore été cherché | « Pas encore de prix » | |
 
-## L’écran d’un article
-
-C’est la page Produits : `/produits?q=<nom>&article=<identifiant>`, comme pour un article du panier. Rien n’est demandé à un
-magasin à l’ouverture.
-
-- **Résultats.** Ceux de toutes les recherches de l’article, réunis par `itemResults` (`public/app/list-results.js`) à partir
-  de `keptSearches` (`public/app/kept-results.js`) : pour chaque magasin, un seul résultat où chaque produit n’est qu’une
-  fois, tel qu’il a été lu en dernier, avec sa date. Vues, tri et liens sont ceux de la page. `read` dit combien des
-  recherches de l’article ont été lues dans un magasin : la ligne du magasin le dit quand il en manque.
-- **Autour.** Une ligne « ← Liste · Article 1 sur 12 », puis ses mots-clés s’il en a, avec « Modifier ». L’article suivant est
-  dans la barre du bas, dans l’ordre de la liste ; rien après le dernier.
-- **Ses produits d’abord.** Le formulaire de recherche n’est là que sur demande (« Chercher à nouveau », dans la liste des
-  magasins) et ne colle jamais en haut ; l’ancienneté des résultats est dite avec les magasins, les notes viennent après les
-  résultats. Tant qu’aucun ordre n’a été choisi sur l’appareil, un article s’ouvre trié par prix au kilo, litre ou pièce.
-  Sans aucun produit, l’écran propose d’ajouter un mot-clé et ne nomme aucune recherche.
-- **Cocher** met aussitôt le produit dans l’article du panier de cet article : celui qui porte son identifiant, sinon celui
-  qui porte son nom (`articleOf`), sinon un nouvel article créé avec son identifiant et son nom. Décocher le dernier produit
-  retire l’article du panier ; l’article reste dans la liste. « Rétablir », ou cocher de nouveau, remet le même article à sa
-  place, avec son nom, sa quantité et sa recherche (`withArticle`), tant que la page reste ouverte ; ensuite, cocher crée un
-  nouvel article.
-- **Chercher à nouveau** relance ce qui est dans le champ, donc son nom ; les produits de ses autres recherches restent affichés. Une
-  autre recherche quitte l’article, comme pour un article du panier.
-- **Depuis le chariot**, un article du panier dont l’article est dans la liste s’ouvre de la même façon. Retiré de la liste
-  entre-temps, il reste ouvert comme un article du panier s’il en a un.
+- **Le prix affiché** est celui du magasin où l’article coûte le moins. Avec une quantité en grammes, millilitres ou pièces,
+  c’est ce qui est à payer. Sinon, c’est le magasin le moins cher au kilo, au litre ou à la pièce quand tous se comparent, et le
+  prix affiché reste celui du paquet.
+- **« Pas encore de prix »** n’est écrit qu’une fois relu ce que l’appareil garde : avant, la ligne ne dit rien.
+- **« Rien trouvé »** ouvre l’article sur « Essayer un autre mot ». « Garder sans prix » laisse l’article dans la liste.
+- **Les lignes restent en place** pendant une recherche : seul leur texte change.
 
 ## Limites
 
-- Lu « aujourd’hui » suit l’horloge de l’appareil. Pour relire le jour même une recherche déjà lue, passer par la page Produits.
-- Si le navigateur refuse de garder les résultats, ils ne valent que tant que la page reste ouverte.
-- Une réponse déjà en route quand le visiteur passe un magasin est perdue. L’écran d’un article ne suit pas une recherche
-  faite dans un autre onglet. Un onglet resté sur la version précédente du site ne connaît pas la liste.
-- À 200 % de zoom, la barre du bas prend une grande part de la fenêtre.
-- Vérifié avec des produits inventés : une extension simulée, puis l’extension 0.17.0 et ses groupes sur des magasins
-  simulés. Aucun site d’enseigne n’a été essayé.
+- « Aujourd’hui » suit l’horloge de l’appareil. Il n’y a pas de bouton pour refaire le jour même une recherche déjà faite.
+- Si le navigateur refuse de garder les résultats, ils ne valent que tant que la page reste ouverte. Ceux de `#prix=` ne sont
+  gardés que le temps de la page, sauf si les mots entrent dans la liste.
+- Une réponse déjà en route quand le visiteur arrête est perdue.
+- Un onglet resté sur une version précédente du site ne connaît pas cette liste, et ce qu’il change n’y entre plus.

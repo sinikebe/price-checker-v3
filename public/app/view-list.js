@@ -31,7 +31,7 @@ const THERE = ['extension', 'extensions', 'stores', 'many'];
 function noteOf({ state, product, proposed, count }, store) {
   if (state === 'priced') return `${product}${proposed ? ', proposé' : ''} · ${store}`;
   if (state === 'choose') return count ? `${some(count, 'produit')} possible${count > 1 ? 's' : ''}` : 'Rien de sûr\u00a0: à vérifier';
-  return { searching: 'Recherche en cours…', waiting: 'En attente', elsewhere: 'Pas de prix dans vos magasins', none: 'Rien trouvé', new: 'Pas encore de prix' }[state];
+  return { searching: 'Recherche en cours…', waiting: 'En attente', elsewhere: 'Pas de prix dans vos magasins', content: 'Contenu du paquet à préciser', unit: 'Vendu dans une autre unité', unavailable: 'Indisponible en ce moment', none: 'Rien trouvé', new: 'Pas encore de prix' }[state];
 }
 
 /** @param {import('./session.js').Session} session @param {import('./app.js').Go} go @returns {import('./app.js').View} */
@@ -166,7 +166,7 @@ export function make(session, go) {
     const lines = new Map(items.map(item => {
       const row = /** @type {Row} */ (seen.get(item.id)), store = row.store ? names.get(storeId(row.store))?.name ?? row.store.name : '';
       const note = session.recalled || row.state !== 'new' ? noteOf(row, store) : '';
-      const price = row.cents !== null ? euros(row.cents) : row.state === 'choose' ? 'Choisir' : row.state === 'none' ? 'Changer' : '';
+      const price = row.cents !== null ? euros(row.cents) : row.state === 'choose' ? 'Choisir' : row.state === 'content' ? 'Préciser' : ['none', 'unit', 'unavailable'].includes(row.state) ? 'Changer' : '';
       const said = JSON.stringify([item.name, row.need, note, price, row.at.slice(0, 10), new Date().toDateString()]);
       return [item.id, keep(drawn, item.id, said, () => {
         const line = el('a', { className: 'row', href: `#article=${encodeURIComponent(item.id)}` },
@@ -178,8 +178,7 @@ export function make(session, go) {
     }));
     drawn = lines;
     place(rows, [...lines.values()].map(({ node }) => node));
-    const open = location.hash.startsWith('#article=') ? decodeURIComponent(location.hash.slice(9)) : '';
-    for (const [id, { node }] of lines) node.firstElementChild?.toggleAttribute('aria-current', id === open);
+    for (const [id, { node }] of lines) node.firstElementChild?.toggleAttribute('aria-current', location.hash === `#article=${encodeURIComponent(id)}`);
 
     // The search: which store, out of how many, and what waits for the visitor.
     progress.hidden = !running; stop.hidden = !running;
@@ -216,7 +215,7 @@ export function make(session, go) {
     open(_, from) {
       update();
       // Back from an article: on its line.
-      return from.startsWith('article=') ? link(decodeURIComponent(from.slice(8))) : null;
+      return from.startsWith('article=') ? [...drawn.keys()].filter(id => from.slice(8) === encodeURIComponent(id)).map(link)[0] : null;
     },
   };
 }

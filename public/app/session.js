@@ -67,7 +67,7 @@ export function makeSession() {
     queueMicrotask(() => { telling = false; for (const listener of [...listeners]) listener(); });
   };
 
-  const reader = offReader({ downloading: () => { records = 'downloading'; tell(); } });
+  const reader = offReader({ downloading: () => { records = 'downloading'; steps.note('Open Food Facts\u00a0: téléchargement des fiches, environ 5\u00a0Mo.'); tell(); } });
   /** @param {string} ean */
   const facts = ean => reader.peek(ean);
   /** Looks up what Open Food Facts says of these products, once they are on screen. @param {readonly Shown[]} shown */
@@ -82,9 +82,9 @@ export function makeSession() {
   let codes = null;
   const count = () => {
     const tally = codes && !running ? offCounts([...codes].map(facts)) : null;
-    if (!tally || tally.waiting) return;
+    if (!tally || (tally.waiting && records !== 'saver' && records !== 'unavailable')) return;
     codes = null;
-    if (tally.total) steps.note(`Open Food Facts\u00a0: ${offSummary(tally)}`);
+    if (tally.total) steps.note(`Open Food Facts\u00a0: ${!tally.waiting ? offSummary(tally) : records === 'saver' ? 'fiches non téléchargées, économiseur de données.' : 'fiches indisponibles pour le moment.'}`);
   };
 
   /** Works out again what the site proposes for these articles, or for all. An article for which nothing was read keeps what it has.

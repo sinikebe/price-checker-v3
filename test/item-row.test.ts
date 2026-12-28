@@ -49,4 +49,15 @@ describe('the line of an article', () => {
     expect(rowOf(item(), session({ found: found({}) })).state).toBe('none');
     expect(rowOf(item([reference('x', [seen(a, 2)])], { chosen: true }), session({ stores: [b] })).state).toBe('elsewhere');
   });
+  it('says why a product that is chosen, or proposed, cannot be counted, never « choisir »', () => {
+    const need: Need = { amount: 500, unit: 'g' }, other = found({ products: 14, count: 3 });
+    const state = (one: Reference, more: Partial<Item>, stores = [a, b]) => rowOf(item([one], more), session({ stores, found: other })).state;
+    for (const chosen of [true, false]) {
+      expect(state(reference('x', [seen(a, 2)], 'le bocal'), { need, chosen })).toBe('content');
+      expect(state(reference('x', [seen(a, null)]), { chosen })).toBe('unavailable');
+      expect(state(reference('x', [seen(a, 2)], '1 l'), { need, chosen })).toBe('unit');
+    }
+    expect(state(reference('x', [seen(a, 2)]), { chosen: true }, [b])).toBe('elsewhere');
+    expect(state(reference('x', [seen(a, 2)]), {}, [b])).toBe('choose');
+  });
 });

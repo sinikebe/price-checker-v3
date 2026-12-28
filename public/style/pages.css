@@ -8,7 +8,7 @@ main ol { list-style: decimal; }
 main li + li { margin-top: 0.5rem; }
 main details > p { margin-bottom: 0.75rem; }
 .extension-test a, .package-name { overflow-wrap: anywhere; }
-.extension-test code { font-size: 0.95em; background: var(--surface); padding: 0.1rem 0.2rem; }
+.extension-test code { background: var(--surface); padding: 0.1rem 0.2rem; }
 .notice { padding: 0.75rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.75rem; }
 .probe-status { font-weight: 600; }
 .probe-status[data-state="connected"] { color: var(--fresh-today); }
