@@ -4,6 +4,7 @@
 import { byProduct, byUnitPrice, compare, columnNames, shopNames } from './by-product.js';
 import { el, place } from './dom.js';
 import { freshness } from './freshness.js';
+import { eanOf, nutriScore, offCounts, offReader, offSummary } from './off.js';
 import { unitPrice } from './quantity.js';
 import { age, euros, modeName } from './reference-item.js';
 import { BRANDS } from './retailers.js';
@@ -25,6 +26,9 @@ const PER = { g: 'au kilo', ml: 'au litre', piece: 'à la pièce' };
 
 /** @param {Store} store */
 const fullName = store => [store.name, `${modeName[store.channel]} ${areaOf(store)}`.trim(), store.address].join(' · ');
+/** What is said while records are missing, in one line on a phone. */
+const OFF_STATE = { ready: '', downloading: 'Téléchargement des fiches, environ 5\u00a0Mo…',
+  unavailable: 'Fiches des produits indisponibles pour le moment.', saver: 'Économiseur de données\u00a0: fiches non téléchargées.' };
 /** @param {string} words Only read out. */
 const unseen = words => el('span', { className: 'unseen', textContent: words });
 
@@ -87,6 +91,48 @@ export function resultsView({ box, all, limit, view: free, rest, order: first = 
   const sorting = el('div', { className: 'results-order' }, el('label', { htmlFor: sort.id, textContent: 'Trier' }), sort);
 
   const notes = el('div', { className: 'results-notes' });
+  // What Open Food Facts says of the products is looked up once they are on screen, and written next to them where they are.
+  /** @type {keyof typeof OFF_STATE} */
+  let offState = 'ready';
+  /** The products that the line under the notes counts. @type {readonly Product[]} */
+  let counted = [];
+  /** Changes what is on screen without moving what the visitor reads. @type {(change: () => void) => void} */
+  let settle = change => change();
+  const reader = offReader({ downloading: () => { offState = 'downloading'; settle(count); } });
+  /** @param {string} textContent @param {string} href */
+  const source = (textContent, href) => el('a', { textContent, href, target: '_blank', rel: 'noopener noreferrer' });
+  // Only what is said of a download is read out by itself, and once: the counts change with each store that answers.
+  const counts = el('span', {}), state = el('span', {}), credit = el('span', { hidden: true }, 'Source\u00a0: ',
+    source('Open Food Facts', 'https://fr.openfoodfacts.org'), ', ', source('licence ODbL', 'https://opendatacommons.org/licenses/odbl/1-0/'), '.');
+  state.setAttribute('role', 'status');
+  const records = el('p', { className: 'off-note' }, counts, state, credit);
+  /** @param {HTMLElement} node @param {string} text */
+  const write = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+  /** How many products have a record, or why they have none yet. There is always one line, so that nothing below it moves when the records come:
+   * during a lookup, the former count stays for the moment that it takes. */
+  const count = () => {
+    const tally = offCounts(counted.map(product => reader.peek(eanOf(product)))), said = tally.waiting ? OFF_STATE[offState] : '';
+    write(counts, said ? '' : tally.waiting ? counts.textContent || 'Lecture des fiches Open Food Facts des produits…' : offSummary(tally));
+    write(state, said);
+    credit.hidden = tally.unusable === tally.total;
+  };
+  /** The Nutri-Score of a product, after what its line says already. @param {HTMLElement} score */
+  const grade = score => {
+    const text = nutriScore(reader.peek(score.dataset.ean ?? '')), before = text && score.previousSibling?.textContent ? ' · ' : '';
+    if (score.textContent !== before + text) score.replaceChildren(before, el('span', { textContent: text }));
+  };
+  /** @param {readonly Product[]} products Those on screen. @param {(change: () => void) => void} still */
+  const enrich = (products, still) => {
+    counted = products; settle = still; count();
+    const waiting = reader.wanting(products.map(eanOf));
+    if (waiting.length) void reader.lookup(waiting).then(answer => {
+      offState = answer;
+      settle(() => { for (const score of /** @type {NodeListOf<HTMLElement>} */ (element.querySelectorAll('[data-ean]'))) grade(score); count(); });
+      // The products whose lookup failed before this one are looked up again, now that one succeeded.
+      if (answer === 'ready') enrich(counted, settle);
+    });
+  };
+  addEventListener('online', () => { reader.wake(); enrich(counted, settle); });
   const shelves = el('ul', { className: 'shelves' });
   // The names of the stores stay in view while the rows go by, which a header cannot do in a frame that scrolls
   // sideways: a copy of it, laid over it, follows that frame.
@@ -121,10 +167,12 @@ export function resultsView({ box, all, limit, view: free, rest, order: first = 
 
   /** @param {Product} product */
   const label = product => {
-    const { offer } = product.sales[0], input = boxes.get(product.key) ?? box(product);
+    const { offer } = product.sales[0], input = boxes.get(product.key) ?? box(product), score = el('span', {});
     boxes.set(product.key, input);
-    return el('label', {}, input, el('span', {}, el('strong', { textContent: offer.name }), ' ',
-      el('small', { textContent: [offer.brand, offer.quantity.length > 12 ? offer.quantity : offer.quantity.replaceAll(' ', '\u00a0')].filter(Boolean).join(' · '), title: offer.ean ? `EAN ${offer.ean}` : [`Référence ${offer.reference}`, offer.ean_options.length ? `EAN possibles : ${offer.ean_options.join(', ')}` : ''].filter(Boolean).join(' · ') })));
+    const small = el('small', { title: offer.ean ? `EAN ${offer.ean}` : [`Référence ${offer.reference}`, offer.ean_options.length ? `EAN possibles : ${offer.ean_options.join(', ')}` : ''].filter(Boolean).join(' · ') },
+      [offer.brand, offer.quantity.length > 12 ? offer.quantity : offer.quantity.replaceAll(' ', '\u00a0')].filter(Boolean).join(' · '), score);
+    score.dataset.ean = eanOf(product); grade(score);
+    return el('label', {}, input, el('span', {}, el('strong', { textContent: offer.name }), ' ', small));
   };
 
   /** @param {Product} product @param {ReturnType<typeof shopNames>} names */
@@ -255,12 +303,14 @@ export function resultsView({ box, all, limit, view: free, rest, order: first = 
       const retailer = id => BRANDS.find(b => b.id === id)?.name ?? id;
       const numbered = new Set(answers.length > 1 ? answers.filter(s => s.result.items.some(offer => offer.reference)).map(s => retailer(s.store.brand)) : []);
       const loose = new Set(answers.filter(s => s.result.catalogue && s.result.items.length).map(s => retailer(s.store.brand)));
-      notes.replaceChildren(...(this.products.length ? [
+      // The line of the records stays as it is: what it says of a download is read out once.
+      place(notes, [...(this.products.length ? [
         'Touchez un prix pour voir le produit sur le site du magasin.',
         ...(sorted?.without ? [`${sorted.without === 1 ? 'Un produit' : `${sorted.without} produits`} à la fin\u00a0: indisponible${sorted.without === 1 ? '' : 's'}, ou sans prix au kilo, au litre ou à la pièce.`] : []),
         ...[...loose].map(name => `${name} : prix du catalogue, mode de commande et créneau à confirmer.`),
         ...[...numbered].map(name => `${name} a ses propres numéros de produits : ils ne sont rapprochés qu’entre magasins ${name}.`),
-      ] : []).map(textContent => el('p', { textContent })));
+      ] : []).map(textContent => el('p', { textContent })), records]);
+      enrich(this.products, change => this.still(change));
       none.textContent = this.products.length ? '' : nothing;
     },
     /**

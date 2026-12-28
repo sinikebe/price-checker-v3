@@ -28,7 +28,7 @@ const MAX_PRICES = MAX_SELECTED;
  * use the same one for two products.
  * @param {string} ean
  */
-function ownNumber(ean) {
+export function ownNumber(ean) {
   // An 8-digit number stays one when it is written with zeros in front.
   const short = ean.replace(/^0+/, '');
   return short.length <= 8 ? /^[02]/.test(short.padStart(8, '0')) : /^(?:02|04|2)/.test(ean.padStart(14, '0').slice(1));

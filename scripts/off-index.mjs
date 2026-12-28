@@ -10,10 +10,11 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { createGunzip } from 'node:zlib';
+import { OFF_FORMAT } from '../public/app/off-format.js';
 
 /** The shape of the files, also in the names under which they are published: the site of dev and the one of main may each read their own.
- * Raising it makes a new index at the next merge. */
-export const FORMAT = 1;
+ * Raising it makes a new index at the next merge. One number for this script, the build of the site and its pages. */
+export const FORMAT = OFF_FORMAT;
 /** Few enough files to fetch, each small enough not to hold up a phone while it is read. */
 const PARTS = 16;
 const DAYS = 30;

@@ -65,3 +65,23 @@ describe("the generated list", () => {
     }
   });
 });
+
+describe("the index of Open Food Facts records", () => {
+  const records = [
+    { file: "off/index.json", bytes: bytes('{"v":1}') },
+    { file: "off/p/0-0123456789ab.json", bytes: bytes('{"v":1,"e":[]}') },
+    { file: "off/LICENCE.txt", bytes: bytes("ODbL") },
+  ];
+
+  it("is not kept offline with the site", async () => {
+    for (const { file } of records) expect(assetUrl(file)).toBeNull();
+    expect((await manifestFor([...site(), ...records])).files).toEqual((await manifestFor(site())).files);
+  });
+
+  it("does not change the version: a new index never proposes an update", async () => {
+    const { version } = await manifestFor(site());
+    expect((await manifestFor([...site(), ...records])).version).toBe(version);
+    const changed = records.map(entry => ({ ...entry, bytes: bytes("another day") }));
+    expect((await manifestFor([...site(), ...changed])).version).toBe(version);
+  });
+});

@@ -106,6 +106,16 @@ test('refuses an export that changed or is cut short', async () => {
   assert.throws(() => refuse({ ...sound(), rows: 4_000_000 }, null, { ...LEAST, products: 80 }), /Export refused/);
 });
 
+test('the floors stay close under what the real export holds', () => {
+  // The export of 27 December 2026. A floor above would refuse it; one far below would let a damaged export through.
+  const real = { rows: 4_986_676, products: 588_139, categories: 0.97, nutriscore: 0.72, nova: 0.54, environment: 0.68 };
+  assert.deepEqual(Object.keys(LEAST).sort(), Object.keys(real).sort());
+  for (const [name, value] of Object.entries(real)) {
+    assert.ok(LEAST[name] <= value, `${name}: the real export would be refused`);
+    assert.ok(LEAST[name] >= value * (value > 1 ? 0.8 : 0.55), `${name}: the floor is far below what the export holds`);
+  }
+});
+
 test('is due when there is no index, after 30 days, or in another shape', () => {
   const now = Date.parse('2026-12-27T12:00:00Z');
   assert.equal(due({ v: FORMAT, built: '2026-12-27' }, now), false);
@@ -123,6 +133,13 @@ test('the command writes nothing from an export that it refuses, and says when a
       assert.equal(status, 1);
       assert.match(stderr, why);
     }
+    // The published index is given to the check: what it held is in what the refusal says.
+    writeFileSync(join(root, 'published.json'), JSON.stringify({ v: FORMAT, built: '2026-12-27', products: 120 }));
+    const against = run('build', join(root, 'export.csv.gz'), join(root, 'out'), join(root, 'published.json'));
+    assert.equal(against.status, 1);
+    assert.match(against.stderr, /3 kept \(120 before\)/);
+    assert.match(run('build', join(root, 'export.csv.gz'), join(root, 'out')).stderr, /3 kept \(0 before\)/);
+    rmSync(join(root, 'published.json'));
     assert.deepEqual(readdirSync(root).sort(), ['cut.csv.gz', 'export.csv.gz']);
     writeFileSync(join(root, 'index.json'), 'damaged');
     for (const name of ['index.json', 'none.json']) assert.equal(run('due', join(root, name)).stdout, 'true\n');
