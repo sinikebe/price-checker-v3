@@ -47,12 +47,17 @@ import { parseSelection, record } from './stores.js';
 export const SHARE_KEY = 'price-checker.partage', FORMER_KEY = SHARE_KEY + '.avant', COPY_KEY = SHARE_KEY + '.copie';
 /** Where the page that writes says how the share goes, for the other pages of the browser; and what that page holds. */
 export const STATE_KEY = SHARE_KEY + '.etat', LOCK = 'price-checker-partage';
+/** Where a page that does not write says when the visitor last changed something on it. */
+export const TOUCH_KEY = SHARE_KEY + '.geste';
 const KEY = /^[A-Za-z0-9_-]{32}$/;
 /** Quick changes go together, and those of a search of prices, which makes dozens, every few seconds; a ping while the page is seen, and how long its answer, a hello's or a change's may take. */
 const GROUP_MS = 300, SEARCH_MS = 5000, PING_MS = 120_000, PONG_MS = 10_000, ANSWER_MS = 20_000;
 /** The breaker: more changes than this in a minute that nobody pressed anything for, and the page stops sending for a minute, then twice
  * as long each time, up to an hour. A change counts as asked for when the visitor touched the page a little before. */
-const MOST_UNASKED = 30, MINUTE = 60_000, LONGEST_STOP = 3_600_000, ASKED_MS = 10_000;
+const MOST_UNASKED = 30, MINUTE = 60_000, LONGEST_STOP = 3_600_000, ASKED_MS = 3000;
+/** The page that writes says that it is alive this often at most. One that is seen and waits looks every `WATCH_MS`, and takes its place when
+ * it said nothing for `DEAD_MS`, or when what waits to be sent has not moved for `STUCK_MS` without a reason: it may sleep, and nothing says so. */
+const ALIVE_MS = 30_000, WATCH_MS = 10_000, DEAD_MS = 300_000, STUCK_MS = 30_000;
 /** A lost connection is tried again after one second, then twice as long each time, up to this. */
 const FIRST_WAIT = 1000, MAX_WAIT = 180_000;
 /** What one message holds at most, under what the server accepts. */
@@ -109,7 +114,7 @@ function browserPage() {
       web.addEventListener('online', () => listener('online'));
       web.addEventListener('offline', () => listener('offline'));
       web.document.addEventListener('visibilitychange', () => listener(web.document.hidden ? 'hidden' : 'visible'));
-      web.addEventListener('storage', (/** @type {{key: string | null}} */ { key }) => { if (key === null || key.startsWith(SHARE_KEY)) listener('storage'); });
+      web.addEventListener('storage', (/** @type {{key: string | null}} */ { key }) => { if (key === null || (key.startsWith(SHARE_KEY) && key !== TOUCH_KEY)) listener('storage'); });
       // Back to a page that the browser kept as it was: its socket is gone, and anything may have been saved since.
       web.addEventListener('pageshow', (/** @type {{persisted: boolean}} */ event) => { if (event.persisted) listener('restored'); });
     },
@@ -143,6 +148,7 @@ export function makeSharing(session, deps = {}) {
       if (kept && session.saved === false) return;
       if (kept) storage.setItem(SHARE_KEY, JSON.stringify(kept)); else storage.removeItem(SHARE_KEY);
       known = kept?.key ?? null;
+      pulse();
     } catch { /* It lasts as long as the page. */ }
   };
   /** Whether what is saved is still what this page left or found there. Another tab may have joined, left or brought back a list: the
@@ -150,20 +156,30 @@ export function makeSharing(session, deps = {}) {
   const follows = () => {
     try { const value = JSON.parse(storage.getItem(SHARE_KEY) ?? 'null'); return (record(value) && typeof value.key === 'string' ? value.key : null) === known; } catch { return true; }
   };
-  /** What the page that writes says of the share to the other pages of the browser. @returns {{state: string, unsent: number}} */
+  /** What the page that writes says of the share to the other pages of the browser: how it goes, when it last said so (`alive`), and
+   * whether it knows why what waits does not leave (`held`). @returns {{state: string, unsent: number, alive: number, held: boolean}} */
   const told = () => {
-    try { const value = JSON.parse(storage.getItem(STATE_KEY) ?? 'null'); return { state: record(value) ? String(value.state) : '', unsent: record(value) && typeof value.unsent === 'number' ? value.unsent : 0 }; }
-    catch { return { state: '', unsent: 0 }; }
+    try {
+      const value = JSON.parse(storage.getItem(STATE_KEY) ?? 'null');
+      if (record(value)) return { state: String(value.state), unsent: Number(value.unsent) || 0, alive: Number(value.alive) || 0, held: value.held === true };
+    } catch { /* As if nothing was said. */ }
+    return { state: '', unsent: 0, alive: 0, held: false };
   };
-  /** What this page last said there; `forget` when another page may have said something else since. */
-  let saying = '';
-  /** @param {string} [how] Nothing: nothing to say any more. */
-  const say = (how, unsent = 0) => {
-    const text = how ? JSON.stringify({ state: how, unsent }) : '';
+  /** What this page last said there, and when; `forget` when another page may have said something else since. */
+  let saying = '', alive = 0;
+  /** @param {string} [how] Nothing: nothing to say any more. @param {number} [unsent] @param {boolean} [held] */
+  const say = (how, unsent = 0, held = false) => {
+    const text = how ? JSON.stringify({ state: how, unsent, held }) : '';
     if (text === saying) return;
-    saying = text;
-    try { if (text) storage.setItem(STATE_KEY, text); else storage.removeItem(STATE_KEY); } catch { /* The other pages then take it for up to date. */ }
+    saying = text; alive = now();
+    try { if (text) storage.setItem(STATE_KEY, JSON.stringify({ state: how, unsent, held, alive })); else storage.removeItem(STATE_KEY); } catch { /* The other pages then take it for up to date. */ }
   };
+  /** Says again that this page is alive: when the server answers a ping, when something is saved, when it tries to connect. */
+  function pulse() {
+    if (!holding || !saying || now() - alive < ALIVE_MS) return;
+    alive = now();
+    try { storage.setItem(STATE_KEY, JSON.stringify({ ...JSON.parse(saying), alive })); } catch { /* As above. */ }
+  }
   const forget = () => { saying = '?'; say(); };
   /** Whether this page may not write: nobody sees it, and it does not search prices either. */
   const away = () => page.hidden() && !session.running;
@@ -192,10 +208,13 @@ export function makeSharing(session, deps = {}) {
   let single = false;
   /** The breaker: when the last changes left that nobody asked for, until when nothing is sent, how many times it stopped, and when last. */
   let unasked = /** @type {number[]} */ ([]), stopped = 0, stops = 0, lastStop = 0;
+  /** For a page that waits: what was saved of the share when it last moved or had nothing to send, when that was, and when this page last
+   * took the place of the one that writes. @type {{raw: string | null, at: number, stole: number}} */
+  const watched = { raw: null, at: 0, stole: -Infinity };
   /** Timers: the next try, the changes that wait to go together, the next ping, its answer or a hello's, the answer to a change, the next day,
    * the end of a stop, the last moment for a hidden page whose search ended to let go.
-   * @type {Record<'again' | 'group' | 'beat' | 'pong' | 'answer' | 'day' | 'stop' | 'leave', unknown>} */
-  const timers = { again: undefined, group: undefined, beat: undefined, pong: undefined, answer: undefined, day: undefined, stop: undefined, leave: undefined };
+   * @type {Record<'again' | 'group' | 'beat' | 'pong' | 'answer' | 'day' | 'stop' | 'watch' | 'leave', unknown>} */
+  const timers = { again: undefined, group: undefined, beat: undefined, pong: undefined, answer: undefined, day: undefined, stop: undefined, watch: undefined, leave: undefined };
   /** @param {keyof typeof timers} name */
   const halt = name => { if (timers[name] !== undefined) cancel(timers[name]); timers[name] = undefined; };
   /** @param {keyof typeof timers} name @param {number} ms @param {() => void} run */
@@ -239,7 +258,7 @@ export function makeSharing(session, deps = {}) {
     if (kept && holding) {
       next = !ready ? (socket || dialing ? 'connecting' : 'offline') : blocked ? blocked : flying !== null || timers.group !== undefined || timers.stop !== undefined ? 'sending' : 'synced';
       // Not every step: the other pages only need to know what lasts.
-      say(next === 'offline' || next === 'full' || next === 'many' ? next : 'synced', unsent());
+      say(next === 'offline' || next === 'full' || next === 'many' ? next : 'synced', unsent(), !ready || !!blocked || now() < stopped);
     } else if (kept) {
       const { state: how } = told();
       next = how === 'offline' || how === 'full' || how === 'many' ? how : locks ? 'synced' : 'offline';
@@ -284,7 +303,10 @@ export function makeSharing(session, deps = {}) {
     start('answer', ANSWER_MS, () => lost(ws, 0));
     // The breaker. Whatever makes a page send without end, it stops by itself: a person who ticks, or a search, never sends this much
     // without anybody touching the page.
-    if (today - (page.touched?.() ?? 0) > ASKED_MS) {
+    let touched = page.touched?.() ?? 0;
+    // Somebody may have typed it in a page that does not write.
+    try { touched = Math.max(touched, Number(storage.getItem(TOUCH_KEY)) || 0); } catch { /* Only this page then. */ }
+    if (today - touched > ASKED_MS) {
       unasked = [...unasked.filter(at => at > today - MINUTE), today];
       if (unasked.length > MOST_UNASKED) {
         if (today - lastStop > 2 * LONGEST_STOP) stops = 0;
@@ -316,7 +338,7 @@ export function makeSharing(session, deps = {}) {
   /** Stops writing for the browser, without forgetting the share: the socket is closed and the lock given back. */
   const quit = () => {
     cut();
-    halt('again'); halt('leave');
+    halt('again'); halt('watch'); halt('leave');
     blocked = ''; attempt = 0; single = false; holding = false; turn++;
     refused.clear();
     release?.(); release = null;
@@ -366,7 +388,7 @@ export function makeSharing(session, deps = {}) {
   /** @param {Socket} ws @param {unknown} data */
   const hear = (ws, data) => {
     if (socket !== ws || !kept || !holding || typeof data !== 'string') return;
-    if (data === 'pong') return halt('pong');
+    if (data === 'pong') { pulse(); return halt('pong'); }
     let message;
     try { message = JSON.parse(data); } catch { return; }
     if (!record(message)) return;
@@ -417,6 +439,7 @@ export function makeSharing(session, deps = {}) {
   async function connect() {
     halt('again');
     if (!kept || !holding || socket || dialing) return;
+    pulse();
     // Without network, the browser says when it is back.
     if (!page.online()) return show();
     if (!follows()) return look();
@@ -458,9 +481,25 @@ export function makeSharing(session, deps = {}) {
     // Without locks, each page that may write does.
     if (!locks) { void hold(); return; }
     const mine = ++turn, { signal } = waiting = new AbortController();
+    try { watched.raw = storage.getItem(SHARE_KEY); } catch { /* Looked at later. */ }
+    watched.at = now(); start('watch', WATCH_MS, watch);
     locks.request(LOCK, { signal }, () => { if (mine !== turn || !kept || away()) return undefined; waiting = null; return hold(); })
       // Taken by a page that was seen after this one.
       .catch(() => { if (mine === turn && holding) { quit(); queue(); show(); } });
+  }
+  /** A page that is seen and waits looks whether the one that writes still does. A page may be put to sleep without being told hidden:
+   * it then says nothing any more, or leaves what waits where it is. One that says why nothing leaves (no connection, no budget, the
+   * breaker) is alive, and keeps its place. Not more than once in two minutes: two windows side by side never fight for it. */
+  function watch() {
+    if (!kept || holding || !waiting || page.hidden()) return;
+    start('watch', WATCH_MS, watch);
+    const today = now(), said = told();
+    let raw = null;
+    try { raw = storage.getItem(SHARE_KEY); } catch { return; }
+    if (raw !== watched.raw) { kept = saved() ?? kept; watched.raw = raw; watched.at = today; }
+    if (said.held || differing().length <= said.unsent) watched.at = today;
+    const silent = said.state !== 'offline' && today - said.alive > DEAD_MS;
+    if ((silent || today - watched.at > STUCK_MS) && today - watched.stole > 2 * MINUTE) { watched.stole = today; claim(); }
   }
   /** This page is seen: it takes the lock from whoever has it, since that one may be asleep and nothing would say so. */
   const claim = () => {
@@ -473,10 +512,12 @@ export function makeSharing(session, deps = {}) {
       if (mine !== turn || !kept || page.hidden()) return undefined;
       had = true;
       return hold();
-    }).catch(() => {
+    }).catch(error => {
       if (mine !== turn) return;
-      // Taken in turn by a page seen later; or locks that do not work here, and each page that is seen connects.
-      if (had) { quit(); queue(); } else void hold();
+      // Taken in turn by a page seen later, perhaps before this one even had it: it waits. Any other error is locks that are forbidden
+      // here, and each page that is seen connects.
+      if (had) quit();
+      if (had || error?.name === 'AbortError') queue(); else void hold();
       show();
     });
   };
@@ -535,7 +576,8 @@ export function makeSharing(session, deps = {}) {
     if (ended && page.hidden()) { seen = session.items; seenStores = session.stores; letGo(); return; }
     if (session.items === seen && session.stores === seenStores && !ended) return;
     seen = session.items; seenStores = session.stores;
-    // A page that does not write changes the saved list and stores: the one that writes sends them.
+    // A page that does not write changes the saved list and stores: the one that writes sends them, and has to know that somebody asked.
+    if (kept && !holding && now() - (page.touched?.() ?? 0) <= ASKED_MS) try { storage.setItem(TOUCH_KEY, String(now())); } catch { /* It counts as asked by nobody. */ }
     if (!kept || !holding) return;
     // The visitor may have made room.
     if (blocked === 'many') blocked = '';

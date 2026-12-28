@@ -18,7 +18,7 @@ pris arrivent chez les autres en direct. L’issue de départ est la [#42](https
 - **Jamais partagé :** l’adresse ou la commune tapée pour chercher les magasins, ni la distance de chacun, qui pourraient dire où l’on
   habite ; les résultats complets des recherches ; les fiches.
 - **Pour ne pas chercher deux fois.** Qui a fait la recherche donne ses prix aux autres : « Où acheter » marche chez eux sans extension.
-  Tous ceux qui partagent une liste ont donc les mêmes magasins.
+  Tous ceux qui partagent une liste ont donc les mêmes magasins : en retirer un le retire pour tous, et l’écran « Magasins » le dit.
 - **Dit avant.** Rien ne part avant « Créer le lien », et l’écran dit ce qui partira. Le serveur peut lire la liste : elle n’est
   pas chiffrée de bout en bout.
 - **90 jours.** Une liste que personne n’ouvre pendant 90 jours est effacée du serveur.
@@ -56,6 +56,8 @@ est à envoyer : il n’y a pas de file d’attente à tenir, et le travail hors
 - **Une page connectée par navigateur, toujours une page visible.** Elle prend la place dès qu’elle s’affiche, même à un onglet que le
   téléphone a endormi, et la rend dès qu’elle est cachée. Une autre fenêtre visible suit par la liste enregistrée. Deux pages connectées à la
   fois se répondraient sans fin.
+- **Une page visible n’attend jamais un onglet muet.** Celle qui est connectée dit de temps en temps qu’elle vit (`price-checker.partage.etat`).
+  Après cinq minutes de silence, ou si un changement attend plus de 30 secondes, une autre page visible prend sa place.
 - **Un coupe-circuit.** Une page qui envoie plus de 30 changements en une minute sans que personne n’y touche s’arrête une minute, puis de
   plus en plus longtemps. Elle continue de recevoir.
 - **Un article que le serveur refuse ne bloque pas les autres.** L’écran dit combien ne sont pas partagés.
@@ -93,5 +95,6 @@ le nombre d’articles touchés. L’objet dort entre deux messages, sans couper
 - Une page gardée hors ligne d’une version précédente ne comprend pas le lien avant sa mise à jour.
 - Une fois une version avec les objets durables en production, Cloudflare ne permet pas de revenir à une version d’avant par un
   simple retour arrière : il faut déployer une correction.
-- Un article « à choisir » se choisit sur l’appareil qui a cherché : les autres ne reçoivent que les produits retenus.
+- Un article « à choisir » se choisit sur l’appareil qui a cherché : les autres ne reçoivent que les produits retenus, et disent « Aucun
+  prix reçu ».
 - Pas encore essayé : un vrai téléphone, Safari, Firefox, et un grand nombre de listes à la fois.

@@ -19,6 +19,9 @@ export const shareState = sharing => (sharing.unsent ? `${some(sharing.unsent, '
 export const shareAlert = sharing => (['offline', 'full', 'many', 'ended'].includes(sharing.state) ? shareState(sharing) : '');
 /** What is set aside, or will be, in a few words. @param {{articles: number, stores: number} | null} waiting */
 export const whatWaits = waiting => (waiting ? [waiting.articles || !waiting.stores ? some(waiting.articles, 'article') : '', waiting.stores ? some(waiting.stores, 'magasin') : ''].filter(Boolean).join(', ') : '');
+/** Whether the prices here come from another device of a shared list: nothing was searched on this one, and an article without any
+ * price may be waiting for a choice over there. @param {import('./session.js').Session} session @param {Sharing} sharing */
+export const pricesGiven = (session, sharing) => isShared(sharing) && session.items.some(({ id, references }) => references.some(({ prices }) => prices.length) && !session.found.get(id));
 /** Whether a list is followed here. @param {Sharing} sharing */
 export const isShared = sharing => sharing.state !== 'off' && sharing.state !== 'ended';
 /** Why a list could not be shared. @type {Record<string, string>} */
@@ -41,7 +44,7 @@ export function make(session, go, sharing) {
   said.setAttribute('role', 'status');
   const about = el('dl', { className: 'share-about' }, el('dt', { textContent: 'Partagé' }), el('dd', { textContent: 'Les articles, les quantités, les produits retenus avec leurs prix, vos magasins et ce qui est pris.' }),
     el('dt', { textContent: 'Jamais partagé' }), el('dd', { textContent: 'L’adresse que vous tapez pour chercher vos magasins.' }));
-  const kept = el('p', { className: 'hint', textContent: 'Vos magasins montrent à peu près où vous faites vos courses\u00a0: ne donnez le lien qu’à des proches. La liste est gardée sur le serveur de Price Checker, qui peut la lire, et effacée après 90 jours sans usage.' });
+  const kept = el('p', { className: 'hint', textContent: 'Vos magasins, et votre commune s’ils livrent, montrent à peu près où vous habitez\u00a0: ne donnez le lien qu’à des proches. La liste est gardée sur le serveur de Price Checker, qui peut la lire, et effacée après 90 jours sans usage.' });
   const field = el('input', { id: 'share-link', type: 'text', readOnly: true }), link = el('div', { className: 'field' }, el('label', { htmlFor: field.id, textContent: 'Lien de la liste' }), field);
   const warn = el('p', { className: 'hint', textContent: 'Toute personne qui a ce lien peut lire et modifier la liste, avec ses prix et ses magasins.' });
   const end = button('', { className: 'plain' }), asked = el('p', { tabIndex: -1 }), yes = button(''), no = button('Annuler');
@@ -114,7 +117,7 @@ export function makeJoin(session, go, sharing) {
 
   const update = () => {
     const ready = typeof known === 'object', waits = sharing.aside, count = session.items.length, same = !!key && sharing.link.endsWith(key), own1 = ready && !same && isShared(sharing) && sharing.mine;
-    put(lead, known === 'looking' ? 'Lecture de la liste…' : known === 'joining' ? 'Un instant…' : typeof known === 'object' ? (same ? 'Vous suivez déjà cette liste.' : known.articles ? `${some(known.articles, 'article')} dans cette liste${known.stores.length ? `, avec les prix de ${known.stores.length > 3 ? some(known.stores.length, 'magasin') : known.stores.join(', ')}` : ''}.` : 'Cette liste est encore vide.') : known === 'gone' ? GONE : known === 'none' ? 'Ouvrez de nouveau le lien que vous avez reçu.' : WHY[known]);
+    put(lead, known === 'looking' ? 'Lecture de la liste…' : known === 'joining' ? 'Un instant…' : typeof known === 'object' ? (same ? 'Vous suivez déjà cette liste.' : known.articles ? `${some(known.articles, 'article')} dans cette liste.${known.stores.length ? ` ${known.stores.length > 1 ? 'Magasins' : 'Magasin'}\u00a0: ${known.stores.length > 3 ? `${known.stores.slice(0, 2).join(', ')} et ${known.stores.length - 2} autres` : known.stores.join(', ')}.` : ''}` : 'Cette liste est encore vide.') : known === 'gone' ? GONE : known === 'none' ? 'Ouvrez de nouveau le lien que vous avez reçu.' : WHY[known]);
     own.hidden = !ready || same || (!waits && !isShared(sharing));
     // Only this device can stop the share it created: it must not lose the means to.
     put(own, own1 ? 'Vous partagez déjà votre propre liste. Arrêtez d’abord ce partage pour rejoindre celle-ci.' : isShared(sharing) ? 'Vous quitterez la liste partagée que vous suivez en ce moment.'

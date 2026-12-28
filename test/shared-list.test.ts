@@ -218,21 +218,42 @@ describe("the budget of rows", () => {
     expect((await spent()).rows).toBe(BLOCK + 1);
   }, 60_000);
 
-  it("stops a list that writes without end, and it alone", async () => {
+  it("stops a list that writes without end, and it alone, however often it leaves memory", async () => {
     newDay();
-    const { key, name } = await shared([item("a")]), device = await connect(name, key);
+    const owner = newKey(), key = await ownerKey(owner), name = await nameOf(key), stub = await listOf(key), writes: Write[] = [];
+    await watch(budget(), writes, false);
+    await watch(stub, writes, true);
+    expect((await post({ owner, items: [item("a")] })).status).toBe(201);
+    const device = await connect(name, key);
     let n = 0;
-    // As two tabs that answer each other would do.
-    for (;; n++) if ((await device.change(n, { op: "set", id: "a", fields: { pos: n + 1 } })).type === "refused") break;
-    expect(n).toBeLessThan(LIST_ROWS);
-    expect(n).toBeGreaterThan(LIST_ROWS - BLOCK - 5);
-    const { rows } = await spent();
-    expect(rows).toBeLessThanOrEqual(LIST_ROWS * (1 + 1 / BLOCK));
-    // The others go on; so does this one the next day.
+    // As two tabs that answer each other would do, slowly enough for the object to sleep now and then.
+    for (;; n++) {
+      if (n % 100 === 99) { await evictDurableObject(stub); await watch(stub, writes, true); }
+      if ((await device.change(n, { op: "set", id: "a", fields: { pos: n + 2 } })).type === "refused") break;
+    }
+    // 1 500 rows in all: the four of the creation, then one for each change. The Budget adds one for each block.
+    expect(n).toBe(LIST_ROWS - 4);
+    const { written, charged } = account(writes), blocks = LIST_ROWS / BLOCK;
+    expect([charged, written, await paid(stub)]).toEqual([LIST_ROWS + blocks, LIST_ROWS + blocks, 0]);
+    expect((await spent()).rows).toBe(charged);
+    // What it bought is beside the day, not in the list.
+    expect(await runInDurableObject(stub, (_, state) => state.storage.sql.exec("SELECT day, items FROM list").one()))
+      .toEqual({ day: `${new Date().toISOString().slice(0, 10)} ${LIST_ROWS}`, items: JSON.stringify({ items: [item("a", { pos: n + 1 })], stores: [] }) });
+    await evictDurableObject(stub);
+    expect(await device.change(n, { op: "set", id: "a", fields: { pos: 0 } })).toEqual({ type: "refused", n, reason: "full" });
+    expect((await spent()).rows).toBe(charged);
+    // The others go on; so does this one the next day, from nothing.
     const other = await shared([item("b")]), calm = await connect(other.name, other.key);
     expect((await calm.change(1, { op: "del", id: "b" })).gone).toEqual(["b"]);
     vi.setSystemTime(Date.now() + DAY_MS);
+    await evictDurableObject(stub);
     expect((await device.change(1, { op: "del", id: "a" })).gone).toEqual(["a"]);
+    expect(await runInDurableObject(stub, (_, state) => state.storage.sql.exec("SELECT day, paid FROM list").one())).toEqual({ day: `${new Date().toISOString().slice(0, 10)} ${BLOCK}`, paid: BLOCK - 2 });
+    // A row of a former version has the day alone: it bought nothing yet, as far as anybody knows.
+    await runInDurableObject(stub, (_, state) => { state.storage.sql.exec("UPDATE list SET day = ?, paid = 0, items = '[]'", new Date().toISOString().slice(0, 10)); });
+    await evictDurableObject(stub);
+    expect((await device.change(2, { op: "put", item: item("c") })).items).toEqual([item("c")]);
+    expect(await runInDurableObject(stub, (_, state) => state.storage.sql.exec("SELECT day, paid FROM list").one())).toEqual({ day: `${new Date().toISOString().slice(0, 10)} ${BLOCK}`, paid: BLOCK - 1 });
   }, 30_000);
 
   it("charges what a list weighs, at its creation and when it grows", async () => {

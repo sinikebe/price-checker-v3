@@ -12,7 +12,7 @@ import { MAX_STORES } from './session.js';
 import { ignoreSecondTap } from './steps-view.js';
 import { storeId } from './stores.js';
 import { undoLine } from './undo-line.js';
-import { isShared, shareAlert, shareState, whatWaits } from './view-share.js';
+import { isShared, pricesGiven, shareAlert, shareState, whatWaits } from './view-share.js';
 import { price as euros, some } from './words.js';
 
 /** @typedef {import('./items.js').Item} Item */
@@ -182,11 +182,12 @@ export function make(session, go, sharing) {
     more.hidden = empty; /** @type {HTMLElement} */ (more.lastElementChild).hidden = !!state || !!left;
     add.hidden = empty; start.hidden = show.hidden = !empty; if (!empty) example.hidden = true;
 
+    const elsewhere = pricesGiven(session, sharing);
     const lines = new Map(items.map(item => {
       const row = /** @type {Row} */ (seen.get(item.id)), store = row.store ? names.get(storeId(row.store))?.name ?? row.store.name : '';
       // Chosen, here or by somebody who shares the list, and without a price here: which product it is says more.
       const chosen = item.chosen && row.state === 'elsewhere' ? item.references.map(reference => reference.name) : [];
-      const note = chosen.length ? `${chosen[0]}${chosen.length > 1 ? `, ou ${some(chosen.length - 1, 'autre produit', 'autres produits')}` : ''}` : session.recalled || row.state !== 'new' ? noteOf(row) : '';
+      const note = chosen.length ? `${chosen[0]}${chosen.length > 1 ? `, ou ${some(chosen.length - 1, 'autre produit', 'autres produits')}` : ''}` : session.recalled || row.state !== 'new' ? (row.state === 'new' && elsewhere ? 'Aucun prix reçu' : noteOf(row)) : '';
       const price = row.cents !== null ? euros(row.cents) : row.state === 'choose' ? 'Choisir' : row.state === 'content' ? 'Préciser' : ['none', 'unit', 'unavailable'].includes(row.state) ? 'Changer' : '';
       const said = JSON.stringify([item.name, row.need, note, price, store, row.at.slice(0, 10), new Date().toDateString(), !!item.taken]);
       return [item.id, keep(drawn, item.id, said, () => {

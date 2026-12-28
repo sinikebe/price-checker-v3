@@ -5,7 +5,7 @@ import type { Reference, SeenPrice } from '../public/app/selection.js';
 import { applied, shareItems, shareStores } from '../public/app/shared.js';
 import type { Change, SharedItem, SharedStore } from '../public/app/shared.js';
 import { STORAGE_KEY, storeId, type Store } from '../public/app/stores.js';
-import { FORMER_KEY, LOCK, SHARE_KEY, STATE_KEY, linkKey, makeSharing, shareId, ownerKey } from '../public/app/sharing.js';
+import { FORMER_KEY, LOCK, SHARE_KEY, STATE_KEY, TOUCH_KEY, linkKey, makeSharing, shareId, ownerKey } from '../public/app/sharing.js';
 import type { Deps, Sharing } from '../public/app/sharing.js';
 
 type List = readonly Item[];
@@ -145,7 +145,8 @@ class FakeLocks {
         const me = { tab, reject };
         this.held = me;
         const free = () => { if (this.held === me) { this.held = null; this.queue.shift()?.grant(); } };
-        Promise.resolve().then(() => callback({ name: LOCK })).then(value => { free(); resolve(value); }, error => { free(); reject(error); });
+        // Taken away before its turn came: it was told so already, and is never called.
+        Promise.resolve().then(() => (this.held === me ? callback({ name: LOCK }) : undefined)).then(value => { free(); resolve(value); }, error => { free(); reject(error); });
       };
       if (options.steal) { const old = this.held; this.held = null; old?.reject(new DOMException('stolen', 'AbortError')); grant(); }
       else if (!this.held) grant();
@@ -194,7 +195,7 @@ function world() {
   };
 
   /** One browser on one device: a storage, locks unless it has none, and tabs. */
-  function browser({ locks = true, random = () => 0.5 }: { locks?: boolean, random?: () => number } = {}) {
+  function browser({ locks = true, forbidden = false, random = () => 0.5 }: { locks?: boolean, forbidden?: boolean, random?: () => number } = {}) {
     const data = new Map<string, string>(), manager = locks ? new FakeLocks() : null;
     /** Every write, in order. */
     const writes: string[] = [];
@@ -237,7 +238,7 @@ function world() {
       const deps: Deps = {
         WebSocket: tabSocket,
         fetch: (url, init) => (me.online ? hub.fetch(url, init) : Promise.reject(new TypeError('Failed to fetch'))),
-        storage, locks: manager && { request: (_name, options, callback) => manager.request(me, options, callback) },
+        storage, locks: manager && { request: (_name, options, callback) => (forbidden ? Promise.reject(new DOMException('locks are forbidden here', 'SecurityError')) : manager.request(me, options, callback)) },
         setTimeout: (run, ms) => { const id = ++ids; timers.push({ at: now + ms, id, run: () => { if (me.alive && !me.asleep) run(); } }); return id; },
         clearTimeout: id => { timers = timers.filter(timer => timer.id !== id); },
         now: () => now, random, bytes: count => Uint8Array.from({ length: count }, () => Math.floor(Math.random() * 256)), key: async owner => keyFrom(owner), id: async key => hash(key),
@@ -279,7 +280,7 @@ function world() {
       tabs.push(tab);
       return tab;
     }
-    return { open, data, writes, kept: () => JSON.parse(data.get(SHARE_KEY) ?? 'null') as { v: 1, key: string, owner: string | null, base: SharedItem[], stores: SharedStore[], sent?: Change[] } | null,
+    return { open, data, writes, manager, kept: () => JSON.parse(data.get(SHARE_KEY) ?? 'null') as { v: 1, key: string, owner: string | null, base: SharedItem[], stores: SharedStore[], sent?: Change[] } | null,
       saved: () => readItems(data.get(ITEMS_KEY) ?? null, now) ?? [] };
   }
   /** Lets things happen until this is answered. */
@@ -1459,7 +1460,7 @@ describe('several tabs of one browser', () => {
     await w.settle();
     second.offline();
     await w.settle();
-    expect([second.sharing.state, a.sharing.state, JSON.parse(one.data.get(STATE_KEY)!)]).toEqual(['offline', 'offline', { state: 'offline', unsent: 0 }]);
+    expect([second.sharing.state, a.sharing.state, JSON.parse(one.data.get(STATE_KEY)!)]).toEqual(['offline', 'offline', { state: 'offline', unsent: 0, held: true, alive: w.now }]);
     second.back();
     await w.settle();
     expect([second.sharing.state, a.sharing.state]).toEqual(['synced', 'synced']);
@@ -1486,6 +1487,96 @@ describe('several tabs of one browser', () => {
     b.sharing.leave();
     await w.settle();
     expect([b.sharing.state, other.sharing.state]).toEqual(['off', 'off']);
+  });
+  it('takes the place of a page that writes and sleeps without having been told hidden: what waits leaves after half a minute, and what the others say comes after five', async () => {
+    const { w, one, a, b } = await pair();
+    const second = one.open();
+    await w.settle();
+    expect([a.live.length, second.live.length]).toEqual([0, 1]);
+    // The window that writes is put to sleep, and nothing says so; somebody types in the other one, which is seen.
+    second.sleep();
+    a.add('a2', 'Œufs');
+    b.add('b0', 'Sel');
+    await w.advance(29_000);
+    expect([a.live.length, sharedNames(w)]).toEqual([0, ['Lait', 'Pain', 'Sel']]);
+    await w.advance(12_000);
+    expect([a.live.length, a.sharing.state, a.names.slice().sort(), sharedNames(w).slice().sort()]).toEqual([1, 'synced', ['Lait', 'Pain', 'Sel', 'Œufs'], ['Lait', 'Pain', 'Sel', 'Œufs']]);
+    // Not twice in two minutes, whatever it sees: two windows that are both awake could otherwise take it from each other without end.
+    const next = one.open();
+    await w.settle();
+    next.sleep();
+    a.add('a3', 'Beurre');
+    await w.advance(75_000);
+    expect([a.live.length, sharedNames(w).includes('Beurre')]).toEqual([0, false]);
+    await w.advance(65_000);
+    expect([a.live.length, sharedNames(w).includes('Beurre')]).toEqual([1, true]);
+    // The same with nothing to send: a page that writes and says nothing for five minutes is taken for asleep.
+    const third = one.open();
+    await w.settle();
+    third.sleep();
+    expect([a.live.length, third.live.length]).toEqual([0, 1]);
+    b.add('b1', 'Riz');
+    await w.advance(290_000);
+    expect([a.live.length, a.names.includes('Riz')]).toEqual([0, false]);
+    await w.advance(20_000);
+    expect([a.live.length, a.names.includes('Riz'), a.sharing.state]).toEqual([1, true, 'synced']);
+  });
+  it('never takes the place of a page that writes and is well, or says why nothing leaves: no connection, no budget, the breaker', async () => {
+    const { w, one, a, b } = await pair();
+    const second = one.open();
+    await w.settle();
+    const holds = () => [a.live.length, a.wires.length, one.manager!.held?.tab === second.me];
+    const was = holds();
+    // Well: an hour of somebody typing in the window that does not write, and of nothing at all.
+    for (let at = 0; at < 60; at++) { a.add(`w${at}`, `Article ${at}`); await w.advance(30_000); }
+    await w.advance(1_800_000);
+    expect([holds(), b.names.length]).toEqual([was, 62]);
+    // No connection, with something that waits.
+    second.offline();
+    a.add('a2', 'Riz');
+    await w.advance(900_000);
+    expect([holds(), a.sharing.state]).toEqual([was, 'offline']);
+    second.back();
+    await w.advance(400);
+    expect([holds(), b.names.includes('Riz')]).toEqual([was, true]);
+    // No budget.
+    w.hub.full = true;
+    a.add('a3', 'Sel');
+    await w.advance(900_000);
+    expect([holds(), a.sharing.state]).toEqual([was, 'full']);
+    w.hub.full = false;
+    second.cut();
+    await w.advance(2000);
+    expect([holds(), b.names.includes('Sel')]).toEqual([was, true]);
+    // The breaker: the page that writes sends too much that nobody asked for, and stops for a minute.
+    await w.advance(60_000);
+    for (let at = 0; at < 40; at++) { second.alone(all => addItem(all, `x${at}`, `Trop ${at}`)); if (at < 34) await w.advance(400); }
+    await w.advance(55_000);
+    expect([holds(), second.sharing.state, b.names.filter(name => name.startsWith('Trop')).length]).toEqual([was, 'sending', 31]);
+  });
+  it('lets one page write when two are seen at the same instant, and connects without a lock only where locks are forbidden', async () => {
+    const { w, one, a, b } = await pair();
+    const second = one.open();
+    await w.settle();
+    // Two windows restored together: each takes the lock from the other before either was called.
+    a.hide(); second.hide();
+    await w.settle();
+    a.show(); second.show();
+    await w.settle();
+    expect([a.live.length + second.live.length, w.hub.only.sockets.size, a.sharing.state, second.sharing.state]).toEqual([1, 2, 'synced', 'synced']);
+    a.add('a2', 'Riz'); second.add('s0', 'Sel');
+    await w.advance(400);
+    expect([b.names.slice().sort(), w.hub.changes.length]).toEqual([['Lait', 'Pain', 'Riz', 'Sel'], 1]);
+    // The one that waits gets it when the other is hidden.
+    (a.live.length ? a : second).hide();
+    await w.settle();
+    expect([a.live.length + second.live.length, w.hub.only.sockets.size]).toEqual([1, 2]);
+    // Locks that the browser forbids: each page that is seen connects.
+    const three = w.browser({ forbidden: true }), c = three.open();
+    expect(await w.wait(c.sharing.join(one.kept()!.key))).toBe('');
+    const beside = three.open();
+    await w.settle();
+    expect([c.live.length, beside.live.length, c.sharing.state, beside.sharing.state]).toEqual([1, 1, 'synced', 'synced']);
   });
   it('tells every tab when one joins or leaves', async () => {
     const { w, two, a, b, key } = await pair();
@@ -1637,6 +1728,20 @@ describe('an exchange that would never end', () => {
     expect(w.hub.changes.length).toBe(before);
     await w.advance(10_000);
     expect([w.hub.changes.length, a.sharing.state]).toEqual([before + 1, 'synced']);
+  });
+  it('is never taken for one when somebody types in a window that does not write, and counts from 3 s after the last touch', async () => {
+    const { w, one, a, b } = await pair(Array.from({ length: 80 }, (_, at) => `Article ${at}`));
+    const second = one.open();
+    await w.settle();
+    expect([a.live.length, second.live.length]).toEqual([0, 1]);
+    w.hub.changes = [];
+    for (let at = 0; at < 80; at++) { a.edit(all => setTaken(all, new Set([`a${at}`]), true, w.now)); await w.advance(1500); }
+    expect([w.hub.changes.length, b.items.filter(item => item.taken).length, second.sharing.state, Number(one.data.get(TOUCH_KEY)) > 0]).toEqual([80, 80, 'synced', true]);
+    // What the page does by itself more than 3 s after the last touch is asked by nobody, whichever window was touched.
+    a.edit(all => setTaken(all, new Set(['a0']), false, w.now));
+    await w.advance(3100);
+    for (let at = 0; at < 40; at++) { a.alone(all => setNeed(all, 'a1', { amount: 1 + at, unit: 'pack' })); await w.advance(400); }
+    expect([w.hub.changes.length, second.sharing.state]).toEqual([81 + 31, 'sending']);
   });
   it('is never taken for one when a person ticks forty articles in a minute, nor when a search sends every 5 s for an hour', async () => {
     const { w, a, b } = await pair(Array.from({ length: 40 }, (_, at) => `Article ${at}`));

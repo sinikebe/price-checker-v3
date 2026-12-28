@@ -13,6 +13,7 @@ import { locatorError } from './store-locator.js';
 import { MAX_SELECTED, MIN_ADDRESS, PREFERENCES_KEY, areaOf, beyondRadius, parsePreferences, storeId, text, toggleStore, withinRadius } from './stores.js';
 import { TEST_PACKAGE } from './tester-package.js';
 import { undoLine } from './undo-line.js';
+import { isShared } from './view-share.js';
 
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./retailers.js').Channel} Channel */
@@ -74,8 +75,9 @@ function lineWords({ state, reason }) {
   return state === 'asking' ? 'quelle commune\u00a0?' : 'arrêté';
 }
 
-/** @param {import('./session.js').Session} session @param {import('./app.js').Go} go @returns {import('./app.js').View} */
-export function make(session, go) {
+/** @param {import('./session.js').Session} session @param {import('./app.js').Go} go @param {import('./view-share.js').Sharing} sharing
+ * @returns {import('./app.js').View} */
+export function make(session, go, sharing) {
   let prefs = parsePreferences(read(PREFERENCES_KEY));
   /** @type {Channel} */
   let channel = 'drive';
@@ -128,7 +130,8 @@ export function make(session, go) {
   undo.element.classList.add('stores-undo');
   const many = el('p', { className: 'stores-why' });
   const more = el('button', { type: 'button', className: 'secondary', textContent: 'Ajouter un magasin' });
-  const chosen = el('div', { className: 'stores-part' }, mine, none, undo.element, many, more);
+  const shared = el('p', { className: 'hint', textContent: 'Liste partagée\u00a0: ces magasins sont les mêmes pour tous. En retirer un le retire chez les autres.' });
+  const chosen = el('div', { className: 'stores-part' }, shared, mine, none, undo.element, many, more);
 
   // The search: the town, the way, then every retailer.
   const heading = el('h2', { tabIndex: -1, textContent: 'Ajouter un magasin' });
@@ -382,6 +385,7 @@ export function make(session, go) {
     if (!wizard) {
       place(mine, stores.map(store => rowOf(store).node));
       for (const id of [...rows.keys()]) if (!ids.has(id)) rows.delete(id);
+      shared.hidden = !isShared(sharing) || !stores.length;
       none.hidden = stores.length > 0; more.hidden = adding;
       const over = stores.length - MAX_STORES, late = over > 0 ? `Une recherche de prix prend ${MAX_STORES} magasins au plus. Retirez-en ${over}.` : '';
       if (many.textContent !== late) many.textContent = late;

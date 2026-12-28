@@ -10,6 +10,7 @@ import { UNTICKED_KEY, parseUnticked } from './split.js';
 import { ignoreSecondTap } from './steps-view.js';
 import { areaOf, storeId } from './stores.js';
 import { coverageLabel, unseen } from './totals.js';
+import { pricesGiven } from './view-share.js';
 import { modeName, price as euros, some } from './words.js';
 
 /** @typedef {import('./totals.js').Line} Line */
@@ -141,8 +142,9 @@ function versusLabel({ saving, more, fewer, about }) {
 /** @param {readonly string[]} names « A », « A et B », « A, B et C ». */
 const listed = names => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} et ${names.at(-1)}`;
 
-/** @param {import('./session.js').Session} session @param {import('./app.js').Go} go @returns {import('./app.js').View} */
-export function make(session, go) {
+/** @param {import('./session.js').Session} session @param {import('./app.js').Go} go @param {import('./view-share.js').Sharing} sharing
+ * @returns {import('./app.js').View} */
+export function make(session, go, sharing) {
   const title = el('h1', { tabIndex: -1, textContent: 'Où acheter' });
   // Said once when it changes; the card says the rest.
   const said = el('p', { className: 'where-said' });
@@ -244,7 +246,7 @@ export function make(session, go) {
         const key = `article ${article.id}`, row = bareOf(key, () => el('a', { className: 'row warn' }));
         /** @type {HTMLAnchorElement} */ (row.element.firstElementChild).href = `#article=${encodeURIComponent(article.id)}`;
         const known = why === 'unseen' ? session.found.get(article.id) : undefined;
-        put(row.name, article.name); put(row.note, known ? (known.products ? 'Produit à choisir' : 'Rien trouvé') : capital(REASONS[why]));
+        put(row.name, article.name); put(row.note, known ? (known.products ? 'Produit à choisir' : 'Rien trouvé') : why === 'unseen' && pricesGiven(session, sharing) ? 'Aucun prix reçu' : capital(REASONS[why]));
         nextBare.set(key, row); lines.push(row.element);
       }
       if (best.missing.length > 3) {

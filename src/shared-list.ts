@@ -199,7 +199,8 @@ export class SharedList extends DurableObject<Env> {
   private last: Promise<unknown> = Promise.resolve();
   /** The row as it is stored, once read: only this object writes it. Null when there is no list. */
   private row?: Row | null;
-  /** What this list bought on a day. Only in memory: what goes wrong keeps the object awake, and a list that slept was calm. */
+  /** What this list bought on a day. Kept with the row, after its day in the column `day` (`2031-01-01 40`), so that leaving
+   * memory forgets nothing: it is no change of the list and weighs nothing. A row of a former version has the day alone. */
   private bought = { day: "", rows: 0 };
   /** The smallest count of ordinary rows that the Budget refused, and its day: a day only fills up, so it is not asked again
    * for as many. Forgotten with the memory, which costs one call. */
@@ -217,8 +218,15 @@ export class SharedList extends DurableObject<Env> {
     if (this.row === undefined) {
       const made = sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'list'").toArray().length > 0;
       this.row = (made && sql.exec<Row>("SELECT name, day, paid, items FROM list").toArray()[0]) || null;
+      const [day = "", rows] = this.row?.day.split(" ") ?? [];
+      if (this.row) [this.row.day, this.bought] = [day, { day, rows: Number(rows ?? 0) }];
     }
     return this.row;
+  }
+
+  /** The column `day`: the day, and what the list bought on it. */
+  private dated(day: string): string {
+    return `${day} ${this.bought.day === day ? this.bought.rows : 0}`;
   }
 
   /** Pays for `rows` rows about to be written today. What stays paid after them, or null when the day cannot hold them: nothing
@@ -251,7 +259,7 @@ export class SharedList extends DurableObject<Env> {
     const paid = await this.pay(list, fresh ? 2 + weight(items) : 1 + Math.max(0, weight(items) - weight(list.items)));
     if (paid === null) return null;
     const row = { ...list, day: today(), paid, items };
-    this.ctx.storage.sql.exec("UPDATE list SET day = ?, paid = ?, items = ?", row.day, paid, items);
+    this.ctx.storage.sql.exec("UPDATE list SET day = ?, paid = ?, items = ?", this.dated(row.day), paid, items);
     this.row = row;
     if (fresh) await this.ctx.storage.setAlarm(Date.now() + KEPT_MS);
     return true;
@@ -279,7 +287,7 @@ export class SharedList extends DurableObject<Env> {
       const { sql } = this.ctx.storage;
       const row = { name, day: today(), paid, items };
       sql.exec("CREATE TABLE IF NOT EXISTS list (id INTEGER PRIMARY KEY CHECK (id = 0), name TEXT NOT NULL, day TEXT NOT NULL, paid INTEGER NOT NULL, items TEXT NOT NULL)");
-      sql.exec("INSERT INTO list VALUES (0, ?, ?, ?, ?)", name, row.day, paid, items);
+      sql.exec("INSERT INTO list VALUES (0, ?, ?, ?, ?)", name, this.dated(row.day), paid, items);
       this.row = row;
       await this.ctx.storage.setAlarm(Date.now() + KEPT_MS);
       return "ok";
