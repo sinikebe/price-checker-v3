@@ -260,7 +260,7 @@ describe('the local list after the server said what the shared one is', () => {
 
   it('makes the list of a device that had nothing, in the order of the server', () => {
     const delivery = shop('carrefour', 'c1', { channel: 'delivery', distance_km: null, identification: 'delivery_area', delivery_area: { city: 'Paris', postcode: '75001' } });
-    const remote = [one('b', 1, 'Pain', { need: { amount: 2, unit: 'pack' }, taken: today, picks: { chosen: false, list: [pick('ean:7', [told(delivery, null, today, { catalogue: true })])] } }),
+    const remote = [one('b', 1, 'Pain', { need: { amount: 2, unit: 'pack' }, taken: today, picks: { chosen: false, list: [pick('ean:7', [told(delivery, null, today, { catalogue: true, area: '75001 Paris' })])] } }),
       one('a', 5, 'Lait', { picks: { chosen: true, list: [pick('ean:1', [told(u, 1.1, today, { unit: '1,10 € / L', url: 'https://www.coursesu.com/p/1' }), told(other, 5)], { name: 'Lait 1 L', quantity: '1 L', holds: { ml: 1000 } })] } })];
     // The prices come with the name of the store as this device has it; one of a store that is not shared is not taken.
     expect(joined(remote, [u, delivery])).toEqual([
@@ -272,6 +272,28 @@ describe('the local list after the server said what the shared one is', () => {
     const mine = joined(remote, [u, delivery]), cleaned = shareItems(mine, remote, [u, delivery], now);
     expect(cleaned[1]!.picks!.list[0]!.prices).toEqual([remote[1]!.picks!.list[0]!.prices[0]]);
     expect(cleaned[0]).toEqual(remote[0]);
+  });
+  it('never gives a price of one delivery area to another', () => {
+    // One name stands for every area of a retailer. This device delivered to Paris, and now to Lyon.
+    const to = (city: string, postcode: string) => shop('carrefour', 'c1', { channel: 'delivery', distance_km: null, identification: 'delivery_area', delivery_area: { city, postcode } });
+    const paris = to('Paris', '75001'), lyon = to('Lyon', '69001'), later = '2026-12-25T10:00:00.000Z', milk = one('a', 0, 'Lait');
+    expect(storeId(paris)).toBe(storeId(lyon));
+    const listOf = (...prices: SeenPrice[]) => choose(joined([milk]), 'a', [reference('ean:1', { prices })]);
+    const former = listOf(seen(paris, 2.5, later, { area: '75001 Paris' })), pricesOf = (items: readonly { references: readonly { prices: readonly unknown[] }[] }[]) => items[0]!.references[0]!.prices;
+    // It does not leave, but stays here for what it is.
+    const shared = shareItems(former, [milk], [lyon], now);
+    expect(shared[0]!.picks!.list[0]!.prices).toEqual([]);
+    expect(received(former, { base: [milk], sent: [], remote: shared, mine: false, stores: [lyon], now })).toEqual(former);
+    // Another device says it, before it heard of the change, or without saying for where: nobody takes it.
+    for (const more of [{ area: '75001 Paris' }, {}]) {
+      const remote = readShared([one('a', 0, 'Lait', { picks: { chosen: true, list: [pick('ean:1', [told(paris, 2.5, later, more)])] } })], now);
+      expect(pricesOf(received([], { base: [], sent: [], remote, mine: false, stores: [lyon], now }))).toEqual([]);
+    }
+    // An earlier price of Lyon counts, and takes the place of the one that is of no use here.
+    const right = readShared([one('a', 0, 'Lait', { picks: { chosen: true, list: [pick('ean:1', [told(lyon, 3, today, { area: '69001 Lyon' })])] } })], now);
+    const after = received(former, { base: [milk], sent: [], remote: right, mine: false, stores: [lyon], now });
+    expect(pricesOf(after)).toEqual([seen(lyon, 3, today, { area: '69001 Lyon' })]);
+    expect(shareItems(after, right, [lyon], now)).toEqual(right);
   });
   it('returns the same array when the server says what is here already', () => {
     expect(received(local, { base, sent: [], remote: structuredClone(base), mine: false })).toBe(local);

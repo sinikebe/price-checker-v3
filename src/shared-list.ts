@@ -3,7 +3,7 @@
  * the free plan gives 100 000 a day to the whole account, and sharing must never be what spends them. */
 import { DurableObject } from "cloudflare:workers";
 
-type Price = { store: string; price: number | null; unit: string; at: string; url?: string; catalogue?: true };
+type Price = { store: string; price: number | null; unit: string; at: string; url?: string; catalogue?: true; area?: string };
 type Pick = { id: string; name: string; brand: string; quantity: string; holds?: { g?: number; ml?: number; piece?: number }; prices: Price[] };
 /** The products kept for an article. The first version kept an array, without prices: such rows are given as they are, and no
  * array is written any more. */
@@ -90,10 +90,10 @@ function each<T>(values: unknown, max: number, read: (value: unknown) => T | nul
 
 function readPrice(value: unknown): Price | null {
   if (!record(value)) return null;
-  const { store, price, unit, at, url, catalogue } = value;
+  const { store, price, unit, at, url, catalogue, area } = value;
   if (!text(store, 1200) || (price !== null && !finite(price)) || !text(unit, 100) || !text(at, 40)) return null;
-  if ((url !== undefined && !text(url, 500)) || (catalogue !== undefined && catalogue !== true)) return null;
-  return { store, price, unit, at, ...(url !== undefined && { url }), ...(catalogue && { catalogue }) };
+  if ((url !== undefined && !text(url, 500)) || (catalogue !== undefined && catalogue !== true) || (area !== undefined && !text(area, 120))) return null;
+  return { store, price, unit, at, ...(url !== undefined && { url }), ...(catalogue && { catalogue }), ...(area !== undefined && { area }) };
 }
 
 /** A product. One of the first version comes without prices: `known` gives those to keep for it. */

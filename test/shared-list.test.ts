@@ -398,7 +398,7 @@ describe("the socket of a list", () => {
       picks({ ...one, holds: [] }), picks({ ...one, holds: { g: "1" } }), picks({ ...one, holds: { piece: null } }), picks({ ...one, prices: {} }), prices(...Array(21).fill(price("s"))),
       prices(null), prices({ ...price("s"), store: 1 }), prices(price("x".repeat(1201))), prices(price("s", { price: "1" })), prices({ store: "s", unit: "", at: "" }),
       prices(price("s", { unit: "x".repeat(101) })), prices(price("s", { at: "x".repeat(41) })), prices(price("s", { at: 5 })), prices(price("s", { url: "x".repeat(501) })),
-      prices(price("s", { url: null })), prices(price("s", { catalogue: false })), prices(price("s", { catalogue: "true" })), { ...good, taken: 5 }, { ...good, taken: "x".repeat(41) },
+      prices(price("s", { url: null })), prices(price("s", { catalogue: false })), prices(price("s", { catalogue: "true" })), prices(price("s", { area: null })), prices(price("s", { area: "x".repeat(121) })), { ...good, taken: 5 }, { ...good, taken: "x".repeat(41) },
       { id: "b", pos: 1, name: "bb", words: [] }, picks(...Array(10).fill({ ...one, prices: Array(20).fill(price("s", { url: "x".repeat(60) })) }))];
     const bad: unknown[] = [...badItems.map(value => ({ op: "put", item: value })), null, "del", {}, { op: "other", id: "a" }, { op: "del" }, { op: "del", id: 1 }, { op: "del", id: "" },
       { op: "set", id: "a" }, { op: "set", id: "a", fields: [] }, { op: "set", id: 1, fields: {} }, { op: "set", id: "a", fields: { name: "" } }, { op: "set", id: "a", fields: { pos: null } },
@@ -426,7 +426,7 @@ describe("the socket of a list", () => {
   it("keeps only what it knows of an article, whatever the keys", async () => {
     newDay();
     const { key, name } = await shared([item("a")]), device = await connect(name, key);
-    const full = item("__proto__", { need: { amount: 1.5, unit: "kg" }, picks: { chosen: false, list: [pick("p", { holds: { g: 500, piece: 2 }, prices: [price("s1", { url: "https://example.com/p", catalogue: true }), price("s2", { price: null })] })] },
+    const full = item("__proto__", { need: { amount: 1.5, unit: "kg" }, picks: { chosen: false, list: [pick("p", { holds: { g: 500, piece: 2 }, prices: [price("s1", { url: "https://example.com/p", catalogue: true }), price("s2", { price: null, area: "75001 Paris" })] })] },
       taken: "2031-01-01T08:00:00.000Z", words: ["other"] });
     const kept = full.picks as { chosen: boolean; list: { holds: object; prices: object[] }[] };
     device.say(`{"type":"change","n":1,"__proto__":{"type":"stop"},"changes":[{"op":"put","item":${JSON.stringify({ ...full, more: 1, need: { ...full.need, more: 1 }, picks: { ...kept, more: 1, list: [{ ...kept.list[0], more: 1, holds: { ...kept.list[0].holds, kg: 1 }, prices: kept.list[0].prices.map(one => ({ ...one, more: 1, distance_km: 3 })) }] } })
