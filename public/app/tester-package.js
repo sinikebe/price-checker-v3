@@ -1,14 +1,14 @@
 // Public package metadata only, written by scripts/add-extension.mjs.
 export const TEST_PACKAGE = Object.freeze({
-  "version": "0.17.2",
-  "revision": "07029642678b78e2aea0629d5eb6cec40a5545cd",
+  "version": "0.18.0",
+  "revision": "ed487f4d7d6a6195f2b06fa329b7f1f6a0850240",
   "origins": [
     "https://dev.price-checker.siniverse.cc",
     "https://price-checker.siniverse.cc"
   ],
   "preview_domain": "price-checker.siniverse.cc",
   "connector_id": "basket_browser",
-  "filename": "price-checker-extension-0.17.2-chromium-shared-07029642678b.zip",
-  "sha256": "ec7b93cf3b1cd07fbff1b8faf327ec2371ce2d7408ae9783004093fca93d2431",
-  "bytes": 91367
+  "filename": "price-checker-extension-0.18.0-chromium-shared-ed487f4d7d6a.zip",
+  "sha256": "af04eff984cfad3df6f9f069ec4f48c695c27139fce2bdd4a6c218fbf6b58c7c",
+  "bytes": 93673
 });

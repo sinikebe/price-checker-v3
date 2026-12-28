@@ -95,7 +95,7 @@ plusieurs mots. Sinon, il l’est dans l’un de ces deux cas.
    - sa fiche n’est pas « absente » alors que les fiches confirment au moins trois autres produits : là où Open Food Facts
      connaît les autres, un produit qu’il ne connaît pas n’est pas ordinaire.
 
-Un produit sans code-barres sûr (ceux d’Auchan pour l’instant) ou dont la fiche n’est pas encore arrivée n’a que son nom : il
+Un produit sans code-barres sûr (la plupart de ceux d’Auchan) ou dont la fiche n’est pas encore arrivée n’a que son nom : il
 est jugé par la règle 2, et profite des produits confirmés des autres magasins qui portent le même mot. Un magasin sans
 produit sûr n’a pas de proposition ; les autres gardent la leur.
 
@@ -141,7 +141,7 @@ Un doute donne donc une ligne sans prix, jamais un prix douteux.
 - **Le prix au kilo est celui que le magasin écrit.** Faux chez lui, il fausse l’ordre et la proposition.
 - **Une seule unité.** Un magasin qui vend à la pièce ce que les autres vendent au kilo n’a pas de proposition.
 - **Les pluriels simples seulement** : « s » et « x » en fin de mot.
-- **Les fiches sont incomplètes.** Elles manquent pour les produits sans code-barres sûr, comme ceux d’Auchan pour l’instant, et
+- **Les fiches sont incomplètes.** Elles manquent pour les produits sans code-barres sûr, comme la plupart de ceux d’Auchan, et
   leurs catégories sont saisies par des bénévoles. La liste des familles trop larges est écrite à la main.
 - **Les mots qui arrêtent un nom sont une liste**, en français. Un nom tourné autrement passe à travers.
 - **Vérifié sur des exemples écrits à la main** (`test/match.test.ts`), et mesuré sur des noms de produits d’Open Food Facts
