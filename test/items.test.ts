@@ -479,6 +479,18 @@ describe('a product of Auchan whose EAN is learnt after it was chosen', () => {
     expect(itemResults(known!, [drive], only).shown[0]!.result.items).toEqual([coded]);
     expect(itemResults({ name: 'mayonnaise', words: [] }, [drive], only).shown[0]!.result.items).toEqual([bare]);
   });
+  it('keeps the number of a shop that is learnt after the product was chosen elsewhere', () => {
+    const elsewhere: Item = { ...item, references: [{ id: ID, name: 'Mayonnaise', brand: 'Exemple', quantity: '470 g', prices: [] }] };
+    const learnt = [{ ...elsewhere.references[0]!, numbers: ['auchan:C1'] }];
+    expect(choose([elsewhere], 'i', learnt)[0]?.references).toMatchObject([{ id: ID, numbers: ['auchan:C1'] }]);
+    // A proposal that did not meet the shop again does not forget it either.
+    expect(propose([{ ...elsewhere, references: learnt, chosen: false }], 'i', elsewhere.references)[0]?.references).toMatchObject([{ id: ID, numbers: ['auchan:C1'] }]);
+  });
+  it('keeps two products apart when two searches of a store leave a doubt', () => {
+    const twin = { ...coded, reference: 'C2', price: 5 };
+    const doubt = new Map([[searchKey('mayonnaise'), [{ store: drive, result: results([bare]) }, { store: second, result: results([coded]) }]], [searchKey('sauce'), [{ store: drive, result: results([twin]) }]]]);
+    expect(itemResults({ ...item, words: ['sauce'] }, [drive, second], doubt).shown[0]!.result.items.map(({ reference, price }) => [reference, price])).toEqual([['C1', 1.25], ['C2', 5]]);
+  });
   it('is once in a store that two searches showed, with its last price', () => {
     const two = new Map([[searchKey('mayonnaise'), [{ store: drive, result: results([bare], yesterday) }]], [searchKey('sauce'), [{ store: drive, result: results([{ ...coded, price: 1.4 }]) }]]]);
     expect(itemResults({ ...item, words: ['sauce'] }, [drive], two).shown[0]!.result.items.map(({ ean, price }) => [ean, price])).toEqual([[EAN, 1.4]]);

@@ -148,5 +148,6 @@ le prix ne rapprochent jamais deux produits.
 Un EAN peut arriver après le choix : l’extension le retient quand la fiche du produit est ouverte. Le produit passe alors sous
 son EAN (`recode`) et garde le numéro de l’enseigne dans `numbers` ; il reste choisi, avec ses prix, son contenu saisi et sa
 coche dans les courses. S’il existait déjà sous cet EAN, les deux n’en font plus qu’un. Un magasin qui ne montre que son numéro
-est reconnu grâce à `numbers` (`withCodes`). Rien n’est rapproché en cas de doute : deux EAN pour un numéro, ou un EAN pour deux
-produits d’un même magasin.
+est reconnu grâce à `numbers` (`withCodes`). Une seule table (`codeLinks`), faite de tout ce qui est gardé sur l’appareil, dit
+quel EAN va avec quel numéro. En cas de doute, elle ne dit rien et un numéro sans EAN reste seul : deux EAN pour un numéro, ou un
+EAN pour deux numéros d’une même enseigne. Une ancienne version du site lit ces produits, mais oublie leurs numéros.

@@ -62,13 +62,14 @@ export const searchCount = plan => plan.reduce((sum, { groups }) => sum + groups
  * What the searches of one item showed, as one result for each store: each product once, as it was last read, in the order
  * of the searches then of the site. It goes to `byProduct` and to the results view as the results of one search do.
  * A store is there once one search of the item was read in it, at any date; `read` is under `searches` when some were not.
- * A product that a store shows without its EAN has it when another search, another store of the retailer or the item itself knows it.
+ * A product that a store shows without its EAN has it when `links` knows it: by default, from these searches and the item itself.
  * @param {Pick<Item, 'name' | 'words'> & Partial<Pick<Item, 'references'>>} item @param {readonly Store[]} stores @param {Kept} kept
+ * @param {ReadonlyMap<string, string>} [known] From `codeLinks`.
  * @returns {{searches: number, shown: ItemShown[]}}
  */
-export function itemResults(item, stores, kept) {
+export function itemResults(item, stores, kept, known) {
   const queries = itemSearches(item), read = stores.map(store => ({ store, results: queries.flatMap(query => readIn(kept, query, store) ?? []) }));
-  const links = codeLinks(read.flatMap(({ store, results }) => results.map(result => ({ store, result }))), item.references);
+  const links = known ?? codeLinks(read.flatMap(({ store, results }) => results.map(result => ({ store, result }))), item.references);
   return { searches: queries.length, shown: read.flatMap(({ store, results }) => {
     if (!results.length) return [];
     const observedAt = results.map(result => result.observedAt).sort().at(-1) ?? '';

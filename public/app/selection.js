@@ -49,8 +49,9 @@ export function referenceId(brand, offer) {
   return offer.ean && !ownNumber(offer.ean) ? `ean:${ean}` : shopNumber(brand, offer) || `${brand}:${ean}`;
 }
 
-/** The EAN that names each number of a retailer, by what was read and what is kept: the same product is shown with its EAN by one
- * search and without it by another. A number with two EANs names nothing (an empty string).
+/** The EAN that names each number of a retailer, by all that was read and is kept: the same product is shown with its EAN by one
+ * search and without it by another. A doubt names nothing (an empty string): a number with two EANs, or an EAN with two numbers
+ * of one retailer. Whatever joins products has to use one same table, or what is on screen is not what a tick keeps.
  * @param {readonly Shown[]} shown @param {readonly Reference[]} [references] @returns {Map<string, string>} */
 export function codeLinks(shown, references = []) {
   /** @type {Map<string, string>} */
@@ -59,27 +60,38 @@ export function codeLinks(shown, references = []) {
   const tell = (number, id) => { if (number && id.startsWith('ean:')) links.set(number, (links.get(number) ?? id) === id ? id : ''); };
   for (const { id, numbers = [] } of references) for (const number of numbers) tell(number, id);
   for (const { store, result } of shown) for (const offer of result.items) tell(shopNumber(store.brand, offer), referenceId(store.brand, offer));
+  /** The numbers of each EAN at each retailer. @type {Map<string, string[]>} */
+  const numbers = new Map();
+  for (const [number, id] of links) if (id) { const key = `${number.split(':', 1)[0]} ${id}`; numbers.set(key, [...numbers.get(key) ?? [], number]); }
+  for (const twins of numbers.values()) if (twins.length > 1) for (const number of twins) links.set(number, '');
   return links;
 }
 
-/** The offers of one store, each with its EAN when a link gives it. An EAN that another product of them has already is a doubt.
+/** The offers of one store, each with its EAN when a link gives it. An EAN that another product of them has already is a doubt, and
+ * so are possible EANs without this one.
  * @param {string} brand @param {readonly Offer[]} offers @param {ReadonlyMap<string, string>} links @returns {Offer[]} */
 export function withCodes(brand, offers, links) {
   const taken = new Map(offers.map(offer => [referenceId(brand, offer), offer.reference]));
   return offers.map(offer => {
-    const id = offer.ean || offer.ean_options.length ? '' : links.get(shopNumber(brand, offer));
-    if (!id || (taken.get(id) ?? offer.reference) !== offer.reference) return offer;
+    const id = offer.ean ? '' : links.get(shopNumber(brand, offer));
+    if (!id || (offer.ean_options.length && !offer.ean_options.some(ean => `ean:${ean.padStart(14, '0')}` === id)) || (taken.get(id) ?? offer.reference) !== offer.reference) return offer;
     taken.set(id, offer.reference);
-    return { ...offer, ean: id.slice('ean:'.length).replace(/^(?:0{6}(?=\d{8}$)|0(?=\d{13}$))/, '') };
+    return { ...offer, ean_options: [], ean: id.slice('ean:'.length).replace(/^(?:0{6}(?=\d{8}$)|0(?=\d{13}$))/, '') };
   });
+}
+
+/** The numbers of two references that are one product. @param {Reference} a @param {Reference} b @returns {{numbers?: string[]}} */
+export function bothNumbers(a, b) {
+  const numbers = [...new Set([...a.numbers ?? [], ...b.numbers ?? []])].slice(0, MAX_NUMBERS);
+  return numbers.length ? { numbers } : {};
 }
 
 /** Two references that are one product: the last price of each store, and all that was said of it. @param {Reference} a @param {Reference} b @returns {Reference} */
 function joined(a, b) {
-  const prices = new Map(a.prices.map(price => [price.store, price])), numbers = [...new Set([...a.numbers ?? [], ...b.numbers ?? []])].slice(0, MAX_NUMBERS);
+  const prices = new Map(a.prices.map(price => [price.store, price]));
   for (const price of b.prices) if (!((prices.get(price.store)?.at ?? '') >= price.at)) prices.set(price.store, price);
   const holds = { ...b.holds, ...a.holds };
-  return { ...a, ...(numbers.length && { numbers }), ...(Object.keys(holds).length && { holds }), prices: [...prices.values()].slice(-MAX_PRICES) };
+  return { ...a, ...bothNumbers(a, b), ...(Object.keys(holds).length && { holds }), prices: [...prices.values()].slice(-MAX_PRICES) };
 }
 
 /** The references that were kept under the number of a retailer, under their EAN once it is known. The same selection when it
@@ -103,7 +115,7 @@ export function recode(selection, links) {
  */
 export function addReference(selection, brand, offer) {
   const id = referenceId(brand, offer), number = shopNumber(brand, offer);
-  if (selection.length >= MAX_REFERENCES || selection.some(r => r.id === id || r.numbers?.includes(id))) return selection;
+  if (selection.length >= MAX_REFERENCES || selection.some(r => r.id === id)) return selection;
   return [...selection, { id, ...(number && number !== id && { numbers: [number] }), name: offer.name, brand: offer.brand, quantity: offer.quantity, prices: [] }];
 }
 
@@ -116,18 +128,18 @@ export const holds = (known, at, now) => known >= at && Date.parse(known) <= now
 
 /**
  * The selection with the prices one store just showed: a later search that comes across a ticked reference
- * renews its price without asking the shop for more, and takes its EAN when the shop gives it. The same selection when it
- * changes nothing.
+ * renews its price without asking the shop for more. The same selection when it changes nothing.
  * @param {readonly Reference[]} selection @param {Store} store @param {Results} results @param {number} [now]
+ * @param {ReadonlyMap<string, string>} [links] From `codeLinks`, for results and references that were not joined with it yet: one kept
+ * under the number of a retailer takes its EAN.
  * @returns {readonly Reference[]}
  */
-export function observe(selection, store, results, now = Date.now()) {
+export function observe(selection, store, results, now = Date.now(), links = new Map()) {
   const id = storeId(store);
-  const offers = new Map(results.items.map(offer => [referenceId(store.brand, offer), offer])), before = recode(selection, codeLinks([{ store, result: results }]));
+  const offers = new Map(withCodes(store.brand, results.items, links).map(offer => [referenceId(store.brand, offer), offer])), before = recode(selection, links);
   let changed = before !== selection;
   const next = before.map(one => {
-    // Without its EAN, the shop shows it under its own number.
-    const offer = offers.get(one.id) ?? one.numbers?.flatMap(number => offers.get(number) ?? [])[0];
+    const offer = offers.get(one.id);
     if (!offer) return one;
     const known = one.prices.find(p => p.store === id), at = offer.at ?? results.observedAt, number = shopNumber(store.brand, offer);
     const named = !number || number === one.id || one.numbers?.includes(number) || (one.numbers?.length ?? 0) >= MAX_NUMBERS;

@@ -83,6 +83,14 @@ export function makeSession() {
    * @type {Map<string, number>} */
   const turns = new Map();
   let lookups = 0;
+  /** @param {string} key */
+  const answered = key => { turns.set(key, (turns.get(key) ?? 0) + 1); linked = null; };
+  /** What is known of the EANs, by all that is kept: the one table that everything here uses. @type {{items: readonly Item[], links: Map<string, string>} | null} */
+  let linked = null;
+  const links = () => {
+    if (linked?.items !== items) linked = { items, links: codeLinks([...kept.values()].flat(), items.flatMap(item => item.references)) };
+    return linked.links;
+  };
   /** What was found for each article, worked out when a view asks for it. @type {Map<string, {stamp: string, found: Found | undefined}>} */
   const known = new Map();
   /** @param {string} id @returns {Found | undefined} Nothing when no store answered for this article. */
@@ -91,7 +99,7 @@ export function makeSession() {
     if (!item) return undefined;
     const stamp = JSON.stringify([item.name, item.words, stores.map(storeId), itemSearches(item).map(query => turns.get(searchKey(query))), item.references.map(({ numbers }) => numbers), lookups]), before = known.get(id);
     if (before?.stamp === stamp) return before.found;
-    const { searches, shown } = itemResults(item, stores, kept), { doubt, count } = proposal(item, shown, facts);
+    const { searches, shown } = itemResults(item, stores, kept, links()), { doubt, count } = proposal(item, shown, facts);
     const found = shown.length ? { count, doubt, products: shown.reduce((sum, { result }) => sum + result.items.length, 0), answered: shown.filter(({ read }) => read === searches).length } : undefined;
     known.set(id, { stamp, found });
     return found;
@@ -107,7 +115,7 @@ export function makeSession() {
    */
   const settle = (which, first = all => all) => {
     const proposed = items.filter(item => !item.chosen && which(item)).flatMap(item => {
-      const { shown } = itemResults(item, stores, kept);
+      const { shown } = itemResults(item, stores, kept, links());
       return shown.length ? [/** @type {const} */ ([item.id, proposal(item, shown, facts).references])] : [];
     });
     save(all => proposed.reduce((list, [id, references]) => propose(list, id, references), first(all)));
@@ -150,12 +158,12 @@ export function makeSession() {
       const news = read.filter(shown => !older(shown, known));
       if (!news.length && kept.has(key)) continue;
       kept.set(key, [...known.filter(shown => !older(shown, news)), ...news]);
-      turns.set(key, (turns.get(key) ?? 0) + 1);
+      answered(key);
     }
     // An answer can name by its EAN a product that was kept under the number of its retailer. It only ever goes that way: two tabs
     // that do not know the same things do not undo each other's change.
-    const links = codeLinks([...kept.values()].flat());
-    if (recodeItems(items, links) !== items) save(all => recodeItems(all, links));
+    const now = links();
+    if (recodeItems(items, now) !== items) save(all => recodeItems(all, now));
   };
   /** After a reading, proposes something for these articles, then again with what the records say. @param {(item: Item) => boolean} which */
   const offer = which => {
@@ -168,10 +176,11 @@ export function makeSession() {
   const got = (query, shown) => {
     const key = searchKey(query);
     kept.set(key, [...(kept.get(key) ?? []).filter(other => shopKey(other.store) !== shopKey(shown.store)), shown]);
-    turns.set(key, (turns.get(key) ?? 0) + 1); fresh.add(key);
+    answered(key); fresh.add(key);
     void keepResults(query, [shown]);
     for (const { ean, name } of shown.result.items) codes?.add(ean || ` ${name}`);
-    settle(making(key), all => observeItems(all, shown.store, shown.result)); enrich([shown], key); tell();
+    const now = links();
+    settle(making(key), all => observeItems(all, shown.store, shown.result, undefined, now)); enrich([shown], key); tell();
   };
 
   const steps = stepsView(() => { /** @type {HTMLElement | null} */ (document.querySelector('main h1:not([hidden])'))?.focus({ preventScroll: true }); });
@@ -326,14 +335,14 @@ export function makeSession() {
         tell();
         // A store that was read before counts at once.
         void recall().then(() => {
-          offer(item => itemResults(item, stores, kept).shown.some(({ store }) => !former.has(storeId(store))));
+          offer(item => itemResults(item, stores, kept, links()).shown.some(({ store }) => !former.has(storeId(store))));
           tell();
         });
       }
       return saved;
     },
     /** What the stores showed for an article, or for a look at some words. @param {Item} item */
-    results: item => itemResults(item, stores, kept),
+    results: item => itemResults(item, stores, kept, links()),
     /** How many searches are still to make today. @param {readonly Item[]} [list] */
     todo: (list = items) => searchCount(toSearch(list, stores, kept, 10)),
     /** Asks the stores for the prices of these articles, all by default. Nothing is asked twice in a day.
