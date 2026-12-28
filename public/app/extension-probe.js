@@ -2,7 +2,7 @@
 // Public handshake contract only; no retailer implementation or automatic requests.
 import { locatorTargets, searchTargets } from './retailers.js';
 /** @typedef {{version: string, revision: string, search: string[], stores: string[], targets: import('./retailers.js').LocatorTarget[], searchTargets?: import('./retailers.js').SearchTarget[],
- * guidance?: true, batch?: number}} ExtensionInfo Guidance: it says its steps, and lets the visitor act instead of it. Batch: how many
+ * guidance?: true, batch?: number, manualCache?: true}} ExtensionInfo Guidance: it says its steps, and lets the visitor act instead of it. Batch: how many
  * searches it takes at once for one store. */
 const BRANDS = /** @type {Record<string, string>} */ ({
   carrefour: 'Carrefour', auchan: 'Auchan', intermarche: 'Intermarché', coursesu: 'U', chronodrive: 'Chronodrive',
@@ -44,17 +44,20 @@ export function parsePong(value, id) {
   const search = brands(value.search), stores = brands(value.store_locator);
   if (!search || !stores) return null;
   return { version: value.version, revision: value.revision, search, stores, targets: locatorTargets(value.store_locator), searchTargets: searchTargets(value.search),
-    ...(guides(value.guidance) ? { guidance: true } : {}), ...(batch(value.search) ? { batch: batch(value.search) } : {}) };
+    ...(guides(value.guidance) ? { guidance: true } : {}), ...(batch(value.search) ? { batch: batch(value.search) } : {}),
+    ...(record(value.search) && value.search.manual_cache === 1 ? { manualCache: true } : {}) };
 }
 
-/** @typedef {'connected' | 'different-package' | 'multiple' | 'incompatible' | 'absent' | 'wrong-site' | 'error'} ProbeState */
+/** @typedef {'connected' | 'compatible' | 'different-package' | 'multiple' | 'incompatible' | 'absent' | 'wrong-site' | 'error'} ProbeState */
 /** @param {ExtensionInfo[]} replies @param {boolean} invalid
  * @param {{version: string, revision: string}} expected @returns {ProbeState} */
 export function resultState(replies, invalid, expected) {
   if (replies.length > 1 || (invalid && replies.length > 0)) return 'multiple';
   if (invalid) return 'incompatible';
   if (!replies.length) return 'absent';
-  return replies[0].version === expected.version && replies[0].revision === expected.revision ? 'connected' : 'different-package';
+  const [info] = replies;
+  if (info.version === expected.version && info.revision === expected.revision) return 'connected';
+  return info.manualCache && info.targets.length && info.searchTargets?.length ? 'compatible' : 'different-package';
 }
 
 /** @typedef {{source: unknown, origin: string, data: unknown}} ProbeMessage */
@@ -105,8 +108,8 @@ export function diagnostic(state, replies, expected) {
     'Price Checker — test de connexion',
     `Résultat : ${state}`,
     `Sites prévus : ${expected.origins.join(', ')}`,
-    `Paquet prévu : ${expected.version} / ${expected.revision}`,
-    ...replies.slice(0, 2).map((reply, index) => `Réponse ${index + 1} : ${reply.version} / ${reply.revision}`),
+    `ZIP de test : ${expected.version} / ${expected.revision}`,
+    ...replies.slice(0, 2).map((reply, index) => `Réponse ${index + 1} : ${reply.version} / ${reply.revision}${reply.manualCache ? ' · mémorisation disponible' : ''}`),
     'Test local de connexion uniquement ; aucun accès marchand vérifié.',
   ].join('\n');
 }

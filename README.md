@@ -27,12 +27,15 @@ Autour :
 - pendant une recherche, l’étape où en est l’extension et ce que le visiteur doit faire dans l’onglet du magasin ; un
   [mode manuel](docs/product-search.md#étapes-et-mode-manuel) lui laisse toutes les actions ;
 - le Nutri-Score des produits, depuis un [index Open Food Facts](docs/open-food-facts.md) servi avec le site ;
-- une page pour ajouter l’extension et vérifier sa connexion (`/tester-extension`) ;
+- une page pour installer la bêta Chrome ou le ZIP de test, vérifier la connexion et essayer la recherche (`/tester-extension`) ;
 - un site consultable hors ligne et installable comme application, qui propose la mise à jour quand une nouvelle version est disponible.
 
 Les prix et les magasins viennent des sites des enseignes, par l’extension : Carrefour en drive, Auchan, Intermarché et U en
 drive et livraison, selon les capacités de l’extension installée. Rien n’est demandé à un magasin sans une action du visiteur,
 et rien n’est cherché deux fois le même jour. Voir [le contrat et les limites](docs/product-search.md).
+
+La liste peut reprendre les prix des recherches effectuées le jour même chez une enseigne quand la mémorisation
+est activée dans le menu de l’extension. [Confidentialité de l’extension](public/confidentialite.html).
 
 Choix faits jusqu'ici :
 

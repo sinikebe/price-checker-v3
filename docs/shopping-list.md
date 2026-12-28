@@ -4,6 +4,11 @@ La liste est tout ce que le visiteur tient : ses articles, la quantité voulue p
 les prix vus. Elle s’ouvre à l’accueil (`/`). Rien n’est demandé à un magasin avant « Chercher les prix », et rien n’est cherché
 deux fois le même jour.
 
+Si l’utilisateur a activé « Mémoriser mes recherches sur ces sites » dans l’extension, la liste
+peut reprendre les prix d’une recherche manuelle du jour pour les mêmes mots, le même magasin
+et le même mode. Les prix gardent leur heure de lecture et les listes partielles restent signalées.
+La liste indique combien de recherches ont été reprises.
+
 Les règles sont dans `public/app/items.js`, l’enregistrement dans `public/app/items-store.js`, l’écran dans
 `public/app/view-list.js` et celui d’un article dans `public/app/view-article.js`.
 
