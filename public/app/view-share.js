@@ -11,10 +11,10 @@ import { some } from './words.js';
 const STATES = {
   off: '', connecting: 'Connexion…', synced: 'À jour', sending: 'Envoi…', offline: 'Hors connexion\u00a0: vos changements partiront au retour du réseau',
   full: 'En pause jusqu’à demain\u00a0: vos changements partiront alors', many: 'Plus de 100 articles\u00a0: les derniers ne sont pas partagés',
-  ended: 'Partage arrêté\u00a0: cette liste est votre copie', elsewhere: 'Suivie dans un autre onglet',
+  ended: 'Partage arrêté\u00a0: cette liste est votre copie',
 };
 /** @param {Sharing} sharing */
-export const shareState = sharing => STATES[sharing.state];
+export const shareState = sharing => (sharing.unsent ? `${some(sharing.unsent, 'article')} non partagé${sharing.unsent > 1 ? 's' : ''}\u00a0: modifiez-${sharing.unsent > 1 ? 'les' : 'le'} pour réessayer` : STATES[sharing.state]);
 /** What is worth saying aloud: what waits or stops, not each change that leaves. @param {Sharing} sharing */
 export const shareAlert = sharing => (['offline', 'full', 'many', 'ended'].includes(sharing.state) ? shareState(sharing) : '');
 /** Whether a list is followed here. @param {Sharing} sharing */
