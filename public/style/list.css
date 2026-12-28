@@ -21,3 +21,11 @@ main[data-columns] .list-answer { display: none; }
 p.hint:empty { display: none; }
 main[data-columns] .view-bar:not(:has(> :not([hidden], .list-answer))) { display: none; }
 .list-progress:focus { outline: none; }
+.list-share { min-height: 3.5rem; background: var(--surface); }
+.list-more { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.list-rows .row[data-done] :is(.row-name, .row-price) { text-decoration: line-through; color: var(--muted); }
+
+/* « Partager la liste » */
+.share-about { margin: 0; display: flex; flex-direction: column; gap: 0.15rem; }
+.share-about dt { font-weight: 600; }
+.share-about dd { margin: 0 0 0.6rem; }

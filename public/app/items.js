@@ -11,14 +11,16 @@ import { record, text } from './stores.js';
 /** @typedef {import('./quantity.js').Need} Need */
 /** `name` is searched as it is; `words` are other searches tried for the same article. `references` are the products that suit
  * it: those the visitor ticked when `chosen`, never empty then, otherwise what the site proposes, that a later search may
- * replace, or none.
- * @typedef {{id: string, name: string, words: readonly string[], need?: Need, references: readonly Reference[], chosen: boolean}} Item */
+ * replace, or none. `taken` is when the visitor put it in the trolley, whatever the store and the product.
+ * @typedef {{id: string, name: string, words: readonly string[], need?: Need, references: readonly Reference[], chosen: boolean, taken?: string}} Item */
 
 /** Where the list is kept on the device. */
 export const ITEMS_KEY = 'price-checker.items';
 export const MAX_ITEMS = 100;
 export const MAX_WORDS = 5;
 export const MAX_NAME = 80;
+/** An article that was taken is to buy again after this long: the next shopping starts from nothing. */
+export const TAKEN_MS = 7 * 86_400_000;
 /** What a search accepts. */
 const MAX_SEARCH = 100, MIN_SEARCH = 2;
 /** Changes when what is saved changes shape. */
@@ -52,7 +54,7 @@ export function pastedLines(raw) {
 
 /** The words of an item, each search once, without the one its name already makes.
  * @param {string} name @param {readonly unknown[]} words @returns {string[]} */
-function ownWords(name, words) {
+export function ownWords(name, words) {
   /** @type {Map<string, string>} */
   const kept = new Map();
   for (const raw of words) {
@@ -148,6 +150,24 @@ export function setNeed(items, id, need) {
   });
 }
 
+/** When an article was taken, or nothing: too long ago, unreadable, or later than tomorrow, a clock that was wrong. The clock of
+ * another device may be a little ahead. @param {unknown} at @param {number} [now] @returns {string | null} */
+export function readTaken(at, now = Date.now()) {
+  const when = typeof at === 'string' && at.length <= 40 ? Date.parse(at) : NaN;
+  return when >= now - TAKEN_MS && when <= now + 86_400_000 ? /** @type {string} */ (at) : null;
+}
+
+/** The list with these articles taken, or to take again. @param {readonly Item[]} items @param {ReadonlySet<string>} ids @param {boolean} on
+ * @param {number} [now] @returns {readonly Item[]} */
+export function setTaken(items, ids, on, now = Date.now()) {
+  if (!items.some(item => ids.has(item.id) && !!item.taken !== on)) return items;
+  return items.map(item => {
+    if (!ids.has(item.id) || !!item.taken === on) return item;
+    const { taken: _, ...rest } = item;
+    return on ? { ...rest, taken: new Date(now).toISOString() } : rest;
+  });
+}
+
 /** The list with what the visitor says one package of a product holds, or back to what the shops write.
  * @param {readonly Item[]} items @param {string} id @param {string} reference @param {import('./quantity.js').Unit} unit
  * @param {number | null} amount @returns {readonly Item[]} */
@@ -236,8 +256,8 @@ function saved(raw, list) {
 
 /** The saved list; null when there is one that this version cannot read. An unreadable item is left out alone, and so is
  * an unreadable word, product or quantity, or an item whose name another one has already. A choice without any product is none.
- * @param {string | null} raw @returns {readonly Item[] | null} */
-export function readItems(raw) {
+ * @param {string | null} raw @param {number} [now] @returns {readonly Item[] | null} */
+export function readItems(raw, now = Date.now()) {
   if (raw === null) return [];
   const entries = saved(raw, 'items');
   if (!entries) return null;
@@ -249,9 +269,9 @@ export function readItems(raw) {
     const name = itemName(item.name);
     // Two items of one name would be one search: the first one stays.
     if (!name || named([...items.values()], name)) continue;
-    const references = readReferences(item.references), need = readNeed(item.need);
+    const references = readReferences(item.references), need = readNeed(item.need), taken = readTaken(item.taken, now);
     items.set(item.id, { id: item.id, name, words: ownWords(name, Array.isArray(item.words) ? item.words : []), ...(need && { need }), references,
-      chosen: item.chosen === true && references.length > 0 });
+      chosen: item.chosen === true && references.length > 0, ...(taken && { taken }) });
   }
   return [...items.values()];
 }

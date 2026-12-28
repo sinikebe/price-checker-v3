@@ -3,10 +3,12 @@
  * that a search goes on while the visitor moves. On a wide window the list, the article and the answer stand side by side. */
 import { el, place } from './dom.js';
 import { makeSession } from './session.js';
+import { makeSharing } from './sharing.js';
 import { ignoreSecondTap } from './steps-view.js';
 import { make as makeArticle } from './view-article.js';
 import { make as makeList } from './view-list.js';
 import { make as makePrices } from './view-prices.js';
+import { make as makeShare, makeJoin } from './view-share.js';
 import { make as makeShopping } from './view-shopping.js';
 import { make as makeStores } from './view-stores.js';
 import { make as makeWhere } from './view-where.js';
@@ -16,15 +18,17 @@ import { make as makeWhere } from './view-where.js';
  * @typedef {{element: HTMLElement, bar: HTMLElement, title: () => string, open: (param: string, from: string | null) => HTMLElement | null | void, update: () => void}} View */
 /** @typedef {(route: string) => void} Go */
 
-const VIEWS = { '': makeList, article: makeArticle, prix: makePrices, 'ou-acheter': makeWhere, courses: makeShopping, magasins: makeStores };
+const VIEWS = { '': makeList, article: makeArticle, prix: makePrices, 'ou-acheter': makeWhere, courses: makeShopping, magasins: makeStores, partage: makeShare, rejoindre: makeJoin };
 /** @typedef {keyof typeof VIEWS} Name */
 /** Which tab each view belongs to. @type {Record<Name, string>} */
-const TAB = { '': '/', article: '/', prix: '/', 'ou-acheter': '/#ou-acheter', courses: '/#ou-acheter', magasins: '/#magasins' };
+const TAB = { '': '/', article: '/', prix: '/', 'ou-acheter': '/#ou-acheter', courses: '/#ou-acheter', magasins: '/#magasins', partage: '/', rejoindre: '/' };
 /** The three columns of a wide window. @type {Name[][]} */
 const COLUMNS = [[''], ['article', 'prix'], ['ou-acheter', 'courses']];
+/** The views that stand alone, whatever the width. @type {readonly Name[]} */
+const ALONE = ['magasins', 'partage', 'rejoindre'];
 
 const main = /** @type {HTMLElement} */ (document.querySelector('main')), wide = matchMedia('(min-width: 70rem)');
-const session = makeSession();
+const session = makeSession(), sharing = makeSharing(session);
 
 /** @returns {{name: Name, param: string}} */
 function route() {
@@ -49,7 +53,7 @@ const made = new Map();
 function get(name) {
   const known = made.get(name);
   if (known) return known;
-  const view = VIEWS[name](session, go);
+  const view = VIEWS[name](session, go, sharing);
   view.element.classList.add('view-body'); view.bar.classList.add('view-bar');
   const node = el('section', { className: 'view' }, view.element, view.bar);
   node.dataset.view = name || 'liste';
@@ -81,7 +85,7 @@ addEventListener('click', event => { tapped = event; }, true);
 function show(moved = true) {
   if (moved && tapped && performance.now() - tapped.timeStamp < 500) ignoreSecondTap(tapped);
 
-  const { name, param } = route(), columns = wide.matches && name !== 'magasins' && (session.items.length > 0 || name === 'prix');
+  const { name, param } = route(), columns = wide.matches && !ALONE.includes(name) && (session.items.length > 0 || name === 'prix');
   if (shown[0]?.name === '' && !main.hasAttribute('data-columns')) listTop = scrollY;
   /** @type {{name: Name, param: string}[]} */
   let wanted = [{ name, param }];
@@ -103,7 +107,9 @@ function show(moved = true) {
     one.node.scrollTop = 0;
   }
   shown = next.map(({ name: which, one }) => ({ name: which, one })).sort((a, b) => Number(b.name === name) - Number(a.name === name));
-  for (const link of document.querySelectorAll('.tabs a')) if (link.getAttribute('href') === TAB[name]) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+  // The whole list to tick belongs to the list, not to the answer.
+  const tab = name === 'courses' && !param ? '/' : TAB[name];
+  for (const link of document.querySelectorAll('.tabs a')) if (link.getAttribute('href') === tab) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   document.title = `${shown[0].one.view.title()} — Price Checker`;
   if (moved) {
     if (!columns) scrollTo({ top: name === '' ? listTop : 0, behavior: 'instant' });
@@ -115,13 +121,14 @@ function show(moved = true) {
   shown.forEach(({ one }, at) => { one.node.querySelector('h1')?.setAttribute('aria-level', at ? '2' : '1'); one.view.update(); });
 }
 
-session.on(() => {
+const told = () => {
   // The first article makes room for the columns, the last one takes them away.
-  const columns = wide.matches && route().name !== 'magasins' && (session.items.length > 0 || route().name === 'prix');
+  const columns = wide.matches && !ALONE.includes(route().name) && (session.items.length > 0 || route().name === 'prix');
   if (columns !== main.hasAttribute('data-columns')) show(false);
   for (const { one } of shown) one.view.update();
   document.title = `${shown[0].one.view.title()} — Price Checker`;
-});
+};
+session.on(told); sharing.on(told);
 addEventListener('hashchange', () => show());
 // Back to the list, whose address has no name.
 addEventListener('popstate', () => { if (!location.hash) show(); });

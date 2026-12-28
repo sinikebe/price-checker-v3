@@ -13,7 +13,7 @@ pas une commande.
 | La liste répartie entre plusieurs magasins | `public/app/split.js` |
 | Les façons d’acheter qui valent d’être dites | `public/app/outcomes.js` |
 | L’écran | `public/app/view-where.js` |
-| Les courses par magasin, et ce qui est coché | `public/app/shopping.js`, `public/app/shopping-store.js`, `public/app/view-shopping.js` |
+| Les courses par magasin, et ce qui est coché | `public/app/shopping.js`, `public/app/view-shopping.js` |
 
 ## Quantité voulue
 
@@ -139,15 +139,16 @@ prix ».
 ## Mes courses
 
 « Faire mes courses ici », ou « ainsi » pour plusieurs magasins, ouvre `/#courses=<magasins>` : ce qu’il faut prendre dans
-chaque magasin de la façon choisie.
+chaque magasin de la façon choisie. « Cocher mes courses », sous la liste, ouvre `/#courses` : toute la liste, dans son ordre, sans
+magasin ni prix. Elle sert sur un téléphone sans l’extension, ou à qui a reçu une [liste partagée](shared-list.md).
 
 - **Un magasin, une liste.** Chaque article est là où il coûte le moins parmi ces magasins. Chaque magasin a son mode, son
   nombre d’articles et son total.
 - **Une ligne à cocher** : le produit, l’article, le nombre de paquets, et le prix, lien vers la page du produit.
 - **Coché reste en place**, barré. « Tout décocher » repart de zéro.
-- **Une coche vaut pour un produit d’un article dans un magasin.** Si l’article change de produit ou de magasin, il n’est plus
-  coché. Un article n’a qu’une coche.
-- **Gardées une semaine** sur l’appareil, sous `price-checker.courses` (`localStorage`), 300 au plus. Un autre onglet les voit.
+- **« Pris » vaut pour l’article entier**, quels que soient le magasin et le produit : ce qui est dans un chariot n’est plus à
+  prendre ailleurs. C’est la date `taken` de l’article (`setTaken`, `public/app/items.js`) ; la liste le dit aussi.
+- **Oublié après une semaine** : les courses suivantes repartent de zéro.
 - **Ce qui n’y est pas** est nommé en bas, avec sa raison et un lien vers l’article.
 - **Le site du magasin** s’ouvre par un bouton, tant qu’il y a deux magasins au plus.
 - **Une adresse qui nomme un magasin qui n’est plus choisi** le dit, et propose de revenir à « Où acheter ».
