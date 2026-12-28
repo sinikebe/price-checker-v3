@@ -3,7 +3,8 @@ import { parsePong } from '../public/app/extension-probe.js';
 import type { ExtensionInfo, ProbeHost, ProbeMessage } from '../public/app/extension-probe.js';
 import { searchList, stepText } from '../public/app/list-search.js';
 import type { Outcome, Progress } from '../public/app/list-search.js';
-import { findBatch } from '../public/app/product-search.js';
+import { findBatch, findProducts } from '../public/app/product-search.js';
+import type { Results } from '../public/app/products.js';
 import type { Store } from '../public/app/stores.js';
 
 const shop = (key: string): Store => ({ brand: 'auchan', key, name: `Auchan ${key}`, address: '1 rue Exemple 75001 Paris', channel: 'drive', identification: 'store_id', services: [], distance_km: 1, searched_from: '75001 Paris' });
@@ -110,6 +111,39 @@ describe('several searches in one request', () => {
     await expect(findBatch(h.win, batch, { ...a, channel: 'delivery' }, ['lait'], signal, () => {})).rejects.toThrow('unsupported');
     for (const refused of [[], ['lait', ' lait'], ['pâte', 'pâté'], ['coca cola', 'Coca-Cola'], ['x'], Array.from({ length: 11 }, (_, at) => `lait ${at}`)]) await expect(findBatch(h.win, batch, a, refused, signal, () => {}), String(refused)).rejects.toThrow('invalid_request');
     expect(h.sent).toHaveLength(0);
+  });
+});
+
+describe('prices kept by the extension from a manual search', () => {
+  const recent = { ...batch, manualCache: true as const };
+  const item = { ean: '', reference: 'C1821027', name: 'Mayonnaise 470 g', brand: 'Exemple', quantity: '470 g',
+    available: true, price: 1.25, url: 'https://www.auchan.fr/article/pr-C1821027', unit_price_label: '2,66 €/kg' };
+
+  it('keeps the original reading date and delivers a cache hit before a live search fails', async () => {
+    const now = new Date(), midnight = new Date(now).setHours(0, 0, 0, 0);
+    const observed_at = new Date(Math.max(midnight, now.getTime() - 3_600_000)).toISOString();
+    const h = host((_m, say) => {
+      say('search-part', { index: 1, items: [item], partial: true, observed_at });
+      say('aborted', { reason: 'challenge' });
+    });
+    const kept: [string, Results][] = [];
+    const outcomes = await searchList(h.win, recent, [{ store: a, groups: [['beurre', 'mayonnaise']] }], new AbortController().signal,
+      { result: (_store, query, result) => kept.push([query, result]) }, 1000);
+    expect(h.searches()[0]?.reuse_manual).toBe(true);
+    expect(kept).toEqual([['mayonnaise', expect.objectContaining({ observedAt: observed_at, fromManual: true, partial: true })]]);
+    expect(outcomes[0]).toMatchObject({ asked: 2, read: 1, reused: 1, reason: 'challenge' });
+  });
+
+  it('rejects stale, future and empty saved answers, and uses the regular search for older extensions', async () => {
+    const today = new Date().toISOString();
+    for (const [observed_at, items] of [[new Date(2000, 1, 1).toISOString(), [item]],
+      [new Date(Date.now() + 60_000).toISOString(), [item]], [today, []]] as const) {
+      const h = host((_m, say) => say('search-part', { index: 0, items, observed_at }));
+      await expect(findBatch(h.win, recent, a, ['lait'], new AbortController().signal, () => {}, 1000, undefined, true)).rejects.toThrow('invalid_response');
+    }
+    const legacy = host((_m, say) => say('search-results'));
+    await findProducts(legacy.win, single, a, 'lait', new AbortController().signal, 1000, undefined, true);
+    expect(legacy.searches()[0]).not.toHaveProperty('reuse_manual');
   });
 });
 

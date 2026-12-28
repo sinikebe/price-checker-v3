@@ -10,7 +10,7 @@ import { addExtension, readPackage } from './add-extension.mjs';
 
 const site = fileURLToPath(new URL('../public', import.meta.url));
 
-test('the no-JS download is the exact package used by the connection test', () => {
+test('the fallback ZIP downloads without JavaScript and matches the expected package', () => {
   const html = readFileSync(join(site, 'tester-extension.html'), 'utf8');
   const link = html.match(/<a\b[^>]*id="download-extension"[^>]*>/)?.[0];
   assert.ok(link, 'The download must work without JavaScript');
@@ -18,7 +18,6 @@ test('the no-JS download is the exact package used by the connection test', () =
   assert.equal(link.match(/download="([^"]+)"/)?.[1], TEST_PACKAGE.filename);
   assert.ok(html.includes(`Version ${TEST_PACKAGE.version} · ZIP de ${Math.round(TEST_PACKAGE.bytes / 1024)} Ko`));
   assert.deepEqual({ ...TEST_PACKAGE }, readPackage(readFileSync(join(site, 'extension', TEST_PACKAGE.filename))));
-  for (const origin of TEST_PACKAGE.origins) assert.ok(html.includes(`href="${origin}/tester-extension"`));
 });
 
 test('the site holds one package per version, and none was ever replaced', () => {

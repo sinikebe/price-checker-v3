@@ -1,13 +1,24 @@
-# Page de test et paquet partagé
+# Page de test et distribution
 
-`/tester-extension` propose un seul ZIP pour Chrome et Edge, les instructions
-et un test de connexion. Il inclut dev et prod ; une prévisualisation s’autorise
-à la demande dans le menu de l’extension, sans reconstruire un paquet.
+`/tester-extension` explique l’installation de la bêta non répertoriée sur Chrome depuis l’instance de dev.
+Le lien de la fiche du Chrome Web Store se transmet aux testeurs. La page vérifie la connexion
+et décrit un essai dans « Ma liste » et « Où acheter ».
+
+Le ZIP partagé reste disponible pour Chrome et Edge. Il inclut dev et prod. Une prévisualisation
+s’autorise à la demande dans le menu de l’extension chargée depuis le ZIP.
 
 Le dépôt des connecteurs reste privé. Seul le paquet installable est public : le site le
 sert lui-même, depuis `public/extension/`. Aucun jeton, aucune Release, aucun réglage.
 
-## Publier une version
+## Préparer la bêta Chrome Web Store
+
+Construire le ZIP de boutique dans le dépôt des connecteurs pour l’origine fixe de dev.
+Le manifeste se trouve à la racine du ZIP. Avant la revue, vérifier sur dev la page
+`/confidentialite` et le parcours de la liste avec le paquet de boutique.
+Sélectionner la visibilité **Non répertoriée** et la publication manuelle après la revue.
+[Instructions du Chrome Web Store](https://developer.chrome.com/docs/webstore/publish).
+
+## Mettre à jour le ZIP partagé
 
 1. Attendre que les tests de l’extension aient réussi sur la branche `dev` des connecteurs :
    ils construisent le ZIP partagé et son JSON.
@@ -45,8 +56,10 @@ Les adresses étrangères gardent le test désactivé.
 
 Le test écoute avant d’envoyer un unique `ping` vers l’origine courante. Il rejette
 les autres fenêtres, origines et identifiants ; les réponses sont collectées pendant
-2,5 secondes pour distinguer plusieurs extensions. Une révision différente est
-signalée, même si le numéro de version est identique. Aucune requête marchande n’est
+2,5 secondes pour distinguer plusieurs extensions. Il reconnaît le ZIP partagé par
+sa version et sa révision. Il accepte aussi les versions qui annoncent les recherches
+de prix, la découverte de magasins et la mémorisation, y compris les mises à jour de la bêta.
+Aucune requête marchande n’est
 lancée. Le diagnostic ne contient que résultat, origines publiques et versions,
 jamais cookies, adresses de livraison, paniers ou messages bruts. Il n’est envoyé
 nulle part ; la copie reste un clic explicite avec sélection manuelle de secours.

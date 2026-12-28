@@ -8,7 +8,7 @@ import { findBatch, findProducts } from './product-search.js';
 /** Where the search is: which store, and which of its searches is being read.
  * @typedef {{shop: number, shops: number, store: Store, search: number, searches: number, query: string}} Progress */
 /** What became of one store: how many of the searches asked were read, and why the others were not. `not_reached` is for a
- * store that the search stopped before. @typedef {{store: Store, asked: number, read: number, reason: string}} Outcome */
+ * store that the search stopped before. @typedef {{store: Store, asked: number, read: number, reason: string, reused?: number}} Outcome */
 
 /** What ends the whole search: the visitor stopped it, here or in the tab of the shop, or the extension cannot take the rest. */
 const ENDS = ['cancelled', 'busy', 'extension_stopped'];
@@ -24,15 +24,19 @@ const ENDS = ['cancelled', 'busy', 'extension_stopped'];
  * @param {number} [timeout] @returns {Promise<Outcome[]>} One for each store of the plan, in its order.
  */
 export async function searchList(win, extension, plan, signal, hooks, timeout) {
+  /** @type {Outcome[]} */
   const outcomes = plan.map(({ store, groups }) => ({ store, asked: groups.flat().length, read: 0, reason: 'not_reached' }));
   for (const [at, { store, groups }] of plan.entries()) {
     if (signal.aborted) break;
     const outcome = outcomes[at], queries = groups.flat(), guide = hooks.guide?.(store);
+    const read = new Set();
     const tell = () => hooks.progress?.({ shop: at + 1, shops: plan.length, store, search: Math.min(outcome.read + 1, outcome.asked), searches: outcome.asked,
-      query: queries[Math.min(outcome.read, outcome.asked - 1)] });
+      query: queries.find(query => !read.has(query)) ?? queries.at(-1) ?? '' });
     /** @param {string} query @param {import('./products.js').Results} result */
     const got = (query, result) => {
       outcome.read++;
+      read.add(query);
+      if (result.fromManual) outcome.reused = (outcome.reused ?? 0) + 1;
       // What the page does with an answer never stops the search.
       try { hooks.result(store, query, result); } catch { /* It is read all the same. */ }
       tell();
@@ -40,8 +44,8 @@ export async function searchList(win, extension, plan, signal, hooks, timeout) {
     tell();
     try {
       for (const group of groups) {
-        if (extension.batch) await findBatch(win, extension, store, group, signal, (index, result) => got(group[index], result), timeout, guide);
-        else for (const query of group) got(query, await findProducts(win, extension, store, query, signal, timeout, guide));
+        if (extension.batch) await findBatch(win, extension, store, group, signal, (index, result) => got(group[index], result), timeout, guide, true);
+        else for (const query of group) got(query, await findProducts(win, extension, store, query, signal, timeout, guide, true));
       }
       outcome.reason = '';
     } catch (error) {

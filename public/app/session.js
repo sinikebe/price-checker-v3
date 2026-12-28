@@ -23,7 +23,7 @@ import { STORAGE_KEY, parseSelection, storeId } from './stores.js';
 /** Why a search did not start: a view says it in its own words. `nothing`: all was read today already.
  * @typedef {'' | 'busy' | 'elsewhere' | 'empty' | 'stores' | 'many' | 'offline' | 'extension' | 'extensions' | 'nothing' | 'failed'} Refusal */
 /** How the last search ended: the stores that did not answer everything, and whether the visitor stopped it.
- * @typedef {{failed: Store[], stopped: boolean, read: number}} Ended */
+ * @typedef {{failed: Store[], stopped: boolean, read: number, reused: number}} Ended */
 /** @typedef {{state: 'unknown' | 'checking' | 'ready' | 'absent' | 'several' | 'incompatible', info: import('./extension-probe.js').ExtensionInfo | null}} Extension */
 /** @typedef {ReturnType<typeof makeSession>} Session */
 
@@ -231,7 +231,7 @@ export function makeSession() {
       const stopped = new Promise(resolve => signal.addEventListener('abort', () => resolve(null), { once: true }));
       // Another page may have read some of it since this one last looked.
       const ready = await Promise.race([Promise.all([check(), recall(list, where)]), stopped]);
-      if (!ready) { ended = { failed: [], stopped: true, read: 0 }; return ''; }
+      if (!ready) { ended = { failed: [], stopped: true, read: 0, reused: 0 }; return ''; }
       const { state, info } = extension;
       if (!info) return state === 'several' ? 'extensions' : 'extension';
       const plan = toSearch(list, where, kept, info.batch ?? 1);
@@ -259,7 +259,8 @@ export function makeSession() {
       const mine = outcomes.filter(({ store }) => stores.some(other => storeId(other) === storeId(store))), failed = mine.filter(({ reason }) => reason && !leftToRead(reason));
       for (const { store, reason } of failed) reasons.set(storeId(store), reason);
       // The stores changed: what is said of the former ones is of no use.
-      ended = stores !== before ? null : { failed: failed.map(({ store }) => store), stopped: mine.some(({ reason }) => leftToRead(reason)), read: mine.reduce((sum, { read }) => sum + read, 0) };
+      ended = stores !== before ? null : { failed: failed.map(({ store }) => store), stopped: mine.some(({ reason }) => leftToRead(reason)),
+        read: mine.reduce((sum, { read }) => sum + read, 0), reused: mine.reduce((sum, { reused }) => sum + (reused ?? 0), 0) };
       return '';
     } catch {
       return 'failed';

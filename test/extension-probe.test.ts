@@ -53,6 +53,17 @@ describe('extension connection test', () => {
     expect(resultState([info], true, expected)).toBe('multiple');
   });
 
+  it('accepts a compatible beta version regardless of the shared ZIP revision', () => {
+    const info = parsePong({ ...pong('test'), version: '0.18.1', revision: 'c'.repeat(40),
+      search: { version: 1, manual_cache: 1, targets: [{ adapter: 'auchan', channel: 'drive', selection: 'saved_store', product_origin: 'https://www.auchan.fr' }] },
+      store_locator: { version: 1, targets: [{ adapter: 'auchan', channel: 'drive', site_origin: 'https://www.auchan.fr' }] },
+    }, 'test')!;
+    expect(resultState([info], false, expected)).toBe('compatible');
+    expect(resultState([info, info], false, expected)).toBe('multiple');
+    expect(resultState([{ ...info, manualCache: undefined }], false, expected)).toBe('different-package');
+    expect(resultState([{ ...info, targets: [] }], false, expected)).toBe('different-package');
+  });
+
   it('listens before ping, ignores foreign senders, bounds replies and removes its listener', async () => {
     let listener: ((e: unknown) => void) | null = null;
     let removed = false;
