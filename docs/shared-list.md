@@ -1,0 +1,68 @@
+# Liste partagée
+
+Une liste peut être suivie par plusieurs appareils, par un seul lien et sans compte : les ajouts, les changements et ce qui est
+pris arrivent chez les autres en direct. L’issue de départ est la [#42](https://github.com/sinikebe/price-checker-v3/issues/42).
+
+| Quoi | Où |
+|---|---|
+| Ce qui est partagé, et la réunion de deux listes | `public/app/shared.js` |
+| La connexion, ce qui reste à envoyer, un onglet à la fois | `public/app/sharing.js` |
+| « Partager la liste », « Rejoindre une liste » | `public/app/view-share.js` |
+| Le serveur : un objet par liste, et le plafond du jour | `src/shared-list.ts` |
+
+## Ce qui est partagé
+
+- **Partagé :** les articles (nom, autres mots, quantité, place), les produits que le visiteur a **choisis** (nom, marque,
+  emballage, dix au plus par article) et ce qui est pris.
+- **Jamais partagé :** les prix, les magasins, la commune, les résultats des recherches, les fiches, et les produits que le site ne
+  fait que proposer : ils dépendent des magasins de chacun.
+- **Dit avant.** Rien ne part avant « Créer le lien », et l’écran dit ce qui partira. Le serveur peut lire la liste : elle n’est
+  pas chiffrée de bout en bout.
+- **90 jours.** Une liste que personne n’ouvre pendant 90 jours est effacée du serveur.
+
+## Le lien
+
+`https://…/#rejoindre=<clé>` : 24 octets tirés au hasard. Ce qui suit `#` n’est jamais envoyé au serveur par le navigateur, ni donné
+au site suivant ; la page le retire de l’adresse dès qu’elle l’a lu.
+
+- **Qui a le lien lit et modifie la liste.** Il n’y a ni lien de lecture seule, ni moyen de retirer une seule personne.
+- **Seul l’appareil qui a créé le partage peut l’arrêter** pour tous. Il garde pour cela un second secret, que le lien ne contient
+  pas. Si ses données sont effacées, le partage ne s’arrête plus que par l’oubli après 90 jours.
+- **Arrêter ou quitter** laisse à chacun une copie de la liste. Un nouveau partage a un nouveau lien.
+- **Rejoindre met sa propre liste de côté** sur l’appareil. On la retrouve en quittant le partage.
+- L’adresse du serveur ne contient que l’empreinte SHA-256 de la clé, qui ne permet pas de la retrouver. La clé ne passe que dans
+  le corps des messages : ni adresse, ni journal.
+
+## Une liste locale, comparée
+
+Les écrans montrent toujours la liste de l’appareil. À côté, `sharing.js` garde le dernier état connu du serveur. Ce qui diffère
+est à envoyer : il n’y a pas de file d’attente à tenir, et le travail hors connexion se retrouve tout seul.
+
+- **La dernière modification gagne, champ par champ.** Deux personnes qui changent l’une le nom, l’autre la quantité, ont les deux.
+- **Une suppression l’emporte** sur une modification du même article.
+- **Deux articles du même nom** ne font qu’un, comme dans une liste seule : le premier reste.
+- **Une modification n’est oubliée qu’une fois confirmée** par le serveur. Coupure, rechargement ou onglet fermé : elle repart.
+- **Un seul onglet est connecté** par navigateur. Les autres passent par la liste enregistrée.
+
+## Le serveur
+
+Chaque liste a son propre objet durable, avec une base SQLite d’une seule ligne : un changement écrit une ligne, quel que soit
+le nombre d’articles touchés. L’objet dort entre deux messages, sans couper les connexions.
+
+- **Un plafond protège les autres usages du compte.** Le partage ne peut pas écrire plus de `SHARED_ROWS_A_DAY` lignes par jour,
+  toutes listes réunies (`wrangler.jsonc`) : 20 000 en production, 2 000 par Preview. Chaque ligne est payée avant d’être écrite,
+  par blocs de 20, et une ligne de plus pour 2 000 octets gardés, ce qui borne aussi la place occupée. Au-delà, les appareils
+  gardent leurs changements et les envoient le lendemain (minuit UTC). Les derniers 5 % servent seulement à arrêter un partage :
+  c’est toujours possible.
+- **Une connexion compte pour une requête**, quel que soit le nombre de changements. Un appareil hors connexion attend de plus en
+  plus longtemps entre deux essais.
+- **Limites :** 100 articles, 20 appareils à la fois.
+- **Une adresse qui ne mène à rien n’écrit rien.** Une clé fausse et une liste inconnue ont la même réponse.
+- **Previews :** chaque Preview, `dev` compris, a ses propres listes, effacées avec elle.
+
+## Limites
+
+- Le plafond borne ce que le partage écrit, pas les requêtes qu’un robot enverrait au Worker, comme pour toute adresse du site.
+- Une fois une version avec les objets durables en production, Cloudflare ne permet pas de revenir à une version d’avant par un
+  simple retour arrière : il faut déployer une correction.
+- Pas encore essayé : un vrai téléphone, Safari, Firefox, et un grand nombre de listes à la fois.

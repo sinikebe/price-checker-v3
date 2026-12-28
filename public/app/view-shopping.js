@@ -1,10 +1,12 @@
 // @ts-check
-/* « Mes courses »: what to take in each store of the way chosen in « Où acheter », as a list to tick while shopping. What is
- * ticked stays in its place, struck through, and is kept on the device. */
+/* « Mes courses »: what to take in each store of the way chosen in « Où acheter », or the whole list when the address names no
+ * store, as lines to tick while shopping. The whole list needs no price: it serves on a phone without the extension. What is ticked
+ * stays in its place, struck through, and is said of the article, for all those who share the list. */
 import { el, place } from './dom.js';
+import { setTaken } from './items.js';
+import { needLabel } from './quantity.js';
 import { BRANDS } from './retailers.js';
-import { BOUGHT_KEY, boughtKey, isBought, plan, routeStores, tick, untickAll } from './shopping.js';
-import { saveBought, savedBought } from './shopping-store.js';
+import { plan, routeStores } from './shopping.js';
 import { ignoreSecondTap } from './steps-view.js';
 import { areaOf, storeId } from './stores.js';
 import { REASONS, naming, price, priceLink, productLabel, put } from './view-where.js';
@@ -19,12 +21,14 @@ export function make(session, _go) {
   const said = el('p', { className: 'where-said' }), sections = el('div', { className: 'where-shops' });
   const lacking = el('p', { className: 'hint' }), clear = el('button', { type: 'button', className: 'secondary', textContent: 'Tout décocher' });
   const foot = el('div', { className: 'where-notes' }, lacking, el('p', { className: 'hint', textContent: 'Hors livraison, minimum de commande et cartes de fidélité.' }));
-  const element = el('div', {}, title, back, said, sections, clear, foot), bar = el('div', {});
+  const all = el('ul', { className: 'stack' });
+  all.setAttribute('role', 'list');
+  const element = el('div', {}, title, back, said, sections, all, clear, foot), bar = el('div', {});
 
   let param = '';
   /** @type {Map<string, {element: HTMLElement, head: HTMLElement, sum: HTMLElement, list: HTMLElement}>} */
   let shops = new Map();
-  /** Each line by its article, product and store: another product is another line, not ticked.
+  /** Each line by its article and store.
    * @type {Map<string, {element: HTMLElement, box: HTMLInputElement, name: HTMLElement, note: HTMLElement, cost: HTMLElement, said: string}>} */
   let rows = new Map();
   /** @type {Map<string, HTMLAnchorElement>} */
@@ -32,19 +36,39 @@ export function make(session, _go) {
   /** The articles on screen. @type {Set<string>} */
   let shown = new Set();
 
-  /** @param {string} key @param {Line} line */
-  const rowOf = (key, line) => {
+  /** @param {string} key @param {string} id The article. */
+  const rowOf = (key, id) => {
     const known = rows.get(key);
     if (known) return known;
     const box = el('input', { type: 'checkbox' }), name = el('span', { className: 'row-name' }), note = el('span', { className: 'row-note' }), cost = el('span', { className: 'where-seen' });
     const row = el('li', { className: 'row where-item' }, el('label', { className: 'where-tick' }, box, el('span', { className: 'row-main' }, name, note)), cost);
-    // The latest line of this article is ticked: its price may have changed since the row was made.
-    box.addEventListener('change', () => { saveBought(tick(savedBought(), boughtKey(line), box.checked)); update(); });
+    box.addEventListener('change', () => { session.change(items => setTaken(items, new Set([id]), box.checked)); update(); });
     return { element: row, box, name, note, cost, said: '' };
   };
 
+  /** The whole list, whatever is known of its prices. */
+  const drawAll = () => {
+    const { items } = session, nextRows = new Map(), done = items.filter(({ taken }) => taken).length;
+    put(title, 'Mes courses'); put(back.lastChild ?? back, 'Ma liste'); back.href = '/';
+    put(said, !items.length ? 'Votre liste est vide.' : `${done} sur ${some(items.length, 'article')}`);
+    place(all, items.map(item => {
+      const key = `all ${item.id}`, row = rowOf(key, item.id), [first, ...others] = item.chosen ? item.references : [];
+      put(row.name, `${item.name}${item.need ? `, ${needLabel(item.need)}` : ''}`);
+      put(row.note, !first ? '' : `${[first.name, first.quantity].filter(Boolean).join(', ')}${others.length ? `, ou ${some(others.length, 'autre produit', 'autres produits')}` : ''}`);
+      row.note.hidden = !first; row.box.checked = !!item.taken; row.element.toggleAttribute('data-done', !!item.taken);
+      nextRows.set(key, row);
+      return row.element;
+    }));
+    rows = nextRows; shown = new Set(items.map(({ id }) => id));
+    clear.hidden = !done;
+  };
+
   const update = () => {
-    const { items, stores } = session, named = routeStores(param, stores), bought = savedBought();
+    const whole = !param;
+    all.hidden = !whole; sections.hidden = foot.hidden = whole; bar.hidden = whole;
+    if (whole) { drawAll(); return; }
+    const { items, stores } = session, named = routeStores(param, stores);
+    back.href = '#ou-acheter';
     const { trips, missing } = named ? plan(items, named, stores) : { trips: [], missing: [] }, going = trips.filter(({ lines }) => lines.length), name = naming(stores);
     put(title, going.length === 1 ? name(going[0].store) : 'Mes courses');
     put(said, !named ? 'Cette adresse ne correspond plus à vos magasins.' : !items.length ? 'Votre liste est vide.' : !going.length ? 'Aucun prix à compter ici pour le moment.' : '');
@@ -62,7 +86,7 @@ export function make(session, _go) {
       put(shop.head, name(store)); shop.head.hidden = going.length === 1;
       put(shop.sum, `${`${modeName[store.channel]} ${areaOf(store)}`.trim()} · ${some(lines.length, 'article')} · ${price(cents, about)}`);
       place(shop.list, lines.map(line => {
-        const key = JSON.stringify(boughtKey(line)), row = rowOf(key, line), { product, packs } = productLabel(line), on = isBought(bought, boughtKey(line), line.reference.numbers);
+        const { id: article } = line.article, key = JSON.stringify([article, id]), row = rowOf(key, article), { product, packs } = productLabel(line), on = items.some(item => item.id === article && !!item.taken);
         put(row.name, product); put(row.note, [line.article.name, packs].filter(Boolean).join(' · '));
         row.box.checked = on; row.element.toggleAttribute('data-done', on);
         if (on) done++;
@@ -96,9 +120,7 @@ export function make(session, _go) {
     sites = nextSites;
     place(bar, [...sites.values()]);
   };
-  clear.addEventListener('click', event => { ignoreSecondTap(event); saveBought(untickAll(savedBought(), shown)); update(); title.focus({ preventScroll: true }); });
-  // Ticked in another tab, on the same device.
-  addEventListener('storage', ({ key }) => { if ((key === BOUGHT_KEY || key === null) && element.isConnected) update(); });
+  clear.addEventListener('click', event => { ignoreSecondTap(event); session.change(items => setTaken(items, shown, false)); update(); title.focus({ preventScroll: true }); });
 
   return { element, bar, title: () => title.textContent || 'Mes courses', open(what) { param = what; update(); }, update };
 }

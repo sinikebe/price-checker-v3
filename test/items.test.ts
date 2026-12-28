@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { byProduct } from '../public/app/by-product.js';
-import { ITEMS_KEY, MAX_ITEMS, MAX_NAME, MAX_WORDS, addItem, addWord, choose, itemName, itemSearches, itemWord, listSearches, migrate, named, observeItems, pastedLines, propose, putBackItem, recodeItems,
-  readItems, removeItem, removeWord, renameItem, setHolds, setNeed, wanted, writeItems } from '../public/app/items.js';
+import { ITEMS_KEY, MAX_ITEMS, MAX_NAME, MAX_WORDS, addItem, addWord, choose, itemName, itemSearches, itemWord, listSearches, migrate, named, observeItems, pastedLines, propose, putBackItem, recodeItems, readItems, removeItem, removeWord, renameItem, setHolds, setNeed, wanted, writeItems, TAKEN_MS, readTaken, setTaken } from '../public/app/items.js';
 import type { Item } from '../public/app/items.js';
 import { changeItems, savedItems } from '../public/app/items-store.js';
 import { grouped, itemResults, readToday, searchCount, toSearch } from '../public/app/list-results.js';
@@ -494,5 +493,24 @@ describe('a product of Auchan whose EAN is learnt after it was chosen', () => {
   it('is once in a store that two searches showed, with its last price', () => {
     const two = new Map([[searchKey('mayonnaise'), [{ store: drive, result: results([bare], yesterday) }]], [searchKey('sauce'), [{ store: drive, result: results([{ ...coded, price: 1.4 }]) }]]]);
     expect(itemResults({ ...item, words: ['sauce'] }, [drive], two).shown[0]!.result.items.map(({ ean, price }) => [ean, price])).toEqual([[EAN, 1.4]]);
+  });
+});
+
+describe('what is in the trolley', () => {
+  const now = Date.parse('2026-12-28T12:00:00.000Z'), two = list('Lait', 'Riz'), only = new Set([two[0]!.id]);
+  it('is said of the article, whatever the store, and changes nothing else', () => {
+    const taken = setTaken(two, only, true, now);
+    expect(taken).toEqual([{ ...two[0], taken: '2026-12-28T12:00:00.000Z' }, two[1]]);
+    expect(taken[1]).toBe(two[1]);
+    // Ticked twice, or unticked twice: the same list, so that nothing is saved nor sent.
+    expect(setTaken(taken, only, true, now + 5)).toBe(taken);
+    expect(setTaken(two, only, false, now)).toBe(two);
+    expect(setTaken(taken, new Set(two.map(({ id }) => id)), false, now)).toEqual(two);
+    expect(setTaken(two, new Set(['elsewhere']), true, now)).toBe(two);
+  });
+  it('is read back for a week, and forgotten when it cannot be true', () => {
+    const at = (when: number) => readItems(JSON.stringify({ v: 1, items: setTaken(two, only, true, when) }), now)?.[0]?.taken;
+    expect([at(now), at(now - TAKEN_MS), at(now - TAKEN_MS - 1), at(now + 3_600_000), at(now + 2 * 86_400_000)]).toEqual(['2026-12-28T12:00:00.000Z', '2026-12-21T12:00:00.000Z', undefined, '2026-12-28T13:00:00.000Z', undefined]);
+    for (const bad of [undefined, null, 3, '', 'hier', {}, 'x'.repeat(50)]) expect(readTaken(bad, now), String(bad)).toBeNull();
   });
 });

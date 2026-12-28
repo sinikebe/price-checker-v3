@@ -5,12 +5,13 @@ les prix vus. Elle s’ouvre à l’accueil (`/`). Rien n’est demandé à un m
 deux fois le même jour.
 
 Les règles sont dans `public/app/items.js`, l’enregistrement dans `public/app/items-store.js`, l’écran dans
-`public/app/view-list.js` et celui d’un article dans `public/app/view-article.js`.
+`public/app/view-list.js` et celui d’un article dans `public/app/view-article.js`. Elle peut être [partagée](shared-list.md) par un
+lien.
 
 ## Un article
 
 ```js
-{ id, name, words, need?, references, chosen }
+{ id, name, words, need?, references, chosen, taken? }
 ```
 
 | Champ | Ce qu’il tient |
@@ -21,6 +22,7 @@ Les règles sont dans `public/app/items.js`, l’enregistrement dans `public/app
 | `need` | La quantité voulue, si le visiteur en a donné une : `{ amount, unit }`, en `g`, `ml`, `piece` ou `pack` (des paquets). Voir [les quantités](where-to-buy.md#quantité-voulue). |
 | `references` | Les produits qui vont à l’article, 50 au plus, chacun avec le dernier prix vu dans chaque magasin. |
 | `chosen` | `true` : le visiteur a coché ces produits, il y en a au moins un. `false` : c’est ce que [le site propose](matching.md), ou rien. |
+| `taken` | Quand l’article a été pris, pendant [les courses](where-to-buy.md#mes-courses). Oublié après une semaine. |
 
 - **100 articles au plus.** Deux articles n’ont pas le même nom, majuscules et espaces mises à part : ce serait la même
   recherche. Les accents comptent : « pâté » et « pâte » sont deux articles.
@@ -130,7 +132,7 @@ Une ligne par article, dans l’ordre de la liste. Elle mène à l’article. Ce
 | Pas compté | son produit est indisponible, ou vendu dans une autre unité que la quantité voulue | « Indisponible en ce moment », « Vendu dans une autre unité » | « Changer » |
 | À choisir | les magasins ont montré des produits, aucun ne donne de prix | « 3 produits possibles », ou « Rien de sûr : à vérifier » | « Choisir » |
 | En attente | une de ses recherches est dans la recherche en cours | « En attente » | |
-| Ailleurs | il a des produits, sans prix dans les magasins choisis | « Pas de prix dans vos magasins » | |
+| Ailleurs | il a des produits, sans prix dans les magasins choisis | « Pas de prix dans vos magasins », ou le produit quand il est choisi | |
 | Rien | les magasins ont répondu sans aucun produit | « Rien trouvé » | « Changer » |
 | Nouveau | rien n’a encore été cherché | « Pas encore de prix » | |
 

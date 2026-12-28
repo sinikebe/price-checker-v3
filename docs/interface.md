@@ -26,8 +26,10 @@ La vue est dans le fragment de l’adresse. `public/app/app.js` le lit.
 | `/#article=<identifiant>` | Un article | `public/app/view-article.js` |
 | `/#prix=<mots>` | Les prix de quelques mots, sans les ajouter à la liste | `public/app/view-prices.js` |
 | `/#ou-acheter` | Où acheter | `public/app/view-where.js` |
-| `/#courses=<magasins>` | Mes courses | `public/app/view-shopping.js` |
+| `/#courses=<magasins>`, `/#courses` | Mes courses dans ces magasins, ou toute la liste | `public/app/view-shopping.js` |
 | `/#magasins` | Mes magasins | `public/app/view-stores.js` |
+| `/#partage` | Partager la liste, ou arrêter | `public/app/view-share.js` |
+| `/#rejoindre=<clé>` | Rejoindre une liste partagée ; la clé quitte l’adresse aussitôt lue | `public/app/view-share.js` |
 
 - Un nom inconnu montre la liste. `#panier`, adresse d’une version précédente, montre « Où acheter ».
 - `/liste` et `/produits`, adresses d’une version précédente, renvoient à `/` (`public/_redirects`).
@@ -54,7 +56,7 @@ document par écran, changer d’écran l’arrêtait. Ici, elle continue pendan
 À partir de 70 rem de large, trois colonnes : la liste, puis un article ou des prix, puis « Où acheter » ou « Mes courses ».
 Chaque colonne défile seule. Les colonnes de côté font de 18 à 24 rem.
 
-- Il n’y a de colonnes que si la liste a un article, ou pour `#prix=`. « Magasins » reste seul.
+- Il n’y a de colonnes que si la liste a un article, ou pour `#prix=`. « Magasins » et le partage restent seuls.
 - Quand l’adresse ne nomme pas d’article, la colonne du milieu montre le dernier ouvert, sinon le premier qui attend un choix,
   sinon le premier de la liste.
 - Les produits d’un article deviennent un tableau, une colonne par magasin, quand deux magasins au moins en montrent et que
@@ -139,4 +141,5 @@ Clair et sombre viennent des variables de `base.css`. Le focus est toujours visi
 - [Ma liste](shopping-list.md) : l’article, son enregistrement, la recherche.
 - [Quel produit pour un article](matching.md).
 - [Où acheter](where-to-buy.md) : quantités, totaux, courses.
+- [Liste partagée](shared-list.md) : le lien, ce qui est partagé, le serveur.
 - [Chercher les prix](product-search.md) et [choisir ses magasins](store-selection.md) : les échanges avec l’extension.

@@ -24,6 +24,7 @@ Le site répond à une question : où acheter sa liste de courses pour le moins 
 
 Autour :
 
+- [partager la liste](docs/shared-list.md) par un lien, sans compte : chacun voit les ajouts et ce qui est pris ;
 - pendant une recherche, l’étape où en est l’extension et ce que le visiteur doit faire dans l’onglet du magasin ; un
   [mode manuel](docs/product-search.md#étapes-et-mode-manuel) lui laisse toutes les actions ;
 - le Nutri-Score des produits, depuis un [index Open Food Facts](docs/open-food-facts.md) servi avec le site ;
@@ -36,9 +37,9 @@ et rien n’est cherché deux fois le même jour. Voir [le contrat et les limite
 
 Choix faits jusqu'ici :
 
-- **Pas de compte.** La liste, les magasins et les prix trouvés restent sur l'appareil (`localStorage`, IndexedDB).
+- **Pas de compte.** La liste, les magasins et les prix trouvés restent sur l'appareil (`localStorage`, IndexedDB). Une liste que l'on choisit de partager est aussi gardée sur le serveur, sans prix ni magasins.
 - **Pas de framework ni de bundler pour le site.** Les pages sont du HTML, du CSS et des modules JavaScript ; un script insère le footer et sa version, puis génère le manifeste hors ligne avant de servir les fichiers. Les types JSDoc sont vérifiés par `npm run typecheck`.
-- **Base de données :** à choisir avec la première fonctionnalité qui en a besoin.
+- **Base de données :** une petite base SQLite par liste partagée (Durable Object), et rien d'autre.
 
 ## Organisation
 
@@ -56,7 +57,8 @@ Choix faits jusqu'ici :
 | `public/app/view-article.js`, `public/app/view-prices.js` | Un article et ses produits à cocher ; les prix de quelques mots, sans les ajouter |
 | `public/app/product-list.js`, `public/app/product-line.js` | Les lignes de produits de ces deux vues, en liste ou en tableau ; ce que dit une ligne, sans interface |
 | `public/app/view-where.js`, `public/app/outcomes.js` | « Où acheter » ; les façons d'acheter qui valent d'être dites, sans interface |
-| `public/app/view-shopping.js`, `public/app/shopping.js`, `public/app/shopping-store.js` | « Mes courses » par magasin ; ce qu'il faut prendre où, sans interface ; ce qui est coché, sur l'appareil |
+| `public/app/view-shopping.js`, `public/app/shopping.js` | « Mes courses » par magasin, ou toute la liste ; ce qu'il faut prendre où, sans interface |
+| `public/app/view-share.js`, `public/app/sharing.js`, `public/app/shared.js` | Partager et rejoindre une liste ; la connexion au serveur ; ce qui est partagé et la réunion de deux listes, sans interface |
 | `public/app/view-stores.js`, `public/app/find-stores.js` | « Mes magasins » ; la recherche des magasins de toutes les enseignes, sans interface |
 | `public/app/items.js`, `public/app/items-store.js` | Règles de la liste, sans interface, et son enregistrement sur l'appareil |
 | `public/app/match.js` | Quels produits vont à un article, et ce que le site propose ; sans interface, donc testable seul |
@@ -88,7 +90,7 @@ Choix faits jusqu'ici :
 | `public/manifest.webmanifest`, `public/icons/` | Ce qui rend le site installable |
 | `scripts/sw-manifest.mjs`, `scripts/site-files.mjs` | Génèrent `.site/sw-manifest.js` après insertion du footer |
 | `scripts/version.mjs`, `scripts/cleanup-branch.mjs` | Suivi de version et suppression des branches fusionnées, lancés par `.github/workflows/version.yml` |
-| `src/index.ts` | API : reçoit toute requête qui ne correspond pas à un fichier du site ; `GET /api/health` seulement pour l'instant |
+| `src/index.ts`, `src/shared-list.ts` | API : reçoit toute requête qui ne correspond pas à un fichier du site ; `GET /api/health` et les [listes partagées](docs/shared-list.md) |
 | `test/` | Tests du site et de l'API (Vitest), exécutés dans le même moteur que la production |
 | `scripts/test-*.mjs` | Tests des scripts (Node) |
 | `tsconfig.site.json`, `tsconfig.sw.json` | Vérification des types des scripts du site et du service worker |
