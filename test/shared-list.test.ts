@@ -429,6 +429,26 @@ describe("the socket of a list", () => {
     for (const device of devices.slice(0, 19)) expect(await device.next()).toEqual({ type: "changed", items: [item("a")], gone: [] });
   });
 
+  it("gives the place of the device that has been silent for the longest, once it sleeps", async () => {
+    newDay();
+    const { key, name } = await shared(), devices = [];
+    for (let at = 0; at < 20; at++) devices.push(await connect(name, key));
+    // Everybody spoke a moment ago: nobody has to leave.
+    expect(await (await connect(name)).next()).toEqual({ closed: 4429 });
+    vi.setSystemTime(Date.now() + 6 * 60_000);
+    for (const [at, device] of devices.entries()) if (at !== 7) { device.say("ping"); expect(await device.next()).toBe("pong"); }
+    const late = await connect(name, key);
+    expect(await devices[7]!.next()).toEqual({ closed: 4429 });
+    expect((await late.change(1, { op: "put", item: item("a") })).items).toEqual([item("a")]);
+  });
+
+  it("knows a device whose socket slept through the deployment of this version", async () => {
+    newDay();
+    const { key, name } = await shared(), device = await connect(name, key);
+    await runInDurableObject(exports.SharedList.getByName(name), (_, state) => { for (const socket of state.getWebSockets()) socket.serializeAttachment(3); });
+    expect((await device.change(1, { op: "put", item: item("a") })).items).toEqual([item("a")]);
+  });
+
   it("stops for the owner only, at once, and the key may be shared again", async () => {
     newDay();
     const { key, owner, name } = await shared([item("a")]), device = await connect(name, key), other = await connect(name, key);
