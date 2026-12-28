@@ -46,7 +46,8 @@ export function better(now, before) {
 
 /** Two packages hold as much when they differ by a tenth at most: 450 g stand for 470 g, not 700 g for a kilogram. */
 const AS_MUCH = 0.1;
-/** A package this many times larger than the usual one is not what is meant: nobody who writes « riz » asks for a sack. */
+/** A package this many times larger than the usual one is not what is meant: nobody who writes « riz » asks for a sack. The usual
+ * one is in the middle of the sizes, and the larger of two: a can does not make a sack of a bottle. */
 const BULK = 3;
 
 /**
@@ -72,7 +73,7 @@ function meantBy(offers) {
     const holds = ({ reference, seen }) => { const content = contents.get(reference); return content?.milli && !content.disputed.has(seen.store) ? content.milli : 0; };
     const sure = offers.filter(holds);
     if (!sure.length || new Set(sure.map(({ seen }) => seen.store)).size < stores.size) continue;
-    const sizes = [...new Set(sure.map(({ reference }) => reference))].map(reference => contents.get(reference)?.milli ?? 0).sort((a, b) => a - b), usual = sizes[Math.floor((sizes.length - 1) / 2)];
+    const sizes = [...new Set(sure.map(({ reference }) => reference))].map(reference => contents.get(reference)?.milli ?? 0).sort((a, b) => a - b), usual = sizes[Math.floor(sizes.length / 2)];
     const worth = (/** @type {Offer} */ offer) => (offer.seen.price ?? 0) / holds(offer);
     // At the same price for a kilogram, the smaller package: nobody asked for much.
     const [best] = sure.filter(offer => holds(offer) <= BULK * usual).sort((a, b) => worth(a) - worth(b) || holds(a) - holds(b));

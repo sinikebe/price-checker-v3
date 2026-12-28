@@ -255,6 +255,8 @@ describe('what the site proposes', () => {
     const all = records({ 'Pommes noisettes': apples, 'Pommes Gala': apples, 'Pommes Golden': apples, 'Pommes Fuji': apples });
     expect(proposal(item('pommes'), shown, all).references.map(r => r.name)).toEqual(['Pommes Golden']);
     expect(proposal(item('pommes noisettes'), shown, all).references.map(r => r.name)).toEqual(['Pommes noisettes']);
+    const spreads = ['Pâte à tartiner noisettes cacao', 'Pâte à tartiner noisettes bio', 'Pâte à tartiner noisettes'], kind = ['en:hazelnut-spreads'];
+    expect(proposal(item('pâte à tartiner'), [show(u, ...spreads.map((name, at) => kg(name, at + 4, `${at + 4},00 €/kg`)))], records(Object.fromEntries(spreads.map(name => [name, kind])))).doubt).toBe(false);
   });
   it('keeps the number that a retailer gives a product apart from the one of another', () => {
     const own = (price: number) => kg('Riz', price, `${price},00 €/kg`, { ean: '2000000000015' });

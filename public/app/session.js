@@ -56,6 +56,8 @@ export function makeSession() {
   let controller = null;
   /** Whether this page is finding out if another tab searches. */
   let claiming = false;
+  /** Settles once the lock of the last search is given back, a moment after that search ended. @type {Promise<unknown>} */
+  let released = Promise.resolve();
   /** Whether a price could not be saved, and whether what is kept was read once. */
   let refused = false, recalled = false;
 
@@ -188,13 +190,16 @@ export function makeSession() {
     if (!locks) return begin(list, where);
     claiming = true;
     try {
-      return await locks.request(LOCK, { ifAvailable: true }, lock => {
+      await released;
+      const asked = locks.request(LOCK, { ifAvailable: true }, lock => {
         claiming = false;
         if (lock) return begin(list, where);
         // Said until the other tab is done.
         void locks.request(LOCK, { mode: 'shared' }, () => { if (refusal === 'elsewhere') { refusal = ''; tell(); } }).catch(() => {});
         return 'elsewhere';
       });
+      released = asked.catch(() => {});
+      return await asked;
     } catch { return claiming ? begin(list, where) : 'failed'; } finally { claiming = false; }
   };
   /** @param {readonly Item[]} list @param {readonly Store[]} where @returns {Promise<Refusal>} */

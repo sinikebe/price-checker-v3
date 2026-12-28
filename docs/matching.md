@@ -74,8 +74,8 @@ pièce**. À prix au kilo égal, celui qui coûte le moins à payer. Tous les ma
 
 Évident ne suffit pas : « Pommes de terre », « Sel régénérant lave-vaisselle » ou « Lait de toilette » commencent par
 l’article. Un produit évident n’est jamais **sûr** si le mot qui suit l’article en fait un autre aliment : « pommes
-noisettes », « crème dessert », « lait d’amande » (la liste `TURNS`), sauf si le visiteur a écrit ce mot. Sinon, il l’est dans
-l’un de ces deux cas.
+noisettes », « crème dessert », « lait d’amande » (la liste `TURNS`), sauf si le visiteur a écrit ce mot, ou un article de
+plusieurs mots. Sinon, il l’est dans l’un de ces deux cas.
 
 1. **Sa fiche le confirme** (voir plus haut).
 2. **Son nom est ordinaire**, et rien ne dit le contraire :

@@ -52,6 +52,9 @@ describe('the ways to buy the list', () => {
     const flour = item('Farine', [], { references: [reference([seen(a, 2, { unit: '2,00 €/kg' })], '1 kg'), reference([seen(b, 1.6, { unit: '2,29 €/kg' })], '700 g')] });
     // 700 g are not a kilogram: two of them.
     expect(outcomes([flour], [a, b], none).totals.map(({ store, cents, lines }) => [store.key, cents, lines[0]?.count])).toEqual([['a', 200, 1], ['b', 320, 2]]);
+    // Of two sizes, the larger one is no sack.
+    const cola = item('Cola', [], { references: [reference([seen(a, 0.6, { unit: '1,82 €/l' })], '33 cl'), reference([seen(b, 1.2, { unit: '0,80 €/l' })], '1,5 l')] });
+    expect(outcomes([cola], [a, b], none).totals.map(({ store, cents, lines }) => [store.key, cents, lines[0]?.count])).toEqual([['b', 120, 1], ['a', 300, 5]]);
     const jam = item('Confiture', [], { references: [reference([seen(a, 2, { unit: '4,26 €/kg' })], '470 g'), reference([seen(b, 1.98, { unit: '4,40 €/kg' })], '450 g')] });
     expect(outcomes([jam], [a, b], none).totals.map(({ store, cents, lines }) => [store.key, cents, lines[0]?.count])).toEqual([['b', 198, 1], ['a', 200, 1]]);
     const rice = item('Riz', [], { references: [reference([seen(a, 7.5, { unit: '1,50 €/kg' })], '5 kg'), reference([seen(a, 1.9, { unit: '1,90 €/kg' })], '1 kg'), reference([seen(b, 1.85, { unit: '1,85 €/kg' })], '1 kg')] });

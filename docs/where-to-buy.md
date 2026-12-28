@@ -66,7 +66,7 @@ Pour chaque magasin choisi, `basketTotals` compte chaque article une fois, avec 
 
 - **Avec un poids, un volume ou des pièces** : le produit qui coûte le moins à payer, paquets entiers.
 - **Sans quantité, ou en paquets** : le paquet visé est celui qui coûte le moins pour ce qu’il contient, tous magasins
-  confondus, sans compter les très gros (plus de trois fois le paquet habituel). Chaque magasin est compté pour au moins autant,
+  confondus, sans compter les très gros (plus de trois fois la taille du milieu). Chaque magasin est compté pour au moins autant,
   à un dixième près, avec ce qui y coûte le moins : deux paquets de 500 g ou de 700 g en face d’un kilo, un pot de 450 g en face
   d’un pot de 470 g. Un petit paquet n’est donc pas pris pour une bonne affaire. Si un magasin n’a aucun produit comparable,
   chacun est compté pour son paquet le moins cher.
@@ -155,6 +155,7 @@ chaque magasin de la façon choisie.
 ## Limites
 
 - Les totaux valent ce que valent les prix trouvés : un prix ancien compte, son âge est écrit.
-- Sans quantité, un magasin qui n’a que de grands paquets est compté pour un paquet entier : il donne plus, et coûte plus.
+- Sans quantité, les paquets sont entiers : un magasin qui n’en a que de grands, ou d’un peu trop petits, donne plus et coûte
+  plus. L’écart entre deux magasins peut alors paraître plus grand qu’il n’est.
 - Une ligne de la liste dont le produit attend un contenu n’a pas de prix : elle manque dans tous les totaux.
 - Le site ne connaît ni les créneaux, ni les frais, ni les stocks au moment de l’achat.
