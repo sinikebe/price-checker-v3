@@ -23,6 +23,7 @@
   /* The height of the header and of the tabs: a first guess, then what app.js measures. */
   --header-h: 3.5rem;
   --tabs-h: 3.5rem;
+  --footer-h: 3.8rem;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -119,7 +120,8 @@ main { width: 100%; max-width: 46rem; margin: 0 auto; flex: 1; display: flex; fl
 /* On a wide window the list, the article and the answer stand side by side. */
 @media (min-width: 70rem) {
   main[data-columns] { max-width: 100rem; display: grid; grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr) minmax(18rem, 24rem); align-items: start; }
-  main[data-columns] > .view { position: sticky; top: var(--header-h); height: calc(100dvh - var(--header-h)); min-height: 0; overflow-y: auto; }
+  /* The columns scroll, not the page: their titles stay in view, and so does the footer. */
+  main[data-columns] > .view { height: calc(100dvh - var(--header-h) - var(--footer-h)); min-height: 0; overflow-y: auto; }
   main[data-columns] > .view + .view { border-left: 1px solid var(--line); }
   main[data-columns] .view-bar { bottom: 0; }
 }

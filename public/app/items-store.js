@@ -22,22 +22,35 @@ function read() {
   return { raw, known: raw === null ? migrate(kept.getItem(FORMER_LIST), kept.getItem(FORMER_BASKET)) : readItems(raw) };
 }
 
+/** The list, when the browser refuses to save it: it holds until the page is left. @type {readonly Item[] | null} */
+let unsaved = null;
+
 /** @returns {readonly Item[]} */
 export function savedItems() {
+  if (unsaved) return unsaved;
   try { return read().known ?? []; } catch { return []; }
 }
 
 /**
- * Changes the saved list. `saved` is false when the browser refused: nothing has changed then.
+ * Changes the saved list. `saved` is false when the browser refused: the change only lasts as long as the page then.
  * @param {(items: readonly Item[]) => readonly Item[]} change Returns the same list to leave it alone.
  * @returns {{items: readonly Item[], saved: boolean}}
  */
 export function changeItems(change) {
+  /** @type {string | null} */
+  let unreadable = null;
+  let before = unsaved;
+  if (!before) try {
+    const { raw, known } = read();
+    if (!known) unreadable = raw;
+    before = known ?? [];
+  } catch { before = []; }
+  const after = change(before);
+  if (after === before) return { items: before, saved: !unsaved };
   try {
-    const { raw, known } = read(), before = known ?? [], after = change(before);
-    if (after === before) return { items: before, saved: true };
-    if (raw !== null && !known) storage().setItem(UNREADABLE_KEY, raw);
+    if (unreadable !== null) storage().setItem(UNREADABLE_KEY, unreadable);
     storage().setItem(ITEMS_KEY, writeItems(after));
+    unsaved = null;
     return { items: after, saved: true };
-  } catch { return { items: savedItems(), saved: false }; }
+  } catch { unsaved = after; return { items: after, saved: false }; }
 }

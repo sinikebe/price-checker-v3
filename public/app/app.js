@@ -11,8 +11,8 @@ import { make as makeStores } from './view-stores.js';
 import { make as makeWhere } from './view-where.js';
 
 /** `element` starts with its h1; `bar` holds the main actions. `open` is called when the view is shown, or shown for something else: it
- * may give what takes the focus. `update` is called after a change while the view is shown.
- * @typedef {{element: HTMLElement, bar: HTMLElement, title: () => string, open: (param: string, from: string) => HTMLElement | null | void, update: () => void}} View */
+ * may give what takes the focus; `from` is where the visitor was, null when the page has just been loaded. `update` is called after a change while the view is shown.
+ * @typedef {{element: HTMLElement, bar: HTMLElement, title: () => string, open: (param: string, from: string | null) => HTMLElement | null | void, update: () => void}} View */
 /** @typedef {(route: string) => void} Go */
 
 const VIEWS = { '': makeList, article: makeArticle, prix: makePrices, 'ou-acheter': makeWhere, courses: makeShopping, magasins: makeStores };
@@ -62,12 +62,13 @@ function get(name) {
 let shown = [];
 /** Where the list was left, for the way back. */
 let listTop = 0;
-let before = '';
+/** @type {string | null} */
+let before = null;
 
 /** What the middle column shows while the address does not say: the article last opened, otherwise the first one that waits for a choice. */
 const middle = () => {
   const last = made.get('article')?.param, { items, found } = session;
-  return items.find(({ id }) => id === last) ?? items.find(item => !item.chosen && found.get(item.id)?.doubt) ?? items[0];
+  return items.find(({ id }) => id === last) ?? items.find(item => !item.references.length && found.get(item.id)?.doubt) ?? items[0];
 };
 
 /** @param {boolean} [moved] Whether the visitor went somewhere: the focus follows. */
@@ -101,6 +102,9 @@ function show(moved = true) {
     (focus ?? /** @type {HTMLElement | null} */ (shown[0].one.node.querySelector('h1')))?.focus({ preventScroll: !focus });
   }
   before = location.hash.slice(1);
+  // The list marks the article that stands beside it, and says what a former view did.
+  main.dataset.article = columns ? next.find(({ name: which }) => which === 'article')?.param ?? '' : '';
+  shown.forEach(({ one }, at) => { one.node.querySelector('h1')?.setAttribute('aria-level', at ? '2' : '1'); one.view.update(); });
 }
 
 session.on(() => {
@@ -122,7 +126,7 @@ document.addEventListener('click', event => {
 });
 
 const root = document.documentElement;
-for (const [selector, name] of [['.site-header', '--header-h'], ['.tabs', '--tabs-h']]) {
+for (const [selector, name] of [['.site-header', '--header-h'], ['.tabs', '--tabs-h'], ['.site-footer', '--footer-h']]) {
   const node = /** @type {HTMLElement} */ (document.querySelector(selector));
   new ResizeObserver(() => { root.style.setProperty(name, name === '--tabs-h' && getComputedStyle(node).position !== 'fixed' ? '0px' : `${node.offsetHeight}px`); }).observe(node);
 }

@@ -260,6 +260,32 @@ describe('the former list and the former basket', () => {
     expect(migrate(null, formerBasket({ id: 'x', name: 'Mayonnaise', search: 'MAYONNAISE', references: [r1] }, { id: 'y', name: 'Lait', search: 'x', references: [r1] })).map(item => item.words)).toEqual([[], []]);
     expect(migrate(formerList({ id: 'a', name: 'Mayonnaise', words: ['m1', 'm2', 'm3', 'm4', 'm5'] }), formerBasket({ id: 'a', name: 'Mayonnaise', search: 'sauce frites', references: [r1] }))[0]!.words).toEqual(['m1', 'm2', 'm3', 'm4', 'm5']);
   });
+  it('name an article that was only in the basket by what it was searched with: its own name was a label, that no shop is asked for', () => {
+    const [meal, same, plain] = migrate(formerList({ id: 'a', name: 'Riz', words: [] }), formerBasket({ id: 'x', name: 'Pour dimanche', search: 'poulet rôti', references: [r1] },
+      { id: 'y', name: 'Mayonnaise', search: ' MAYONNAISE ', references: [r2] }, { id: 'z', name: 'Repas de midi', references: [r3] })).slice(1);
+    expect(meal).toEqual({ id: 'x', name: 'poulet rôti', words: [], references: [r1], chosen: true });
+    // The same search written another way is the name: it stays as the visitor wrote it. And without a search, nothing else is known.
+    expect([same!.name, same!.words, plain!.name]).toEqual(['Mayonnaise', [], 'Repas de midi']);
+    // In the list, the name is the one of the item, and the label still finds it.
+    expect(migrate(formerList({ id: 'a', name: 'Dimanche', words: [] }), formerBasket({ id: 'x', name: 'dimanche', search: 'poulet rôti', references: [r1] })))
+      .toEqual([{ id: 'a', name: 'Dimanche', words: ['poulet rôti'], references: [r1], chosen: true }]);
+    // What was searched may be a line already.
+    expect(migrate(formerList({ id: 'a', name: 'Poulet rôti', words: [] }), formerBasket({ id: 'x', name: 'Pour dimanche', search: 'poulet rôti', references: [r1] })))
+      .toEqual([{ id: 'a', name: 'Poulet rôti', words: [], references: [r1], chosen: true }]);
+  });
+  it('keep two articles of one name apart when they hold different products for different quantities, the second under its first product', () => {
+    const one = { id: 'x', name: 'Lait', references: [r1], need: { amount: 1000, unit: 'ml' } }, other = { id: 'y', name: 'lait', references: [r2, r3], need: { amount: 2, unit: 'piece' } };
+    expect(migrate(null, formerBasket(one, other))).toEqual([{ id: 'x', name: 'Lait', words: [], need: one.need, references: [r1], chosen: true },
+      { id: 'y', name: 'Produit ean:2', words: ['lait'], need: other.need, references: [r2, r3], chosen: true }]);
+    // One line as soon as a product is in both, the quantity is the same, or that name is taken.
+    expect(migrate(null, formerBasket(one, { ...other, references: [r2, r1] }))).toHaveLength(1);
+    expect(migrate(null, formerBasket(one, { ...other, need: one.need }))).toHaveLength(1);
+    expect(migrate(null, formerBasket({ ...one, need: undefined }, { ...other, need: undefined }))).toHaveLength(1);
+    expect(migrate(formerList({ id: 'a', name: 'produit EAN:2', words: [] }), formerBasket(one, other)).map(item => item.references.length)).toEqual([0, 3]);
+    // The article that an item of the list made is not a second one, and one that joins an empty item is the first.
+    expect(migrate(formerList({ id: 'x', name: 'Lait', words: [] }), formerBasket(other, one)).map(item => [item.id, item.name])).toEqual([['x', 'Lait'], ['y', 'Produit ean:2']]);
+    expect(migrate(formerList({ id: 'a', name: 'Lait', words: [] }), formerBasket(other)).map(item => [item.id, item.name])).toEqual([['a', 'Lait']]);
+  });
   it('name an article that cannot be searched under its name by what it was searched with, then by its first product', () => {
     expect(migrate(null, formerBasket({ id: 'x', name: 'L', search: 'lait', references: [r1] }, { id: 'y', name: 'R', references: [r3] })).map(item => [item.name, item.words])).toEqual([['lait', []], ['Produit ean:3', []]]);
   });
@@ -319,12 +345,23 @@ describe('the list on the device', () => {
     expect(kept.get('price-checker.items.illisible')).toBe(newer);
     expect(savedItems().map(item => item.name)).toEqual(['Café']);
   });
-  it('says that nothing has changed when the browser refuses, and does without storage', () => {
+  it('holds a change that the browser refuses until the page is left, says so, and saves it with the next one that is accepted', () => {
     const { kept } = device(formerOnes);
     vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: () => { throw new Error('quota'); } });
-    expect(changeItems(all => addItem(all, 'c', 'Café'))).toMatchObject({ saved: false, items: [{ name: 'Lait' }, { name: 'Riz' }] });
+    expect(changeItems(all => addItem(all, 'c', 'Café'))).toMatchObject({ saved: false, items: [{ name: 'Lait' }, { name: 'Riz' }, { name: 'Café' }] });
+    expect(savedItems().map(item => item.name)).toEqual(['Lait', 'Riz', 'Café']);
+    expect(kept.has(ITEMS_KEY)).toBe(false);
+    const { kept: again } = device(formerOnes);
+    expect(changeItems(all => addItem(all, 't', 'Thé'))).toMatchObject({ saved: true, items: [{ name: 'Lait' }, { name: 'Riz' }, { name: 'Café' }, { name: 'Thé' }] });
+    expect(readItems(again.get(ITEMS_KEY) ?? null)!.map(item => item.name)).toEqual(['Lait', 'Riz', 'Café', 'Thé']);
+  });
+  it('does without storage', () => {
     vi.stubGlobal('localStorage', undefined);
-    expect([savedItems(), changeItems(all => addItem(all, 'c', 'Café'))]).toEqual([[], { items: [], saved: false }]);
+    expect(savedItems()).toEqual([]);
+    expect(changeItems(all => addItem(all, 'c', 'Café'))).toMatchObject({ items: [{ name: 'Café' }], saved: false });
+    // The next test starts from what a device holds again.
+    device();
+    expect(changeItems(all => removeItem(all, 'c'))).toEqual({ items: [], saved: true });
   });
 });
 

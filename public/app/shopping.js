@@ -38,9 +38,11 @@ export function routeStores(param, stores) {
 }
 
 /** Each article where it costs the least among these stores, store by store, the one with the most articles first.
- * @param {readonly Article[]} items @param {readonly Store[]} stores @returns {Plan} */
-export function plan(items, stores) {
-  const { parts, missing, count, cents } = splitBasket(items, items.length ? basketTotals(items, stores) : [], new Set());
+ * @param {readonly Article[]} items @param {readonly Store[]} stores @param {readonly Store[]} [chosen] All those of the visitor: what is
+ * counted for an article without a quantity rests on them, as it does in « Où acheter ». @returns {Plan} */
+export function plan(items, stores, chosen = stores) {
+  const here = new Set(stores.map(storeId)), totals = items.length ? basketTotals(items, chosen).filter(({ store }) => here.has(storeId(store))) : [];
+  const { parts, missing, count, cents } = splitBasket(items, totals, new Set());
   return { trips: parts.map(({ total: { store }, picks, cents: sum }) => ({ store, lines: picks.map(({ line }) => line), cents: sum, about: picks.some(({ line }) => !!line.content?.about) })), missing, count, cents };
 }
 

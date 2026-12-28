@@ -43,7 +43,11 @@ describe('what names an article', () => {
   });
   it('takes no account of numbers and amounts, in what is asked nor in a name', () => {
     expect(parts('6 œufs', [show(u, '12 œufs frais', 'Œufs x6', '500g Œufs', '1,5 l Œufs liquides')])[0]).toHaveLength(4);
-    expect(sorted(item('12'), [show(u, '12 œufs frais')], undefined).away).toHaveLength(1);
+    expect(parts('lait 1 l', [show(u, 'Lait entier', 'Eau 1 l')])).toEqual([['Lait entier'], [], ['Eau 1 l']]);
+  });
+  it('finds by its digits an article that is made of digits only', () => {
+    expect(parts('1664', [show(u, '1664 blonde 6x25cl', 'Bière 1664 blonde', 'Bière blonde 1,664 l', offer('Bière blonde', { brand: '1664' }), 'Bière 16 64')]))
+      .toEqual([['1664 blonde 6x25cl', 'Bière blonde'], ['Bière 1664 blonde'], ['Bière blonde 1,664 l', 'Bière 16 64']]);
   });
   it('takes any of the other words of the item instead of its name', () => {
     expect(parts(item('fromage râpé', 'emmental râpé', 'gruyère'), [show(u, 'Emmental râpé', 'Fromage râpé', 'Gruyère suisse', 'Emmental en tranches', 'Comté')]))
@@ -59,14 +63,28 @@ describe('an evident product', () => {
   });
   it('begins with it: behind another word, the product is something else as long as one begins with it', () => {
     expect(parts('poulet', [show(u, 'Bouillon de poulet', 'Poulet fermier', 'Sandwich poulet')])).toEqual([['Poulet fermier'], ['Bouillon de poulet', 'Sandwich poulet'], []]);
-    expect(parts('pain de mie', [show(u, 'Pain de mie complet', 'Grand pain de mie', 'Pain complet de mie', 'Toasts de pain de mie')])).toEqual([['Pain de mie complet', 'Grand pain de mie'], ['Pain complet de mie', 'Toasts de pain de mie'], []]);
+    expect(parts('pain de mie', [show(u, 'Pain de mie complet', 'Grand pain de mie', 'Toasts de pain de mie')])).toEqual([['Pain de mie complet', 'Grand pain de mie'], ['Toasts de pain de mie'], []]);
+  });
+  it('begins with it as well when it begins with the first word asked and has the others in its head', () => {
+    expect(parts('lait demi-écrémé', [show(u, 'Lait UHT demi-écrémé', 'Lait demi-écrémé', 'Lait bio demi écrémé 1 l', 'Lait UHT au goût demi-écrémé', 'Écrémé UHT lait demi', 'Lait, demi-écrémé', 'Boisson lait demi-écrémé')]))
+      .toEqual([['Lait UHT demi-écrémé', 'Lait demi-écrémé', 'Lait bio demi écrémé 1 l'], ['Lait UHT au goût demi-écrémé', 'Écrémé UHT lait demi', 'Lait, demi-écrémé', 'Boisson lait demi-écrémé'], []]);
+    expect(parts('lait bio', [show(u, 'Lait demi-écrémé bio', 'Yaourt au lait bio')])).toEqual([['Lait demi-écrémé bio'], ['Yaourt au lait bio'], []]);
+  });
+  it('begins with it when it begins with the very words asked, connecting words included', () => {
+    for (const [asked, name, other] of [['sucre en poudre', 'Sucre en poudre 1 kg', 'Sucre blanc'], ['pâte à tartiner', 'Pâte à tartiner noisette', 'Pâte brisée'], ['pain au chocolat', 'Pains au chocolat x8', 'Pain complet'],
+      ['riz au lait', 'Riz au lait vanille', 'Riz long'], ['fromage à raclette', 'Fromage à raclette en tranches', 'Fromage râpé'], ['sel et poivre', 'Sel et poivre', 'Sel fin'], ['croquettes pour chat', 'Croquettes pour chat stérilisé', 'Croquettes de poisson'],
+      ['café en grains', 'Le café en grains', 'Café moulu']] as const)
+      expect(parts(asked, [show(u, name, other)]), asked).toEqual([[name], [], [other]]);
+    // Without them between the words, the name says the same; with others between, less surely.
+    expect(parts('chocolat au lait', [show(u, 'Chocolat lait noisettes', 'Chocolat au lait', 'Chocolat noir au lait', 'Lait au chocolat', 'Chocolat noir')])).toEqual([['Chocolat lait noisettes', 'Chocolat au lait'], ['Chocolat noir au lait', 'Lait au chocolat'], ['Chocolat noir']]);
+    expect(parts('pâtes à tartiner', [show(u, 'Pâte à tartiner', 'Pâtes à tartiner')])).toEqual([['Pâtes à tartiner'], ['Pâte à tartiner'], []]);
   });
   it('may begin by how it is packed or counted, or by a word of praise, but not by « petit »', () => {
     for (const name of ['Boîte de 6 œufs', 'Lot de 2 boîtes d’œufs', 'La douzaine d’œufs', 'Les œufs', 'Gros œufs', 'Bio œufs', 'Véritables œufs', 'Plateau 30 œufs']) expect(sure('œufs', name, 'Œufs frais'), name).toBe(true);
     expect(parts('beurre', [show(u, 'Petit beurre', 'Plaquette de beurre', 'Pur beurre')])).toEqual([['Plaquette de beurre', 'Pur beurre'], ['Petit beurre'], []]);
   });
   it('is a thing whatever its first word: a « sauce tomate » is a sauce', () => {
-    expect(parts('sauce tomate', [show(u, 'Sauce tomate basilic', 'Pâtes sauce tomate')])).toEqual([['Sauce tomate basilic'], ['Pâtes sauce tomate'], []]);
+    expect(parts('sauce tomate', [show(u, 'Sauce tomate basilic', 'Pâtes sauce tomate', 'Tomates pelées')])).toEqual([['Sauce tomate basilic'], ['Pâtes sauce tomate'], ['Tomates pelées']]);
     expect(parts('sans gluten', [show(u, 'Sans gluten pain')])[0]).toEqual(['Sans gluten pain']);
   });
   it('is not a mix: « et », « & » or a comma right after the article makes it one', () => {
@@ -107,9 +125,10 @@ describe('an evident product', () => {
     const shown = [show(u, 'Bouillon de poulet', 'Sandwich au poulet', 'Riz')];
     expect(parts('poulet', shown)).toEqual([['Bouillon de poulet'], ['Sandwich au poulet'], ['Riz']]);
     expect(proposal(item('poulet'), shown)).toEqual({ references: [], doubt: true, count: 1 });
-    // The singular where a plural was asked begins with it all the same: no doubt.
     expect(parts('tomates', [show(u, 'Tomate ronde', 'Sauce tomate')])).toEqual([['Tomate ronde'], ['Sauce tomate'], []]);
-    expect(proposal(item('tomates'), [show(u, 'Tomate ronde', 'Sauce tomate')])).toMatchObject({ doubt: false, references: [{ name: 'Tomate ronde' }] });
+    // It is shown first, but never proposed: an « œuf surprise » is no egg.
+    expect(proposal(item('tomates'), [show(u, 'Tomate', 'Sauce tomate')])).toEqual({ references: [], doubt: true, count: 1 });
+    expect(proposal(item('tomate'), [show(u, 'Tomate', 'Sauce tomate')])).toMatchObject({ doubt: false, references: [{ name: 'Tomate' }] });
   });
 });
 
@@ -158,7 +177,8 @@ describe('the records of Open Food Facts', () => {
     const shown = [show(u, 'Crème dessert', 'Crème glacée', 'Crème solaire', 'Crème liquide', 'Crème épaisse')];
     expect(parts('crème', shown, facts)).toEqual([['Crème épaisse'], ['Crème dessert', 'Crème glacée', 'Crème solaire', 'Crème liquide'], []]);
     expect(proposal(item('crème'), shown, facts)).toEqual({ references: [], doubt: true, count: 1 });
-    expect(proposal(item('crème'), shown)).toMatchObject({ doubt: false, count: 5 });
+    expect(proposal(item('crème'), [...shown, show(inter, 'Crème')], facts)).toEqual({ references: [], doubt: true, count: 2 });
+    expect(proposal(item('crème'), [...shown, show(inter, 'Crème')])).toMatchObject({ doubt: false, count: 6, references: [{ name: 'Crème' }] });
     // Those that the names tie to another word do not make a doubt of the others, however many they are.
     const tied = records({ 'Lait entier': milk, 'Lait frais': fresh, 'Lait écrémé': milk, 'Lait de coco': coconut, 'Lait d’avoine': ['en:oat-milks'], 'Lait de soja': ['en:soy-milks'], 'Lait de riz': ['en:rice-milks'] });
     expect(proposal(item('lait'), [show(u, 'Lait entier', 'Lait frais', 'Lait écrémé', 'Lait de coco', 'Lait d’avoine', 'Lait de soja', 'Lait de riz')], tied)).toMatchObject({ doubt: false, count: 3 });
@@ -182,10 +202,13 @@ describe('the evident products in order', () => {
 
 describe('what the site proposes', () => {
   const kg = (name: string, price: number | null, each: string, more: Partial<Offer> = {}) => offer(name, { price, available: price !== null, unit_price_label: price === null ? '' : each, ...more });
+  /** Records that tell the same kind of every product named. */
+  const rice = (...names: string[]) => records(Object.fromEntries(names.map(name => [name, ['en:rices']])));
+  const all = rice('Riz long', 'Riz rond', 'Riz vrac', 'Riz thaï');
   it('is, in each store, the evident product that costs the least for a kilogram, with the prices of every store that shows it', () => {
-    const shown = [show(u, kg('Riz long', 3, '3,00 €/kg'), kg('Riz rond', 1, '2,00 €/kg'), kg('Galettes de riz', 1, '1,00 €/kg'), kg('Sel', 0.5, '0,50 €/kg')), show(inter, kg('Riz long', 1.5, '1,50 €/kg'), kg('Riz rond', 0.9, '1,80 €/kg'))];
-    const { references, doubt, count } = proposal(item('riz'), shown);
-    expect([doubt, count]).toEqual([false, 2]);
+    const shown = [show(u, kg('Riz long', 3, '3,00 €/kg'), kg('Riz rond', 1, '2,00 €/kg'), kg('Riz thaï', 9, '9,00 €/kg'), kg('Galettes de riz', 1, '1,00 €/kg'), kg('Sel', 0.5, '0,50 €/kg')), show(inter, kg('Riz long', 1.5, '1,50 €/kg'), kg('Riz rond', 0.9, '1,80 €/kg'))];
+    const { references, doubt, count } = proposal(item('riz'), shown, all);
+    expect([doubt, count]).toEqual([false, 3]);
     expect(references).toEqual([
       { id: `ean:0${ean('Riz rond')}`, name: 'Riz rond', brand: '', quantity: '', prices: [
         { store: storeId(u), name: u.name, channel: 'drive', area: '', catalogue: false, price: 1, unit: '2,00 €/kg', url: `https://www.coursesu.com/p/${ean('Riz rond')}`, at: today },
@@ -193,40 +216,125 @@ describe('what the site proposes', () => {
       { id: `ean:0${ean('Riz long')}`, name: 'Riz long', brand: '', quantity: '', prices: [expect.objectContaining({ store: storeId(u), price: 3 }), expect.objectContaining({ store: storeId(inter), price: 1.5 })] }]);
   });
   it('goes by the price to pay between two that cost the same for a kilogram', () => {
-    expect(proposal(item('riz'), [show(u, kg('Riz long', 4, '2,00 €/kg'), kg('Riz rond', 1, '2,00 €/kg'))]).references.map(r => r.name)).toEqual(['Riz rond']);
+    expect(proposal(item('riz'), [show(u, kg('Riz long', 4, '2,00 €/kg'), kg('Riz rond', 1, '2,00 €/kg'), kg('Riz thaï', 9, '9,00 €/kg'))], all).references.map(r => r.name)).toEqual(['Riz rond']);
   });
   it('keeps one unit only, the one of most evident products: a store that does not say it has no proposal', () => {
-    const shown = [show(u, kg('Œufs frais x6', 2, '0,33 € la pièce'), kg('Œufs frais x12', 3, '0,25 € la pièce'), kg('Œufs bio', 3, '9,00 €/kg')), show(inter, kg('Œufs bio', 2, '6,00 €/kg'), kg('Œufs fermiers', 1, ''))];
+    const shown = [show(u, kg('Œufs', 2, '0,33 € la pièce'), kg('Œufs x12', 3, '0,25 € la pièce'), kg('Œufs 500 g', 3, '9,00 €/kg')), show(inter, kg('Œufs 500 g', 2, '6,00 €/kg'), kg('Œufs 1 kg', 1, ''))];
     const { references, doubt } = proposal(item('œufs'), shown);
     expect(doubt).toBe(false);
-    expect(references.map(r => [r.name, r.prices.map(p => p.price)])).toEqual([['Œufs frais x12', [3]]]);
+    expect(references.map(r => [r.name, r.prices.map(p => p.price)])).toEqual([['Œufs x12', [3]]]);
   });
   it('never proposes a product that is not on sale, nor one without a price for a kilogram when others have one', () => {
     const shown = [show(u, kg('Riz long', null, ''), kg('Riz rond', 3, '3,00 €/kg'), kg('Riz vrac', 0.5, '')), show(inter, kg('Riz vrac', 0.4, ''), kg('Riz long', null, ''))];
-    expect(proposal(item('riz'), shown)).toMatchObject({ doubt: false, count: 3, references: [{ name: 'Riz rond', prices: [{ price: 3 }] }] });
-    expect(proposal(item('riz'), [show(u, kg('Riz long', null, ''))])).toEqual({ references: [], doubt: false, count: 1 });
+    expect(proposal(item('riz'), shown, all)).toMatchObject({ doubt: false, count: 3, references: [{ name: 'Riz rond', prices: [{ price: 3 }] }] });
+    expect(proposal(item('riz'), [show(u, kg('Riz', null, ''))])).toEqual({ references: [], doubt: false, count: 1 });
     // Even when the store still says what a kilogram of it would cost.
-    expect(proposal(item('riz'), [show(u, offer('Riz long', { price: null, available: false, unit_price_label: '0,10 €/kg' }), kg('Riz rond', 3, '3,00 €/kg'))]).references.map(r => r.name)).toEqual(['Riz rond']);
+    expect(proposal(item('riz'), [show(u, offer('Riz', { price: null, available: false, unit_price_label: '0,10 €/kg' }), kg('Riz 1 kg', 3, '3,00 €/kg'))]).references.map(r => r.name)).toEqual(['Riz 1 kg']);
   });
   it('proposes a product without such a price when no evident product has one and it is the only evident one of its store', () => {
     const shown = [show(u, kg('Riz vrac', 2, ''), kg('Galettes de riz', 1, '1,00 €/kg')), show(inter, kg('Riz long', 1, 'le sachet'), kg('Riz rond', 2, ''))];
-    expect(proposal(item('riz'), shown)).toMatchObject({ doubt: false, count: 3, references: [{ name: 'Riz vrac', prices: [{ price: 2, unit: '' }] }] });
+    expect(proposal(item('riz'), shown, all)).toMatchObject({ doubt: false, count: 3, references: [{ name: 'Riz vrac', prices: [{ price: 2, unit: '' }] }] });
     // Several that cannot be compared, and nothing else: to choose.
-    expect(proposal(item('riz'), [shown[1]!])).toEqual({ references: [], doubt: true, count: 2 });
-    expect(proposal(item('riz'), [show(inter, kg('Riz long', null, ''), kg('Riz rond', null, ''))])).toEqual({ references: [], doubt: false, count: 2 });
+    expect(proposal(item('riz'), [shown[1]!, show(u, kg('Riz thaï', null, ''))], all)).toEqual({ references: [], doubt: true, count: 3 });
+    expect(proposal(item('riz'), [show(inter, kg('Riz long', null, ''), kg('Riz rond', null, ''), kg('Riz thaï', null, ''))], all)).toEqual({ references: [], doubt: false, count: 3 });
+    // The only safe one of a store that shows another evident product is not the only evident one.
+    expect(proposal(item('riz'), [show(u, kg('Riz', 2, ''), kg('Riz de luxe', 1, ''))])).toEqual({ references: [], doubt: true, count: 2 });
   });
   it('proposes nothing in a doubt: nothing names the article, or nothing was shown', () => {
     expect(proposal(item('riz'), [show(u, 'Sel', 'Poivre')])).toEqual({ references: [], doubt: true, count: 0 });
     expect(proposal(item('riz'), [])).toEqual({ references: [], doubt: true, count: 0 });
-    expect(proposal(item('12'), [show(u, 'Riz long')])).toEqual({ references: [], doubt: true, count: 0 });
+    expect(proposal(item('12 kg'), [show(u, 'Riz long')])).toEqual({ references: [], doubt: true, count: 0 });
   });
   it('takes the products that the records set aside out of what it proposes', () => {
-    const milk = ['en:milks'], shown = [show(u, kg('Lait entier', 1.2, '1,20 €/l'), kg('Lait frais', 1.5, '1,50 €/l'), kg('Lait écrémé', 1.3, '1,30 €/l'), kg('Lait de coco', 0.4, '1,00 €/l'))];
-    expect(proposal(item('lait'), shown).references.map(r => r.name)).toEqual(['Lait de coco']);
-    expect(proposal(item('lait'), shown, records({ 'Lait entier': milk, 'Lait frais': milk, 'Lait écrémé': milk, 'Lait de coco': ['en:coconut-milks'] }))).toMatchObject({ doubt: false, count: 3, references: [{ name: 'Lait entier' }] });
+    const milk = ['en:milks'], shown = [show(u, kg('Lait entier', 1.2, '1,20 €/l'), kg('Lait frais', 1.5, '1,50 €/l'), kg('Lait écrémé', 1.3, '1,30 €/l'), kg('Lait coco', 0.4, '1,00 €/l'))];
+    expect(proposal(item('lait'), shown, records({ 'Lait entier': milk, 'Lait frais': milk, 'Lait écrémé': milk, 'Lait coco': ['en:coconut-milks'] }))).toMatchObject({ doubt: false, count: 3, references: [{ name: 'Lait entier' }] });
+    expect(proposal(item('lait'), shown, records({ 'Lait entier': milk, 'Lait frais': milk, 'Lait écrémé': milk, 'Lait coco': milk })).references.map(r => r.name)).toEqual(['Lait coco']);
   });
   it('keeps the number that a retailer gives a product apart from the one of another', () => {
-    const own = (price: number) => kg('Riz vrac', price, `${price},00 €/kg`, { ean: '2000000000015' });
+    const own = (price: number) => kg('Riz', price, `${price},00 €/kg`, { ean: '2000000000015' });
     expect(proposal(item('riz'), [show(u, own(2)), show(inter, own(3))]).references.map(r => [r.id, r.prices.map(p => p.price)])).toEqual([['coursesu:02000000000015', [2]], ['intermarche:02000000000015', [3]]]);
+  });
+});
+
+describe('a product that is safe to propose', () => {
+  const each = (name: string, price: number, more: Partial<Offer> = {}) => offer(name, { price, unit_price_label: `${price},00 €/kg`, ...more });
+  /** What is proposed among these names, the first one being the cheapest. */
+  const proposed = (asked: string, names: (string | Offer)[], facts?: Facts) => proposal(item(asked), [show(u, ...names.map((name, at) => (typeof name === 'string' ? each(name, at + 1) : name)))], facts);
+  const kind = (tag: string, ...names: string[]) => Object.fromEntries(names.map(name => [name, [tag]]));
+  it('begins with the article as it was asked: the singular where a plural was asked is shown, not proposed', () => {
+    expect(proposed('pâtes', ['Pâte', 'Pâtes'])).toMatchObject({ doubt: false, references: [{ name: 'Pâtes' }] });
+    expect(proposed('œufs', ['Œuf'])).toEqual({ references: [], doubt: true, count: 1 });
+  });
+  it('has no word after the article, or one that at least three names have: a lone name may be anything', () => {
+    expect(proposed('sel', ['Sel régénérant', 'Sel fin', 'Sel'])).toMatchObject({ doubt: false, count: 3, references: [{ name: 'Sel' }] });
+    expect(proposed('sel', ['Sel régénérant', 'Sel fin iodé', 'Sel fin', 'Sel fin de mer', 'Sel gros', 'Sel gros gris'])).toMatchObject({ doubt: false, references: [{ name: 'Sel fin iodé' }] });
+    expect(proposed('sel', ['Sel régénérant', 'Sel fin', 'Sel fin iodé'])).toEqual({ references: [], doubt: true, count: 3 });
+  });
+  it('counts once a name that two stores show under two numbers', () => {
+    const bare = (name: string, reference: string) => each(name, 1, { ean: '', reference });
+    const shown = [show(u, 'Sel fin', 'Sel fin iodé'), show(shop('auchan', 'a1'), bare('Sel fin', 'C1'), bare('Sel fin iodé', 'C2'))];
+    expect(proposal(item('sel'), shown)).toEqual({ references: [], doubt: true, count: 4 });
+    expect(proposal(item('sel'), [...shown, show(inter, 'Sel fin gris')])).toMatchObject({ doubt: false, references: [{ name: 'Sel fin' }, { name: 'Sel fin' }, { name: 'Sel fin gris' }] });
+  });
+  it('is not tied to another word by « de », unless that word only says where it comes from', () => {
+    expect(proposed('pommes', ['Pommes de terre', 'Pommes de terre nouvelles', 'Pommes de terre bio', 'Pommes'])).toMatchObject({ doubt: false, count: 4, references: [{ name: 'Pommes' }] });
+    expect(proposed('pommes', ['Pommes de terre', 'Pommes de terre nouvelles', 'Pommes de terre bio'])).toEqual({ references: [], doubt: true, count: 3 });
+    for (const name of ['Œufs de poules élevées en plein air', 'Œufs de la ferme', 'Œufs de nos régions', 'Œufs du pays', 'Œufs de France']) expect(proposed('œufs', [name, 'Œufs']).references[0]?.name, name).toBe(name);
+    expect(proposed('œufs', ['Œufs de lompe', 'Œufs']).references[0]?.name).toBe('Œufs');
+  });
+  it('does not go on with what the thing is made into or served with', () => {
+    expect(proposed('riz', ['Riz au lait', 'Riz au lait vanille', 'Riz au lait caramel', 'Riz en sachets', 'Riz'])).toMatchObject({ doubt: false, count: 5, references: [{ name: 'Riz' }] });
+    // Unless that is what was asked.
+    expect(proposed('riz au lait', ['Riz au lait', 'Riz'])).toMatchObject({ doubt: false, count: 1, references: [{ name: 'Riz au lait' }] });
+  });
+  it('has the accents that were asked: « The » may be an English word', () => {
+    expect(proposed('thé', ['The Exemple Market', 'THE VERT', 'The noir', 'Thé'])).toMatchObject({ doubt: false, count: 4, references: [{ name: 'Thé' }] });
+    expect(proposed('thé', ['The', 'Thé']).references.map(r => r.name)).toEqual(['Thé']);
+    expect(proposed('the', ['The', 'Thé'])).toMatchObject({ references: [{ name: 'The' }] });
+  });
+  it('has no word of another aisle, unless the visitor wrote it', () => {
+    for (const name of ['Sel lave-vaisselle', 'Sel linge', 'Sel moteur', 'Sel toilette', 'Sel corps', 'Sel cheveux', 'Sel visage', 'Sel douche', 'Sel (bain)', 'Sel solaire', 'Sel massage', 'Sel démaquillant', 'Sel nettoyant', 'Sel chien',
+      'Sel chats', 'Sel animaux', 'Sel jouets', 'Sel bougie', 'Sel chocolat', 'Sel surprise', 'Sel bonbons'])
+      expect(proposed('sel', [name, each(`${name} extra`, 1), each(`${name} plus`, 1), 'Sel']).references.map(r => r.name), name).toEqual(['Sel']);
+    // Three names with the same word after the article are proposed otherwise.
+    expect(proposed('sel', ['Sel fin', 'Sel fin extra', 'Sel fin plus', 'Sel']).references.map(r => r.name)).toEqual(['Sel fin']);
+    expect(proposed('papier toilette', ['Papier toilette', 'Papier']).references[0]?.name).toBe('Papier toilette');
+    expect(proposed('sel', [each('Sel fin', 1, { brand: 'Le Chat Exemple' }), 'Sel']).references).toHaveLength(1);
+    expect(proposed('croquettes pour chat', ['Croquettes pour chat', 'Croquettes']).references[0]?.name).toBe('Croquettes pour chat');
+  });
+  it('is one that a record confirms, whatever its name', () => {
+    const facts = records(kind('en:salts', 'Sel de Guérande', 'Sel gris de mer', 'Sel rose au poivre', 'Sel de bain'));
+    expect(proposed('sel', ['Sel de Guérande', 'Sel gris de mer', 'Sel rose au poivre', 'Sel'], facts)).toMatchObject({ doubt: false, references: [{ name: 'Sel de Guérande' }] });
+    // Fewer than three records confirm nothing.
+    expect(proposed('sel', ['Sel de Guérande', 'Sel gris de mer', 'Sel'], facts).references[0]?.name).toBe('Sel');
+    // What they set aside stays aside.
+    expect(proposed('sel', ['Sel de bain', 'Sel de Guérande', 'Sel gris de mer', 'Sel rose au poivre'], records({ ...kind('en:salts', 'Sel de Guérande', 'Sel gris de mer', 'Sel rose au poivre'), 'Sel de bain': ['en:bath-salts'] })).references[0]?.name).toBe('Sel de Guérande');
+  });
+  it('is not one that the records do not know when they tell the kind of at least three others', () => {
+    const known = kind('en:salts', 'Sel fin', 'Sel gris', 'Sel rose');
+    expect(proposed('sel', ['Sel', 'Sel fin', 'Sel gris', 'Sel rose'], records({ ...known, Sel: 'absent' })).references[0]?.name).toBe('Sel fin');
+    expect(proposed('sel', ['Sel', 'Sel fin', 'Sel gris', 'Sel rose'], records({ ...kind('en:salts', 'Sel fin', 'Sel gris'), Sel: 'absent' })).references[0]?.name).toBe('Sel');
+    // A record that tells no kind is not one.
+    expect(proposed('sel', ['Sel', 'Sel fin', 'Sel gris', 'Sel rose'], records({ ...known, Sel: ['en:groceries'] })).references[0]?.name).toBe('Sel');
+  });
+  it('may have no barcode, or records that are not there yet: its name is then read as without records, and with the confirmed ones', () => {
+    const known = kind('en:salts', 'Sel fin', 'Sel gris', 'Sel rose');
+    const bare = (name: string, price: number) => each(name, price, { ean: '', reference: `C${price}` }), auchan = shop('auchan', 'a1');
+    for (const facts of [records({ ...known, Sel: 'unusable', 'Sel fin iodé': 'unusable', 'Sel marin': 'unusable' }), records(known)]) {
+      expect(proposed('sel', ['Sel', 'Sel fin', 'Sel gris', 'Sel rose'], facts).references[0]?.name).toBe('Sel');
+      // One confirmed product has the same word after the article: enough.
+      expect(proposed('sel', ['Sel fin iodé', 'Sel fin', 'Sel gris', 'Sel rose'], facts).references[0]?.name).toBe('Sel fin iodé');
+      expect(proposed('sel', ['Sel marin', 'Sel fin', 'Sel gris', 'Sel rose'], facts).references[0]?.name).toBe('Sel fin');
+    }
+    // The store without barcodes has its proposal among the ordinary names, and never asks for a record without one.
+    const asked: string[] = [], facts: Facts = code => { asked.push(code); return records(known)(code); };
+    const { references } = proposal(item('sel'), [show(u, 'Sel fin', 'Sel gris', 'Sel rose'), show(auchan, bare('Sel régénérant', 1), bare('Sel fin', 2), bare('Sel de bain', 3))], facts);
+    expect(references.map(r => [r.id, r.name])).toEqual([[`ean:0${ean('Sel fin')}`, 'Sel fin'], ['auchan:C2', 'Sel fin']]);
+    expect(asked).not.toContain('');
+  });
+  it('leaves a store without any out, and the others keep theirs; none anywhere is a doubt', () => {
+    const shown = [show(u, 'Sel', 'Sel régénérant'), show(inter, 'Sel régénérant', 'Sel de bain')];
+    expect(proposal(item('sel'), shown)).toMatchObject({ doubt: false, count: 3, references: [{ name: 'Sel', prices: [{ store: storeId(u) }] }] });
+    expect(proposal(item('sel'), [shown[1]!])).toEqual({ references: [], doubt: true, count: 2 });
   });
 });

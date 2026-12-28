@@ -2,7 +2,7 @@
 /* What the line of an article says in the list: its price where it costs the least, or what is missing to have one. No DOM and
  * no storage here, so it can be tested on its own. */
 import { itemSearches } from './items.js';
-import { needLabel, unitPrice } from './quantity.js';
+import { needLabel } from './quantity.js';
 import { searchKey } from './price-cache.js';
 import { basketTotals, better } from './totals.js';
 
@@ -17,18 +17,15 @@ import { basketTotals, better } from './totals.js';
  * `new` was never searched; `elsewhere` has no price in the chosen stores; `content` has one that cannot be counted before the visitor
  * says what a package holds; `unit` is sold in another unit than the quantity wanted, `unavailable` is not on sale.
  * @typedef {'priced' | 'choose' | 'none' | 'searching' | 'waiting' | 'new' | 'elsewhere' | 'content' | 'unit' | 'unavailable'} State */
-/** @typedef {{state: State, need: string, product: string, proposed: boolean, count: number, cents: number | null, store: Store | null, at: string}} Row */
+/** @typedef {{state: State, need: string, product: string, proposed: boolean, packs: number, count: number, cents: number | null, store: Store | null, at: string}} Row */
 
-/** Where an article costs the least: for the quantity wanted, otherwise by the kilogram, the litre or the piece when that compares.
+/** Where an article costs the least, as « Où acheter » counts it.
  * @param {Item} item @param {readonly Store[]} stores @returns {{store: Store, line: Line} | null} */
 export function cheapestLine(item, stores) {
-  const lines = basketTotals([item], stores).flatMap(({ store, lines: [line] }) => (line ? [{ store, line }] : []));
-  const each = lines.map(({ line }) => unitPrice(line.seen.unit)), [first] = each;
-  const compare = (!item.need || item.need.unit === 'pack') && !!first && each.every(by => by?.unit === first.unit);
-  /** @param {number} at */
-  const worth = at => { const by = each[at]; return compare && by ? by.price / by.per : lines[at].line.cents; };
-  const [best] = lines.map((one, at) => ({ one, worth: worth(at) })).sort((a, b) => a.worth - b.worth);
-  return best?.one ?? null;
+  /** @type {{store: Store, line: Line} | null} */
+  let low = null;
+  for (const { store, lines: [line] } of basketTotals([item], stores)) if (line && better(line, low?.line)) low = { store, line };
+  return low;
 }
 
 /** Why the products of an article have no price that counts: what tells the most among the stores. @param {Item} item @param {readonly Store[]} stores
@@ -40,13 +37,14 @@ function uncounted(item, stores) {
   return why?.why === 'content' || why?.why === 'unit' || why?.why === 'unavailable' ? why.why : 'elsewhere';
 }
 
-/** @param {Item} item @param {{stores: readonly Store[], found: ReadonlyMap<string, Found>, running: Running | null}} seen
+/** @param {Item} item @param {{stores: readonly Store[], found: {get: (id: string) => Found | undefined}, running: Running | null}} seen What was found is only asked for
+ * when there is no price to show: it takes some time to work out.
  * @returns {Row} */
 export function rowOf(item, { stores, found, running }) {
-  const best = cheapestLine(item, stores), known = found.get(item.id), need = item.need ? needLabel(item.need) : '';
+  const best = cheapestLine(item, stores), known = best ? undefined : found.get(item.id), need = item.need ? needLabel(item.need) : '';
   const asked = running ? itemSearches(item).map(searchKey).filter(key => running.queries.has(key)) : [];
   /** @param {State} state @returns {Row} */
-  const row = state => ({ state, need, product: best?.line.reference.name ?? '', proposed: !item.chosen && !!best, count: known?.count ?? 0,
+  const row = state => ({ state, need, product: best?.line.reference.name ?? '', proposed: !item.chosen && !!best, packs: best?.line.count ?? 0, count: known?.count ?? 0,
     cents: best?.line.cents ?? null, store: best?.store ?? null, at: best?.line.seen.at ?? '' });
   if (best) return row('priced');
   if (running && asked.includes(running.now)) return row('searching');

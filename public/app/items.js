@@ -274,9 +274,11 @@ function former(listRaw, basketRaw) {
 /**
  * The list that the former list and the former basket make together, for the first time this version opens. The items of the
  * list come first, in their order, each with the article it made in the basket: the one that has its identifier, otherwise the one
- * that has its name. Then the articles that were only in the basket, in theirs. What was ticked is a choice. What an article was
- * searched with, when it is not its name, becomes a word to try while there is room. Two articles of one name are one line: their
- * products go together.
+ * that has its name. What such an article was searched with, when it is not the name, becomes a word to try while there is room.
+ * Then the articles that were only in the basket, in theirs, under what they were searched with when it is known: the name of an
+ * article was a label of the visitor's own (« Pour dimanche »), that no shop is to be asked for. What was ticked is a choice.
+ * Two articles of one name are one line, with the products of both, unless they hold different products for different
+ * quantities: the second one is then named by its first product, when no line has that name.
  * @param {string | null} listRaw What `price-checker.list` holds. @param {string | null} basketRaw What `price-checker.basket` holds.
  * @returns {readonly Item[]}
  */
@@ -284,16 +286,30 @@ export function migrate(listRaw, basketRaw) {
   const { list, basket } = former(listRaw, basketRaw), ids = new Set(list.map(item => item.id));
   /** @type {Item[]} */
   const items = list.map(({ id, name, words }) => ({ id, name, words: ownWords(name, words), references: [], chosen: false }));
+  /** @param {string} name */
+  const called = name => items.findIndex(item => searchKey(item.name) === searchKey(name));
   // An identifier tells more than a name: the article that has the one of an item is the first to fill it.
   for (const article of [...basket.filter(({ id }) => ids.has(id)), ...basket.filter(({ id }) => !ids.has(id))]) {
-    const name = itemName(article.name) || itemName(article.search) || itemName(article.references[0]?.name ?? '');
-    let at = items.findIndex(item => item.id === article.id);
-    if (at < 0) at = items.findIndex(item => searchKey(item.name) === searchKey(name));
+    const made = itemName(article.references[0]?.name ?? '');
+    let name = itemName(article.name), at = items.findIndex(item => item.id === article.id);
+    if (at < 0) at = items.findIndex(item => ids.has(item.id) && searchKey(item.name) === searchKey(article.name));
+    if (at < 0) {
+      const searched = itemName(article.search);
+      name = (searchKey(searched) !== searchKey(name) && searched) || name || made;
+      at = called(name);
+    }
+    const twin = items[at];
+    // The same name, but neither the same products nor the same quantity: two things that the visitor told apart.
+    if (twin?.chosen && twin.id !== article.id && JSON.stringify(twin.need ?? null) !== JSON.stringify(article.need ?? null) &&
+        !article.references.some(({ id }) => twin.references.some(other => other.id === id)) && made && called(made) < 0) {
+      [name, at] = [made, -1];
+    }
     if (at < 0 && name && items.length < MAX_ITEMS) at = items.push({ id: article.id, name, words: [], references: [], chosen: false }) - 1;
     const item = items[at];
     if (!item) continue;
     const need = item.need ?? article.need;
-    items[at] = { ...item, words: ownWords(item.name, [...item.words, article.search]), ...(need && { need }),
+    const word = article.search || (item.name === made ? article.name : '');
+    items[at] = { ...item, words: ownWords(item.name, [...item.words, word]), ...(need && { need }),
       references: taken(item.references, [...item.references, ...article.references], true), chosen: true };
   }
   return items;

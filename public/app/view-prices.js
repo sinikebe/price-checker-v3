@@ -5,7 +5,7 @@ import { MAX_ITEMS, addItem, itemName } from './items.js';
 import { el } from './dom.js';
 import { searchKey } from './price-cache.js';
 import { PER, arrange } from './product-line.js';
-import { REFUSED, WHY, columnsOf, credit, found, onWidth, productList, progress, roomy, searching, steady, unanswered, write } from './product-list.js';
+import { WHY, columnsOf, credit, found, onWidth, productList, progress, roomy, searching, steady, unanswered, write } from './product-list.js';
 import { lookItem } from './session.js';
 import { ignoreSecondTap } from './steps-view.js';
 import { some } from './words.js';
@@ -18,7 +18,7 @@ export function make(session, go) {
   let placed = null;
   /** Whether the stores are still to ask, once they can be. */
   let wanted = false;
-  let sorting = '', enriched = '', refusal = '', said = '';
+  let sorting = '', enriched = '', refusal = '', said = '', reading = false;
 
   const back = el('a', { className: 'plain article-back', href: '/' }, '‹\u00a0Ma liste');
   const title = el('h1', { tabIndex: -1 }), lead = el('p', { className: 'lead' }), state = el('p', { className: 'lead' });
@@ -36,7 +36,6 @@ export function make(session, go) {
     const asked = words;
     wanted = false; refusal = '';
     const why = await session.search({ items: [item] });
-    if (why === 'extension' || why === 'extensions') { go('magasins'); return; }
     // The search of the list goes first: these prices are asked for when it ends.
     if (why === 'busy') wanted = true;
     if (asked === words) { refusal = WHY[why] ?? ''; update(); }
@@ -45,8 +44,8 @@ export function make(session, go) {
   stop.addEventListener('click', event => { ignoreSecondTap(event); wanted = false; session.stop(); title.focus({ preventScroll: true }); });
   add.addEventListener('click', () => {
     const id = crypto.randomUUID(), items = session.change(all => addItem(all, id, words));
-    if (items?.some(other => other.id === id)) { go(`article=${encodeURIComponent(id)}`); return; }
-    said = !items ? REFUSED : items.length >= MAX_ITEMS ? `La liste est limitée à ${MAX_ITEMS} articles.` : '';
+    if (items.some(other => other.id === id)) { go(`article=${encodeURIComponent(id)}`); return; }
+    said = items.length >= MAX_ITEMS ? `La liste est limitée à ${MAX_ITEMS} articles.` : '';
     update();
   });
 
@@ -74,7 +73,7 @@ export function make(session, go) {
     if (known) there.href = `#article=${encodeURIComponent(known.id)}`;
     for (const button of [add, there]) button.className = noStores ? 'secondary' : 'primary';
     stop.hidden = !busy;
-    again.hidden = busy || wanted || !todo || !!session.running;
+    again.hidden = busy || wanted || reading || !todo || !!session.running;
   };
   const update = () => {
     // The stores are asked as soon as nothing else is.
@@ -86,11 +85,17 @@ export function make(session, go) {
   return {
     element, bar, update,
     title: () => (words ? `Prix\u00a0: ${words}` : 'Voir des prix'),
-    open(param) {
+    open(param, from) {
       words = itemName(param); item = lookItem(words);
       placed = null; sorting = enriched = refusal = said = ''; list.fold();
-      // Nothing is asked twice in a day.
-      wanted = !!words && session.stores.length > 0 && session.todo([item]) > 0;
+      // Nothing is asked twice in a day, nor without the visitor asking: when the page is loaded on this address, a button waits.
+      const asked = words;
+      wanted = false; reading = !!words;
+      if (words) void session.read(item).then(() => {
+        if (asked !== words) return;
+        reading = false; wanted = from !== null && session.stores.length > 0 && session.todo([item]) > 0;
+        update();
+      });
       update();
     },
   };

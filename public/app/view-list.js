@@ -6,6 +6,7 @@ import { rowOf } from './item-row.js';
 import { MAX_ITEMS, MAX_NAME, addItem, itemName, pastedLines, putBackItem } from './items.js';
 import { searchError } from './product-search.js';
 import { age } from './price-age.js';
+import { freshness } from './freshness.js';
 import { shopNames } from './by-product.js';
 import { MAX_STORES } from './session.js';
 import { ignoreSecondTap } from './steps-view.js';
@@ -16,20 +17,19 @@ import { price as euros, some } from './words.js';
 /** @typedef {import('./items.js').Item} Item */
 /** @typedef {import('./item-row.js').Row} Row */
 
-const REFUSED = 'Votre navigateur a refusé l’enregistrement. La liste n’a pas changé.';
 /** Why nothing was asked of the stores. @type {Partial<Record<import('./session.js').Refusal, string>>} */
 const WHY = {
   busy: 'Une recherche est déjà en cours.', offline: 'Pas de connexion Internet\u00a0: les magasins ne peuvent pas répondre.',
   many: `Une recherche prend ${MAX_STORES} magasins au plus. Gardez-en moins dans «\u00a0Magasins\u00a0».`,
   nothing: 'Tous les prix sont déjà ceux d’aujourd’hui.', failed: 'L’extension n’a pas répondu. Réessayez.',
-  extension: 'L’extension ne répond pas.', extensions: 'Plusieurs extensions répondent. Gardez-en une seule.', stores: 'Choisissez d’abord un magasin.',
+  extension: 'L’extension ne répond pas. Ajoutez-la, ou rechargez cette page.', extensions: 'Plusieurs extensions répondent. Gardez-en une seule.', stores: 'Choisissez d’abord un magasin.',
 };
-/** What is put right in the place of the stores. */
-const THERE = ['extension', 'extensions', 'stores', 'many'];
+/** Where that is put right. @type {Partial<Record<import('./session.js').Refusal, [string, string]>>} */
+const THERE = { extension: ['/tester-extension', 'Ajouter l’extension'], stores: ['#magasins', 'Choisir mes magasins'], many: ['#magasins', 'Voir mes magasins'] };
 
-/** What a line says under the name of its article. @param {Row} row @param {string} store */
-function noteOf({ state, product, proposed, count }, store) {
-  if (state === 'priced') return `${product}${proposed ? ', proposé' : ''} · ${store}`;
+/** What a line says under the name of its article. @param {Row} row */
+function noteOf({ state, need, product, proposed, packs, count }) {
+  if (state === 'priced') return `${proposed ? 'Proposé\u00a0: ' : ''}${packs > 1 && !need ? `${packs} paquets de ` : ''}${product}`;
   if (state === 'choose') return count ? `${some(count, 'produit')} possible${count > 1 ? 's' : ''}` : 'Rien de sûr\u00a0: à vérifier';
   return { searching: 'Recherche en cours…', waiting: 'En attente', elsewhere: 'Pas de prix dans vos magasins', content: 'Contenu du paquet à préciser', unit: 'Vendu dans une autre unité', unavailable: 'Indisponible en ce moment', none: 'Rien trouvé', new: 'Pas encore de prix' }[state];
 }
@@ -45,7 +45,7 @@ export function make(session, go) {
   const rows = el('ul', { className: 'stack list-rows' }), aside = el('ul', { className: 'stack' });
   const where = el('p', {}), track = el('div', { className: 'list-track', ariaHidden: 'true' });
   const progress = el('div', { className: 'list-progress', tabIndex: -1, hidden: true }, where, track, session.steps.doing);
-  const said = el('span', {}), there = el('a', { href: '#magasins', textContent: 'Voir dans «\u00a0Magasins\u00a0»', hidden: true }), notice = el('p', { className: 'hint' }, said, ' ', there);
+  const said = el('span', {}), there = el('a', { className: 'plain', hidden: true }), notice = el('p', { className: 'hint' }, said, ' ', there);
   const example = el('div', { className: 'card list-example', hidden: true });
   where.setAttribute('role', 'status'); notice.setAttribute('role', 'status');
   for (const list of [rows, aside]) list.setAttribute('role', 'list');
@@ -90,7 +90,6 @@ export function make(session, go) {
     const lines = /[\r\n]/.test(raw.trim()) ? pastedLines(raw) : [], many = lines.length > 1, known = new Set(session.items.map(({ id }) => id));
     const list = session.change(all => (many ? lines : [raw]).reduce((next, line) => addItem(next, crypto.randomUUID(), line), all));
     input.focus();
-    if (!list) { say(REFUSED); return; }
     const news = list.filter(({ id }) => !known.has(id)), words = itemName(raw);
     if (many) {
       session.removed = null; pasted = news.length ? news : null;
@@ -105,11 +104,11 @@ export function make(session, go) {
     const gone = session.removed, paste = pasted;
     if (paste) {
       // Not what was changed since, here or in another tab.
-      const list = session.change(all => all.filter(item => !paste.some(({ id, name }) => id === item.id && name === item.name && !item.words.length && !item.chosen)));
-      say(list ? 'Ajout annulé.' : REFUSED); input.focus();
+      session.change(all => all.filter(item => !paste.some(({ id, name }) => id === item.id && name === item.name && !item.words.length && !item.chosen)));
+      say('Ajout annulé.'); input.focus();
     } else if (gone) {
-      const list = session.change(all => putBackItem(all, gone.item, gone.at)), back = list?.some(({ id }) => id === gone.item.id);
-      say(!list ? REFUSED : back ? `«\u00a0${gone.item.name}\u00a0» rétabli.` : `«\u00a0${gone.item.name}\u00a0» n’a pas pu être rétabli\u00a0: la liste est pleine, ou un article porte ce nom.`);
+      const list = session.change(all => putBackItem(all, gone.item, gone.at)), back = list.some(({ id }) => id === gone.item.id);
+      say(back ? `«\u00a0${gone.item.name}\u00a0» rétabli.` : `«\u00a0${gone.item.name}\u00a0» n’a pas pu être rétabli\u00a0: la liste est pleine, ou un article porte ce nom.`);
       (back ? link(gone.item.id) ?? input : input).focus();
     }
   };
@@ -125,7 +124,7 @@ export function make(session, go) {
   /** @param {{items?: readonly Item[], stores?: readonly import('./stores.js').Store[]}} [what] */
   const ask = async what => {
     // What is missing is asked for where it is given, and the list waits.
-    if (!session.stores.length || ['extension', 'extensions'].includes(await session.search(what))) go('magasins');
+    if (!session.stores.length) go('magasins'); else await session.search(what);
   };
   search.addEventListener('click', event => { ignoreSecondTap(event); void ask(); });
   stop.addEventListener('click', event => { ignoreSecondTap(event); session.stop(); });
@@ -158,27 +157,32 @@ export function make(session, go) {
     const { items, stores, running, ended, reasons } = session, empty = !items.length, held = bar.contains(document.activeElement) ? document.activeElement : null;
     const names = shopNames(stores), seen = new Map(items.map(item => [item.id, rowOf(item, session)])), all = [...seen.values()];
     title.textContent = empty ? 'Où vos courses coûtent-elles le moins cher\u00a0?' : 'Ma liste';
-    lead.textContent = empty ? 'Écrivez votre liste. Les prix viennent de vos magasins.' : `${some(items.length, 'article')} · ${stores.length ? some(stores.length, 'magasin') : 'aucun magasin choisi'}`;
+    // How old the prices are, once for all of them: the oldest one tells.
+    const oldest = all.map(({ at }) => at).filter(Boolean).sort()[0];
+    lead.textContent = empty ? 'Écrivez votre liste. Les prix viennent de vos magasins.' : `${some(items.length, 'article')} · ${stores.length ? some(stores.length, 'magasin') : 'aucun magasin choisi'}${oldest && freshness(oldest).level !== 'today' ? ` · prix d${/^[aeiouh]/.test(freshness(oldest).label) ? '’' : 'e '}${freshness(oldest).label}` : ''}`;
     name.textContent = empty ? 'Premier article' : 'Ajouter un article';
     input.placeholder = empty ? 'Par exemple\u00a0: œufs' : 'Lait, pâtes…';
     add.hidden = empty; start.hidden = show.hidden = !empty; if (!empty) example.hidden = true;
 
     const lines = new Map(items.map(item => {
       const row = /** @type {Row} */ (seen.get(item.id)), store = row.store ? names.get(storeId(row.store))?.name ?? row.store.name : '';
-      const note = session.recalled || row.state !== 'new' ? noteOf(row, store) : '';
+      const note = session.recalled || row.state !== 'new' ? noteOf(row) : '';
       const price = row.cents !== null ? euros(row.cents) : row.state === 'choose' ? 'Choisir' : row.state === 'content' ? 'Préciser' : ['none', 'unit', 'unavailable'].includes(row.state) ? 'Changer' : '';
-      const said = JSON.stringify([item.name, row.need, note, price, row.at.slice(0, 10), new Date().toDateString()]);
+      const said = JSON.stringify([item.name, row.need, note, price, store, row.at.slice(0, 10), new Date().toDateString()]);
       return [item.id, keep(drawn, item.id, said, () => {
         const line = el('a', { className: 'row', href: `#article=${encodeURIComponent(item.id)}` },
           el('span', { className: 'row-main' }, el('span', { className: 'row-name' }, item.name, ...(row.need ? [' ', el('small', { textContent: row.need })] : [])),
-            el('span', { className: 'row-note' }, note, ...(row.at && age(row.at).dataset.level !== 'today' ? [' ', age(row.at)] : []))),
-          el('span', { className: 'row-price', textContent: price }));
+            el('span', { className: 'row-note' }, ...(row.at && age(row.at).dataset.level !== 'today' ? [age(row.at), ' · '] : []), note)),
+          el('span', { className: 'row-price' }, price, ...(store ? [' ', el('small', { textContent: store })] : [])));
         return line;
       })];
     }));
     drawn = lines;
     place(rows, [...lines.values()].map(({ node }) => node));
-    for (const [id, { node }] of lines) node.firstElementChild?.toggleAttribute('aria-current', location.hash === `#article=${encodeURIComponent(id)}`);
+    for (const [id, { node }] of lines) {
+      // The article that stands beside the list, on a wide window.
+      if (element.closest('main')?.dataset.article === id) node.firstElementChild?.setAttribute('aria-current', 'true'); else node.firstElementChild?.removeAttribute('aria-current');
+    }
 
     // The search: which store, out of how many, and what waits for the visitor.
     progress.hidden = !running; stop.hidden = !running;
@@ -194,14 +198,16 @@ export function make(session, go) {
     })]));
     place(aside, [...failed.values()].map(({ node }) => node));
     aside.hidden = !missing.length;
-    const refused = running ? '' : WHY[session.refusal] ?? '', done = running ? '' : refused || (ended?.stopped ? 'Recherche arrêtée. Les prix déjà trouvés sont gardés.' : ended && !missing.length ? 'Recherche terminée.' : '') || (session.refused ? 'Votre navigateur refuse d’enregistrer les prix\u00a0: ils partiront avec cette page.' : '');
+    const refused = running ? '' : WHY[session.refusal] ?? '', done = running ? '' : refused || (session.refused ? 'Votre navigateur n’enregistre rien ici\u00a0: votre liste partira avec cette page.' : '') || (ended?.stopped ? 'Recherche arrêtée. Les prix déjà trouvés sont gardés.' : ended && !missing.length ? 'Recherche terminée.' : '');
     if (said.textContent !== done) said.textContent = done;
-    there.hidden = !refused || !THERE.includes(session.refusal); notice.hidden = !done;
+    const way = refused ? THERE[session.refusal] : undefined;
+    there.hidden = !way; if (way) [there.href, there.textContent] = way;
+    notice.hidden = !done; notice.className = way || refused ? 'card warn' : 'hint';
 
     // One main action: ask for the prices that are missing, otherwise see the answer.
     const priced = all.filter(({ state }) => state === 'priced').length, todo = !stores.length || session.todo() > 0;
     search.hidden = empty || !!running || !todo;
-    search.textContent = priced && all.every(({ state }) => state === 'priced' || state === 'choose' || state === 'none') ? 'Mettre à jour les prix' : 'Chercher les prix';
+    search.textContent = priced ? 'Mettre à jour les prix' : 'Chercher les prix';
     answer.hidden = empty || !!running || !priced;
     answer.className = `${todo ? 'secondary' : 'primary'} list-answer`;
     typing(); tellGone();
@@ -215,7 +221,7 @@ export function make(session, go) {
     open(_, from) {
       update();
       // Back from an article: on its line.
-      return from.startsWith('article=') ? [...drawn.keys()].filter(id => from.slice(8) === encodeURIComponent(id)).map(link)[0] : null;
+      return from?.startsWith('article=') ? [...drawn.keys()].filter(id => from.slice(8) === encodeURIComponent(id)).map(link)[0] : null;
     },
   };
 }

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../public/app/items.js';
+import { cheapestLine } from '../public/app/item-row.js';
 import { notes, outcomes } from '../public/app/outcomes.js';
 import type { Need } from '../public/app/quantity.js';
 import type { Reference, SeenPrice } from '../public/app/selection.js';
+import { plan } from '../public/app/shopping.js';
 import { storeId, type Store } from '../public/app/stores.js';
 
 // Invented stores, products and prices.
@@ -32,6 +34,18 @@ describe('the ways to buy the list', () => {
     expect(others.map(({ store, lines, cents }) => [store.key, lines.length, cents])).toEqual([['b', 1, 100]]);
     // Two stores have no more articles than the best one, and cost less.
     expect([keys(pair?.stores ?? []), pair?.split.count, pair?.split.cents, pair?.versus]).toEqual(['ab', 2, 500, { saving: 200, same: 2, more: 0, fewer: 0, about: false }]);
+  });
+
+  it('does not take a small package for the cheapest store, in the answer as in the line of the list and the shopping', () => {
+    const tube = reference([seen(a, 0.92, { unit: '5,26 €/kg' })], '175 g'), pot = reference([seen(b, 1.25, { unit: '2,66 €/kg' })], '470 g'), mayonnaise = item('Mayonnaise', [], { references: [tube, pot] });
+    const { best, others, pair } = outcomes([mayonnaise], [a, b], none);
+    expect([best?.store.key, best?.cents, best?.lines[0]?.count, pair]).toEqual(['b', 125, 1, null]);
+    // As much of the tube: three of them.
+    expect(others.map(({ store, cents, lines }) => [store.key, cents, lines[0]?.count])).toEqual([['a', 276, 3]]);
+    expect(cheapestLine(mayonnaise, [a, b])).toMatchObject({ store: b, line: { cents: 125 } });
+    expect(plan([mayonnaise], [a], [a, b]).trips).toMatchObject([{ lines: [{ count: 3 }], cents: 276 }]);
+    // With a quantity, what is really paid: three pots for a kilogram, or six tubes.
+    expect(outcomes([{ ...mayonnaise, need: { amount: 1000, unit: 'g' } }], [a, b], none).totals.map(({ store, cents }) => [store.key, cents])).toEqual([['b', 375], ['a', 552]]);
   });
 
   it('has no other way with a single store, nor when a second store brings nothing', () => {
@@ -100,8 +114,8 @@ describe('what is said under the answer', () => {
   it('counts the products only proposed and the articles without a quantity, among those that have a price', () => {
     const list = [item('Lait', [seen(a, 1)], { chosen: false }), item('Riz', [seen(a, 2, { catalogue: true })], { need: { amount: 2, unit: 'pack' } }),
       item('Thé', [seen(a, 3)], { chosen: false }), item('Sel', [], { chosen: false })];
-    expect(notes(list, outcomes(list, [a], none))).toEqual({ proposed: 2, first: 'Lait', packages: 2, about: false, catalogue: true });
+    expect(notes(list, outcomes(list, [a], none))).toEqual({ proposed: 2, first: 'Lait', packages: 2, bare: 'Lait', about: false, catalogue: true });
     const chosen = [item('Riz', [seen(a, 2)], { need: { amount: 500, unit: 'g' } })];
-    expect(notes(chosen, outcomes(chosen, [a], none))).toEqual({ proposed: 0, first: '', packages: 0, about: false, catalogue: false });
+    expect(notes(chosen, outcomes(chosen, [a], none))).toEqual({ proposed: 0, first: '', packages: 0, bare: '', about: false, catalogue: false });
   });
 });

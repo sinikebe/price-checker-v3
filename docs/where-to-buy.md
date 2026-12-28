@@ -20,9 +20,9 @@ pas une commande.
 Un article peut avoir une quantité voulue. Elle se donne dans l’article : un nombre, et une unité parmi paquets, g, kg, ml, l et
 pièces.
 
-- **Sans quantité : un paquet.** Rien n’est calculé ni demandé. « Où acheter » le rappelle : « 2 articles sans quantité : un
-  paquet chacun. »
-- **En paquets**, de 1 à 99 : ce nombre de paquets, quoi qu’ils contiennent. Rien n’a besoin d’être lu sur l’emballage.
+- **Sans quantité : un paquet, ou l’équivalent.** Rien n’est demandé. « Où acheter » le rappelle : « 2 articles sans quantité :
+  comptés pour un paquet, ou l’équivalent. »
+- **En paquets**, de 1 à 99 : ce nombre de paquets, ou l’équivalent là où ils sont d’une autre taille.
 - **En poids, en volume ou en pièces** : un nombre entier, de 1 à 1 000 000 g ou ml, ou de 1 à 999 pièces. « 1,5 » en kg vaut
   1 500 g. Une unité écrite après le nombre (« 2 kg ») passe avant celle de la liste. Chaque prix donne alors le nombre de
   paquets à acheter et ce qui sera payé.
@@ -65,15 +65,17 @@ Limites :
 Pour chaque magasin choisi, `basketTotals` compte chaque article une fois, avec un de ses produits.
 
 - **Avec un poids, un volume ou des pièces** : le produit qui coûte le moins à payer, paquets entiers.
-- **Sans quantité, ou en paquets** : le produit le moins cher au kilo, au litre ou à la pièce, quand tous ceux du magasin le
-  disent dans la même unité. Sinon, le paquet le moins cher. Le plus gros paquet n’est donc pas pris pour le plus cher.
+- **Sans quantité, ou en paquets** : le paquet visé est celui qui coûte le moins pour ce qu’il contient, tous magasins
+  confondus. Chaque magasin est compté pour à peu près autant, avec son produit le moins cher au kilo, au litre ou à la pièce :
+  deux paquets de 500 g en face d’un kilo, un pot de 450 g en face d’un pot de 470 g. Un petit paquet n’est donc pas pris pour
+  une bonne affaire. Si un magasin n’a aucun produit comparable, chacun est compté pour son paquet le moins cher.
 - **À prix égal**, le prix vu le plus récemment. Les sommes sont faites en centimes.
 - **Un contenu « environ »** donne un total « environ ».
 - **Un article non compté est nommé avec sa raison** : pas encore de prix, prix d’une autre adresse de livraison,
   indisponible, vendu dans une autre unité que la quantité, contenu du paquet à préciser. Un article n’est écarté que si aucun
   de ses produits ne peut compter.
 - **Ce que vaut un prix.** Un prix gardé pour un magasin qui n’est plus choisi ne compte pas. Un prix de livraison ne compte
-  que pour la commune où il a été vu. Un prix du catalogue Intermarché compte, avec « mode à confirmer ».
+  que pour la commune où il a été vu. Un prix du catalogue Intermarché compte, avec la mention « à vérifier ».
 - **Un prix compte sans limite d’âge.** La réponse écrit l’âge du plus ancien prix qu’elle compte ; chaque prix déplié a le sien.
 - **Les produits proposés comptent** comme les produits choisis. L’écran dit combien il y en a et mène au premier.
 - **Non compris** : frais de livraison, minimum de commande et cartes de fidélité. L’écran le dit.
@@ -152,6 +154,6 @@ chaque magasin de la façon choisie.
 ## Limites
 
 - Les totaux valent ce que valent les prix trouvés : un prix ancien compte, son âge est écrit.
-- Sans quantité, deux magasins peuvent être comparés sur des paquets de tailles différentes.
+- Sans quantité, « autant » est arrondi au nombre de paquets le plus proche : l’écart peut atteindre un tiers.
 - Une ligne de la liste dont le produit attend un contenu n’a pas de prix : elle manque dans tous les totaux.
 - Le site ne connaît ni les créneaux, ni les frais, ni les stocks au moment de l’achat.

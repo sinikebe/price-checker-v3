@@ -38,9 +38,9 @@ export function naming(stores) {
   return store => stores.filter(({ name }) => name === store.name).length < 2 ? store.name : `${store.name} (${`${modeName[store.channel]} ${areaOf(store)}`.trim()})`;
 }
 
-/** What is bought for an article: the product and, for a quantity wanted, how many packages. @param {Line} line */
+/** What is bought for an article: the product and how many packages, unless it is one that nobody asked to count. @param {Line} line */
 export function productLabel({ article, reference, content, count }) {
-  const packs = !article.need ? '' : `${some(count, 'paquet')}${content?.milli && article.need.unit !== 'pack' ? ` (${content.about ? 'environ ' : ''}${amountLabel(count * content.milli, content.unit)})` : ''}`;
+  const packs = !article.need && count === 1 ? '' : `${some(count, 'paquet')}${content?.milli && (count > 1 || article.need?.unit !== 'pack') ? ` (${content.about ? 'environ ' : ''}${amountLabel(count * content.milli, content.unit)})` : ''}`;
   return { product: [reference.name, reference.quantity].filter(Boolean).join(', '), packs };
 }
 
@@ -102,6 +102,7 @@ function wayRow(first) {
   details.addEventListener('toggle', () => { if (details.open) draw?.(); });
   return {
     element, summary,
+    words: () => [name, cost, note].map(part => part.textContent).filter(Boolean).join(', '),
     /** @param {{title: string, note: string, cost: string, warn: boolean, trips: readonly Trip[], missing: readonly Left[], name: (store: Store) => string, action: string}} way */
     show({ title, note: words, cost: sum, warn, trips, missing, name: call, action }) {
       put(name, title); put(note, words); put(cost, sum);
@@ -152,9 +153,9 @@ export function make(session, go) {
   const rows = el('ul', { className: 'stack where-rows' });
   rows.setAttribute('role', 'list');
   const others = el('button', { type: 'button', className: 'plain', hidden: true });
-  const proposed = el('span', {}), check = el('a', { className: 'where-check' });
-  const hints = { proposed: el('p', { className: 'hint' }, proposed, check), packages: el('p', { className: 'hint' }), about: el('p', { className: 'hint', textContent: '«\u00a0Environ\u00a0»\u00a0: le poids d’un paquet est approximatif.' }),
-    catalogue: el('p', { className: 'hint', textContent: 'Mode à confirmer\u00a0: un prix peut changer entre drive et livraison.' }), costs: el('p', { className: 'hint', textContent: 'Hors livraison, minimum de commande et cartes de fidélité.' }) };
+  const proposed = el('span', {}), check = el('a', { className: 'where-check' }), packages = el('span', {}), need = el('a', { className: 'where-check' });
+  const hints = { proposed: el('p', { className: 'hint' }, proposed, check), packages: el('p', { className: 'hint' }, packages, need), about: el('p', { className: 'hint', textContent: '«\u00a0Environ\u00a0»\u00a0: le poids d’un paquet est approximatif.' }),
+    catalogue: el('p', { className: 'hint', textContent: 'Prix «\u00a0à vérifier\u00a0»\u00a0: il peut changer une fois le retrait ou la livraison choisi.' }), costs: el('p', { className: 'hint', textContent: 'Hors livraison, minimum de commande et cartes de fidélité.' }) };
   const foot = el('div', { className: 'where-notes', hidden: true }, ...Object.values(hints));
   const element = el('div', {}, title, said, card, ownDetails, rows, others, foot);
 
@@ -175,12 +176,17 @@ export function make(session, go) {
   let bare = new Map();
   let all = false, made = 0;
 
+  /** What unticking a store comes to is far from the box: it is read out. */
+  const sum = el('p', { className: 'unseen' });
+  sum.setAttribute('role', 'status');
+  element.append(sum);
   /** @param {string} id @param {boolean} on */
   const tick = (id, on) => {
     const unticked = new Set(untickedStores()), box = ticks.get(id)?.box, top = box?.getBoundingClientRect().top ?? 0;
     if (on) unticked.delete(id); else unticked.add(id);
     keepUnticked(unticked);
     update();
+    put(sum, splitRow.words());
     // What is above may have changed height: the box stays where it was pressed.
     const moved = (box?.getBoundingClientRect().top ?? 0) - top, column = element.closest('main[data-columns] .view');
     if (moved && column) column.scrollTop += moved; else if (moved) scrollBy({ top: moved, behavior: 'instant' });
@@ -225,7 +231,8 @@ export function make(session, go) {
     if (best) {
       const lacking = best.missing.map(({ article }) => `«\u00a0${article.name}\u00a0»`);
       put(where, `Tout chez ${name(best.store)}`); put(total, price(best.cents, best.about));
-      put(cover, `${coverageLabel(best)}${lacking.length ? `, sans ${lacking.length > 2 ? `${lacking[0]} ni ${lacking.length - 1} autres` : lacking.join(' ni ')}` : ''} · `);
+      const bare = best.lines.filter(({ article }) => !article.need).length;
+      put(cover, `${coverageLabel(best)}${bare ? `, dont ${bare} sans quantité` : ''}${lacking.length ? `, sans ${lacking.length > 2 ? `${lacking[0]} ni ${lacking.length - 1} autres` : lacking.join(' ni ')}` : ''} · `);
       const old = running ? 'provisoire' : age(best.oldest);
       if (fresh.textContent !== (typeof old === 'string' ? old : old.textContent)) fresh.replaceChildren(old);
       courses.href = coursesRoute([best.store]);
@@ -236,7 +243,8 @@ export function make(session, go) {
       for (const { article, why } of without) {
         const key = `article ${article.id}`, row = bareOf(key, () => el('a', { className: 'row warn' }));
         /** @type {HTMLAnchorElement} */ (row.element.firstElementChild).href = `#article=${encodeURIComponent(article.id)}`;
-        put(row.name, article.name); put(row.note, capital(REASONS[why]));
+        const known = why === 'unseen' ? session.found.get(article.id) : undefined;
+        put(row.name, article.name); put(row.note, known ? (known.products ? 'Produit à choisir' : 'Rien trouvé') : capital(REASONS[why]));
         nextBare.set(key, row); lines.push(row.element);
       }
       if (best.missing.length > 3) {
@@ -306,7 +314,8 @@ export function make(session, go) {
     const told = notes(items, result);
     put(proposed, told.proposed > 1 ? `${told.proposed} produits sont proposés par le site. ` : 'Un produit est proposé par le site. ');
     put(check, told.proposed > 1 ? 'Vérifiez-les.' : 'Vérifiez-le.'); check.href = `#article=${encodeURIComponent(told.first)}`;
-    put(hints.packages, told.packages > 1 ? `${told.packages} articles sans quantité\u00a0: un paquet chacun.` : 'Un article sans quantité\u00a0: un paquet.');
+    put(packages, told.packages > 1 ? `${told.packages} articles sans quantité\u00a0: comptés pour un paquet, ou l’équivalent. ` : 'Un article sans quantité\u00a0: compté pour un paquet, ou l’équivalent. ');
+    put(need, told.packages > 1 ? 'Indiquer les quantités' : 'Indiquer la quantité'); need.href = `#article=${encodeURIComponent(told.bare)}`;
     hints.proposed.hidden = !told.proposed; hints.packages.hidden = !told.packages; hints.about.hidden = !told.about; hints.catalogue.hidden = !told.catalogue;
   };
   return { element, bar, title: () => 'Où acheter', open() { update(); }, update };

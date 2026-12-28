@@ -2,7 +2,7 @@
 /* What the whole list costs in each chosen store, with the prices already read while searching. An article that
  * cannot be counted there is named: never zero, never an estimate. No DOM and no storage here, so it can be tested
  * on its own. */
-import { contentOf, packagesFor, unitPrice } from './quantity.js';
+import { UNITS, contentOf, packagesFor } from './quantity.js';
 import { areaOf, storeId } from './stores.js';
 
 /** What is counted: a line of the list, with the quantity wanted, when the visitor said one, and the products that suit it. An
@@ -20,8 +20,9 @@ const WHY = /** @type {const} */ (['unseen', 'area', 'unavailable', 'unit', 'con
 
 /** What is bought for an article in one store: `count` packages of one of its products, that cost `cents` together. For a
  * weight, a volume or a number of pieces, it is the product that costs the least to pay, and `content` is what one package holds.
- * Without a quantity, or for a number of packages, it is the one that costs the least for a kilogram, a litre or a piece when all
- * those on sale there compare, otherwise the cheapest package.
+ * Without a quantity, or for a number of packages, the stores have to be compared for as much: a small package is not a cheaper
+ * one. The product that costs the least for a kilogram, a litre or a piece, whatever the store, is the package that is meant, and
+ * each store is counted for about what it holds (`meantBy`). Where that cannot be said, it is the cheapest package of each store.
  * @typedef {{article: Article, reference: Reference, seen: SeenPrice, content: Content | null, count: number, cents: number}} Line */
 /** An article that is not counted, and what was seen of it there, if anything.
  * @typedef {{article: Article, why: Why, seen: SeenPrice | null}} Missing */
@@ -40,19 +41,35 @@ export function better(now, before) {
   return 'why' in before || (before.cents - now.cents || later) > 0;
 }
 
-/** What a store asks for a kilogram, a litre or a piece of each of these products, when it says so of all of them and in one
- * unit: only then do they compare. @param {readonly Line[]} lines @returns {Map<Line, number> | null} */
-function perUnit(lines) {
-  /** @type {Map<Line, number>} */
-  const worth = new Map();
-  let unit = '';
-  for (const line of lines) {
-    const by = unitPrice(line.seen.unit);
-    if (!by || (unit && by.unit !== unit)) return null;
-    unit = by.unit;
-    worth.set(line, by.price / by.per);
+/** A price that counts: one of a chosen store, for its delivery area, of a product on sale. @typedef {{reference: Reference, seen: SeenPrice}} Offer */
+
+/**
+ * The package that is meant when no quantity is given: of all those on sale in the chosen stores, the one that costs the least for
+ * what it holds. Null when one of the stores has no product whose content is certain in the same unit: nothing is compared then.
+ * @param {readonly Offer[]} offers @returns {{milli: number, contents: Map<Reference, Content>} | null}
+ */
+function meantBy(offers) {
+  const stores = new Set(offers.map(({ seen }) => seen.store));
+  for (const unit of UNITS) {
+    /** @type {Map<Reference, Content>} */
+    const contents = new Map();
+    for (const { reference } of offers) if (!contents.has(reference)) {
+      const content = contentOf(reference, unit);
+      // What a store asks for a kilogram tells about what a package holds, which is enough to compare. The packages counted are
+      // whole and their price is certain: nothing is « about » here.
+      contents.set(reference, { ...content, milli: content.milli ?? content.estimate, about: false });
+    }
+    const sure = offers.filter(({ reference, seen }) => { const content = contents.get(reference); return !!content?.milli && !content.disputed.has(seen.store); });
+    if (new Set(sure.map(({ seen }) => seen.store)).size < stores.size) continue;
+    let milli = 0, low = Infinity;
+    for (const { reference, seen } of sure) {
+      const holds = contents.get(reference)?.milli ?? 0, worth = (seen.price ?? 0) / holds;
+      // At the same price for a kilogram, the smaller package: nobody asked for much.
+      if (worth < low || (worth === low && holds < milli)) [milli, low] = [holds, worth];
+    }
+    return { milli, contents };
   }
-  return worth;
+  return null;
 }
 
 /**
@@ -60,39 +77,41 @@ function perUnit(lines) {
  * @param {Article} article @param {ReadonlyMap<string, Store>} stores By identity. A price of any other store is left alone.
  */
 function pricesOf(article, stores) {
-  const { need } = article, wanted = need && need.unit !== 'pack' ? { amount: need.amount, unit: need.unit } : null, count = need?.unit === 'pack' ? need.amount : 1;
+  const { need } = article, wanted = need && need.unit !== 'pack' ? { amount: need.amount, unit: need.unit } : null, packs = need?.unit === 'pack' ? need.amount : 1;
   /** @type {Map<string, Line | Missing>} */
   const found = new Map();
-  /** Packages that are not compared by what is paid alone. @type {Map<string, Line[]>} */
-  const packages = new Map();
+  /** @type {Offer[]} */
+  const offers = [];
+  /** @param {Line | Missing} now @param {SeenPrice} seen */
+  const keep = (now, seen) => { if (better(now, found.get(seen.store))) found.set(seen.store, now); };
   for (const reference of article.references) {
     /** Read once for all the stores. @type {Content | null} */
     let content = null;
     for (const seen of reference.prices) {
       const store = stores.get(seen.store);
       if (!store) continue;
-      /** @type {Line | Missing} */
-      let now;
       // A retailer may name all its delivery areas alike: the price of one says nothing of another.
-      if (seen.area !== areaOf(store)) now = { article, why: 'area', seen };
-      else if (seen.price === null) now = { article, why: 'unavailable', seen };
-      else if (!wanted) {
-        now = { article, reference, seen, content: null, count, cents: count * Math.round(seen.price * 100) };
-        packages.set(seen.store, [...packages.get(seen.store) ?? [], now]);
-      } else {
+      if (seen.area !== areaOf(store)) keep({ article, why: 'area', seen }, seen);
+      else if (seen.price === null) keep({ article, why: 'unavailable', seen }, seen);
+      else if (!wanted) offers.push({ reference, seen });
+      else {
         content ??= contentOf(reference, wanted.unit);
         const bought = packagesFor(wanted, content, seen);
-        now = bought ? { article, reference, seen, content, count: bought.count, cents: bought.cents } : { article, why: content.other ? 'unit' : 'content', seen };
+        keep(bought ? { article, reference, seen, content, count: bought.count, cents: bought.cents } : { article, why: content.other ? 'unit' : 'content', seen }, seen);
       }
-      if (better(now, found.get(seen.store))) found.set(seen.store, now);
     }
   }
-  // The largest package is not the dearest product: what a kilogram costs tells, when every product says it.
-  for (const [store, lines] of packages) {
-    const worth = lines.length > 1 ? perUnit(lines) : null;
-    if (!worth) continue;
-    const [first] = [...lines].sort((a, b) => (worth.get(a) ?? 0) - (worth.get(b) ?? 0) || a.cents - b.cents || Date.parse(b.seen.at) - Date.parse(a.seen.at));
-    if (first) found.set(store, first);
+  const meant = meantBy(offers);
+  /** In each store, the product that costs the least for what it holds. @type {Map<string, number>} */
+  const low = new Map();
+  for (const { reference, seen } of offers) {
+    const cents = Math.round((seen.price ?? 0) * 100), content = meant?.contents.get(reference) ?? null, holds = content?.milli && !content.disputed.has(seen.store) ? content.milli : 0;
+    if (!meant) { keep({ article, reference, seen, content: null, count: packs, cents: packs * cents }, seen); continue; }
+    if (!holds || cents / holds > (low.get(seen.store) ?? Infinity)) continue;
+    // About as much as what is meant: 450 g stand for 470 g, and two packages of 500 g for one of a kilogram.
+    const count = Math.max(1, Math.round(packs * meant.milli / holds)), line = { article, reference, seen, content, count, cents: count * cents }, before = found.get(seen.store);
+    if (cents / holds < (low.get(seen.store) ?? Infinity) || better(line, before)) found.set(seen.store, line);
+    low.set(seen.store, cents / holds);
   }
   return found;
 }

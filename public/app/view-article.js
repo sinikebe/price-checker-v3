@@ -4,7 +4,7 @@
 import { el, place } from './dom.js';
 import { MAX_NAME, MAX_WORDS, addWord, choose, itemName, itemWord, named, removeItem, removeWord, renameItem, setHolds, setNeed } from './items.js';
 import { CHOICES, CHOICE_NAME, PER, arrange, asReferences, following, needFields, referenceLine, typedNeed } from './product-line.js';
-import { REFUSED, WHY, columnsOf, credit, found, onWidth, productList, progress, roomy, searching, steady, unanswered, write } from './product-list.js';
+import { WHY, columnsOf, credit, found, onWidth, productList, progress, roomy, searching, steady, unanswered, write } from './product-list.js';
 import { amountLabel, contentOf, toAsk, typedAmount } from './quantity.js';
 import { MAX_REFERENCES } from './selection.js';
 import { ignoreSecondTap } from './steps-view.js';
@@ -25,7 +25,7 @@ const role = (node, role) => { node.setAttribute('role', role); return node; };
 /**
  * What one package of a ticked product holds, when the quantity wanted needs it and the stores do not say it clearly: one question.
  * Once answered, the answer stays in a line, and can be corrected.
- * @param {Unit} unit @param {(amount: number | null) => boolean} save Null goes back to what the stores write. False when it was refused.
+ * @param {Unit} unit @param {(amount: number | null) => void} save Null goes back to what the stores write.
  */
 function holdsLine(unit, save) {
   const id = `article-holds-${++questions}`;
@@ -44,7 +44,7 @@ function holdsLine(unit, save) {
     const { amount, refusal } = typedAmount(input.value, unit);
     if (refusal || (amount === null && !content?.said)) { write(status, refusal || 'Écrivez un nombre.'); input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
     input.removeAttribute('aria-invalid');
-    if (!save(amount)) { write(status, REFUSED); return; }
+    save(amount);
     write(status, ''); editing = false; refocus = true; filled = '\u0000';
   });
   change.addEventListener('click', () => { editing = true; filled = '\u0000'; if (content) show('', content); input.focus(); input.select(); });
@@ -85,7 +85,9 @@ export function make(session, go) {
   const back = el('a', { className: 'plain article-back', href: '/' }, '‹\u00a0Ma liste');
   const title = el('h1', { tabIndex: -1 }), lead = el('p', { className: 'lead' }), state = role(el('p', { className: 'lead' }), 'status');
   const missing = el('button', { type: 'button', className: 'plain', textContent: 'Chercher les prix manquants', hidden: true });
-  const top = el('div', { className: 'article-top' }, lead, state, missing);
+  /** One tap for who is happy with what the site proposes. */
+  const accept = el('button', { type: 'button', className: 'plain', textContent: 'Garder ce qui est proposé', hidden: true });
+  const top = el('div', { className: 'article-top' }, lead, state, accept, missing);
 
   const amount = el('input', { id: 'article-amount', type: 'text', inputMode: 'decimal', autocomplete: 'off', enterKeyHint: 'done', maxLength: 12 });
   const unit = el('select', { id: 'article-unit' }, ...CHOICES.map(value => el('option', { value, textContent: CHOICE_NAME[value] })));
@@ -132,7 +134,7 @@ export function make(session, go) {
     if (!session.stores.length) { go('magasins'); return; }
     const why = await session.search({ items: [item] });
     // What is missing is given where the stores are chosen.
-    if (why === 'extension' || why === 'extensions' || why === 'stores') { go('magasins'); return; }
+    if (why === 'stores') { go('magasins'); return; }
     if (id === item.id) { refusal = WHY[why] ?? ''; update(); }
   };
   for (const button of [search, missing]) button.addEventListener('click', event => {
@@ -161,7 +163,7 @@ export function make(session, go) {
     const { need: wanted, choice, refusal: why, same } = typed(item);
     if (why) { sayNeed(why, true); return; }
     chosen = choice;
-    if (!same && !session.change(items => setNeed(items, item.id, wanted))) { sayNeed(REFUSED, true); return; }
+    if (!same) session.change(items => setNeed(items, item.id, wanted));
     sayNeed('');
     fill({ ...item, need: wanted ?? undefined });
   };
@@ -177,18 +179,26 @@ export function make(session, go) {
   const tick = (product, box) => {
     const item = current();
     if (!item || !now) return;
-    const ids = new Set(item.references.map(reference => reference.id));
+    // What the site proposes is not ticked: the first tick makes a choice of its own.
+    const own = item.chosen ? item.references : [], ids = new Set(own.map(reference => reference.id));
     if (!box.checked) ids.delete(product);
     else if (ids.size >= MAX_REFERENCES) { box.checked = false; say(`${MAX_REFERENCES} produits cochés\u00a0: c’est le plus possible.`); update(); return; }
     else ids.add(product);
     // What the stores show now is kept with its prices of today; what they do not show any more, as it was.
     const fresh = new Map(asReferences([...now.products.values()].filter(shown => ids.has(shown.id)), now.shown).map(reference => [reference.id, reference]));
-    const before = new Set(item.references.map(reference => reference.id)), back = remembered.get(product);
-    const references = [...item.references.filter(reference => ids.has(reference.id)).map(reference => fresh.get(reference.id) ?? reference),
+    const before = new Set(own.map(reference => reference.id)), back = remembered.get(product);
+    const references = [...own.filter(reference => ids.has(reference.id)).map(reference => fresh.get(reference.id) ?? reference),
       ...[...fresh.values()].filter(reference => !before.has(reference.id)), ...(back && ids.has(product) && !before.has(product) && !fresh.has(product) ? [back] : [])];
-    if (!session.change(items => choose(items, item.id, references))) { say(REFUSED); update(); return; }
-    say(!references.length ? 'Plus rien de coché\u00a0: le site propose de nouveau.' : !item.chosen ? 'C’est noté\u00a0: vos choix remplacent la proposition.' : '');
+    session.change(items => choose(items, item.id, references));
+    say(!references.length ? 'Plus rien de coché\u00a0: le site propose de nouveau.' : !item.chosen ? 'C’est noté\u00a0: seuls vos choix comptent.' : '');
   };
+  accept.addEventListener('click', event => {
+    const item = current();
+    if (!item || item.chosen || !item.references.length) return;
+    ignoreSecondTap(event);
+    session.change(items => choose(items, item.id, item.references));
+    say('C’est noté.'); title.focus({ preventScroll: true });
+  });
 
   // Other words to try for the same article.
   /** @param {string} text @param {boolean} [refused] */
@@ -198,8 +208,7 @@ export function make(session, go) {
     const item = current(), tried = itemWord(word.value);
     if (!item) return;
     if (!tried) { sayWord('Écrivez un mot d’au moins deux caractères.', true); word.focus(); return; }
-    const list = session.change(items => addWord(items, item.id, tried)), changed = list?.find(other => other.id === item.id);
-    if (!list) { sayWord(REFUSED, true); return; }
+    const list = session.change(items => addWord(items, item.id, tried)), changed = list.find(other => other.id === item.id);
     if (!changed || changed.words.length === item.words.length) { sayWord(item.words.length >= MAX_WORDS ? `${MAX_WORDS} autres mots au plus.` : `«\u00a0${tried}\u00a0» est déjà cherché pour cet article.`, true); word.focus(); return; }
     word.value = '';
     sayWord(session.running ? `«\u00a0${tried}\u00a0» ajouté. Il sera cherché à la prochaine recherche.` : `«\u00a0${tried}\u00a0» ajouté.`);
@@ -216,7 +225,7 @@ export function make(session, go) {
       line.dataset.word = text;
       out.addEventListener('click', () => {
         const at = [...wordList.children].indexOf(line);
-        if (!session.change(items => removeWord(items, id, text))) { sayWord(REFUSED, true); return; }
+        session.change(items => removeWord(items, id, text));
         sayWord(`«\u00a0${text}\u00a0» retiré.`);
         // To the word that takes its place, or to the field.
         queueMicrotask(() => /** @type {HTMLElement} */ (wordList.children[at]?.querySelector('button') ?? (wordForm.hidden ? wordsTitle : word)).focus());
@@ -244,7 +253,7 @@ export function make(session, go) {
     const why = !wanted ? 'Écrivez au moins deux caractères.' : named(session.items, wanted, item.id) ? `«\u00a0${wanted}\u00a0» est déjà dans la liste.` : '';
     if (why) { write(nameSaid, why); name.setAttribute('aria-invalid', 'true'); name.focus(); return; }
     name.removeAttribute('aria-invalid');
-    if (wanted !== item.name && !session.change(items => renameItem(items, item.id, wanted))) { write(nameSaid, REFUSED); return; }
+    if (wanted !== item.name) session.change(items => renameItem(items, item.id, wanted));
     if (wanted !== item.name) say(`Renommé en «\u00a0${wanted}\u00a0».`);
     naming(false); rename.focus();
     update();
@@ -252,7 +261,7 @@ export function make(session, go) {
   remove.addEventListener('click', () => {
     const item = current(), at = session.items.findIndex(other => other.id === id);
     if (!item) return;
-    if (!session.change(items => removeItem(items, item.id))) { say(REFUSED); update(); return; }
+    session.change(items => removeItem(items, item.id));
     // The list says it, and offers to put it back.
     Object.assign(session, { removed: { item, at } });
     go('');
@@ -272,7 +281,7 @@ export function make(session, go) {
       if (!reference || !ids.has(line.id)) continue;
       const content = contentOf(reference, by), key = `${by} ${line.key}`, known = questions.get(key);
       if (!known && !toAsk(content) && !content.said && !content.other) continue;
-      const question = known ?? holdsLine(by, held => !!session.change(items => setHolds(items, id, reference.id, by, held)));
+      const question = known ?? holdsLine(by, held => { session.change(items => setHolds(items, id, reference.id, by, held)); });
       question.show(line.name, content);
       kept.set(key, question); under.set(line.key, question.element);
     }
@@ -285,7 +294,7 @@ export function make(session, go) {
     for (const node of [need, told, list.element, words, tools]) node.hidden = !item;
     if (!item) {
       write(title, 'Article retiré'); write(lead, 'Cet article n’est plus dans votre liste.'); write(state, ''); lead.hidden = false;
-      missing.hidden = source.hidden = next.hidden = search.hidden = tryWord.hidden = stores.hidden = true; naming(false);
+      accept.hidden = missing.hidden = source.hidden = next.hidden = search.hidden = tryWord.hidden = stores.hidden = true; naming(false);
       home.hidden = false; home.className = 'primary'; write(home, 'Revenir à ma liste');
       return;
     }
@@ -307,12 +316,13 @@ export function make(session, go) {
 
     write(title, item.name);
     const unread = !shown.length, nothing = !unread && !products && !busy, noStores = !session.stores.length;
-    write(lead, noStores ? 'Choisissez vos magasins pour voir les prix.' : unread ? (session.recalled && !busy ? 'Les prix ne sont pas encore cherchés.' : '')
+    write(lead, noStores ? 'Choisissez vos magasins pour voir les prix.' : unread ? (!session.recalled || busy ? '' : item.references.length ? 'Derniers prix connus.' : 'Les prix ne sont pas encore cherchés.')
       : nothing ? `Rien trouvé dans ${some(shown.length, 'magasin')}.` : !products ? ''
       : `Du moins cher ${by ? `${PER[by]} ` : ''}au plus cher. Cochez tout ce qui vous va.`);
     const failed = unanswered(session), full = ids.size >= MAX_REFERENCES ? `${MAX_REFERENCES} produits cochés\u00a0: c’est le plus possible.` : '';
     write(state, busy ? `${progress(session)}${products ? ' Vous pouvez déjà cocher.' : ''}` : [refusal, failed].filter(Boolean).join(' '));
     lead.hidden = busy;
+    accept.hidden = item.chosen || !item.references.length;
     missing.hidden = busy || !!session.running || unread || nothing || noStores || session.todo([item]) === 0;
     write(missing, shown.length < session.stores.length ? 'Chercher les prix manquants' : 'Mettre à jour les prix');
     write(told, said || full);

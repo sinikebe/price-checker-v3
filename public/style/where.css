@@ -2,8 +2,6 @@
 .where-said:empty { display: none; }
 .where-answer { overflow-wrap: anywhere; }
 /* On the colour of the answer, how old a price is reads in its words. */
-.where-answer .fresh { white-space: normal; }
-.where-answer .fresh::before { background: currentColor; }
 .where-own { margin-top: -0.5rem; }
 
 /* A way to buy: its line unfolds what is bought where. */
@@ -47,3 +45,7 @@
 .where-tick .row-name, .where-tick .row-note { overflow-wrap: anywhere; }
 .where-item[data-done] { background: var(--surface); }
 .where-item[data-done] :is(.row-name, .row-note) { text-decoration: line-through; color: var(--muted); }
+/* The colour of an old price has to be seen on the answer too. */
+.where-answer .fresh { padding: 0.1rem 0.6rem; color: var(--text); background: var(--page); border-radius: 999px; }
+.where-fix { display: inline-block; }
+.where-fix::first-letter { text-transform: uppercase; }

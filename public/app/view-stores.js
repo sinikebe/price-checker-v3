@@ -1,5 +1,5 @@
 // @ts-check
-/* « Mes magasins »: the stores where the prices are asked. The first time, three things are asked one at a time: the extension, the
+/* « Magasins »: the stores where the prices are asked. The first time, three things are asked one at a time: the extension, the
  * town, the stores. Later the chosen stores come first, and the same search adds others. One button asks every retailer, and their
  * stores come in one list, the nearest first. */
 import { el, place } from './dom.js';
@@ -54,12 +54,24 @@ function extensionWords({ state, info }) {
   return info.targets.length ? `Extension ${info.version}\u00a0: elle répond.` : `Extension ${info.version}\u00a0: elle ne sait pas chercher de magasins. Remplacez-la par celle de «\u00a0Ajouter l’extension\u00a0».`;
 }
 
-/** What the line of a retailer says. @param {Line} line */
-function lineWords({ state, waiting, stores, partial, reason }) {
-  if (waiting) return 'à vous d’agir';
-  if (state === 'done') return some(stores.length) + (partial ? ', liste incomplète' : '');
+/** The retailers for which all goes well, in one line: « Carrefour, Auchan : reçus. Intermarché : en cours. » @param {readonly Line[]} lines */
+function progressWords(lines) {
+  /** @param {(line: Line) => boolean} which @param {string} one @param {string} [several] */
+  const said = (which, one, several = one) => {
+    const names = lines.filter(which).map(line => brandName(line.target.adapter));
+    return names.length ? `${names.join(', ')}\u00a0: ${names.length > 1 ? several : one}.` : '';
+  };
+  return [said(line => line.state === 'done' && line.stores.length > 0, 'reçu', 'reçus'), said(line => line.state === 'done' && !line.stores.length, 'aucun magasin'),
+    said(line => line.state === 'running' && line.waiting, 'à vous d’agir'), said(line => line.state === 'running' && !line.waiting, 'en cours'),
+    said(line => line.state === 'pending', 'en attente')].filter(Boolean).join(' ');
+}
+/** Whether a retailer has a line of its own: something failed, or it asks something. @param {Line} line */
+const apart = line => line.state === 'failed' || line.state === 'stopped' || line.state === 'asking';
+
+/** What the line of a retailer that failed or asks something says. @param {Line} line */
+function lineWords({ state, reason }) {
   if (state === 'failed') return locatorError(reason);
-  return { pending: 'en attente', running: 'en cours…', asking: 'quelle commune\u00a0?', stopped: 'arrêté' }[state];
+  return state === 'asking' ? 'quelle commune\u00a0?' : 'arrêté';
 }
 
 /** @param {import('./session.js').Session} session @param {import('./app.js').Go} go @returns {import('./app.js').View} */
@@ -69,8 +81,8 @@ export function make(session, go) {
   let channel = 'drive';
   /** The first time: no store is chosen yet. `step` 0 while the extension is looked for, then 1 to 3; it never goes back. */
   let wizard = false, step = 3;
-  /** Later: whether « Ajouter un magasin » was pressed. */
-  let adding = false;
+  /** Later: whether « Ajouter un magasin » was pressed. `folded`: a search was started, and the form is one line. */
+  let adding = false, folded = false;
   /** The search under way, or the last one. @type {ReturnType<typeof findStores> | null} */
   let finder = null;
   /** What each retailer answered for the town, by retailer and way. @type {Map<string, readonly Store[]>} */
@@ -83,10 +95,14 @@ export function make(session, go) {
   let told = false, unsaved = false, full = false;
   /** The store just removed, and where it was. @type {{store: Store, at: number} | null} */
   let removed = null;
+  /** What the extension last said of itself, kept during a check. @type {Extension} */
+  let last = session.extension;
+  /** Why the search of the stores was stopped by something else than the visitor, or what was refused meanwhile. */
+  let urge = '', gave = '';
   /** What takes the focus at the next drawing, on purpose. @type {(() => HTMLElement | null | undefined) | null} */
   let moveTo = null;
 
-  const title = el('h1', { tabIndex: -1, textContent: 'Mes magasins' }), count = el('p', { className: 'hint' });
+  const title = el('h1', { tabIndex: -1, textContent: 'Magasins' }), count = el('p', { className: 'hint' });
   const looking = el('p', { className: 'lead', textContent: 'Je regarde si l’extension est là…' });
   looking.setAttribute('role', 'status');
 
@@ -97,6 +113,13 @@ export function make(session, go) {
     el('p', { textContent: 'Les magasins n’affichent leurs prix que sur leur site. L’extension les lit pour vous, seulement quand vous le demandez.' }), problem);
   const nextTown = el('li', { textContent: 'Ensuite\u00a0: votre commune' });
   const next = el('ol', { className: 'stores-next' }, nextTown, el('li', { textContent: 'Ensuite\u00a0: vos magasins' }));
+
+  // Later: stores are chosen, and the extension does not answer.
+  const trouble = el('p', {});
+  trouble.setAttribute('role', 'status');
+  const have2 = el('button', { type: 'button', className: 'secondary', textContent: 'Je l’ai ajoutée' });
+  const missing = el('div', { className: 'card warn', hidden: true }, trouble,
+    el('div', { className: 'actions' }, el('a', { className: 'primary', href: '/tester-extension', textContent: 'Ajouter l’extension' }), have2));
 
   // The chosen stores.
   const mine = el('ul', { className: 'stack' }), none = el('p', { className: 'hint', textContent: 'Aucun magasin choisi.' });
@@ -126,15 +149,19 @@ export function make(session, go) {
   const stop = el('button', { type: 'button', className: 'secondary', textContent: 'Arrêter', hidden: true });
   const form = el('form', { id: 'stores-form', className: 'stores-part', noValidate: true },
     el('div', { className: 'field' }, el('label', { htmlFor: input.id, textContent: 'Ma commune' }), input, townHint), why, privacy, way, around, stop);
-  const status = el('p', { tabIndex: -1 });
+  // Once a search was started the form is one line, so that the stores come high in the window.
+  const asked = el('p', {}), modify = el('button', { type: 'button', className: 'plain', textContent: 'Modifier' });
+  const summary = el('div', { className: 'stores-summary' }, asked, modify);
+  const status = el('p', { tabIndex: -1 }), halted = el('button', { type: 'button', className: 'plain', textContent: 'Arrêter', hidden: true });
   status.setAttribute('role', 'status');
+  const progress = el('p', { className: 'hint' }), tip = el('p', { className: 'stores-tip' }), slack = el('div', { className: 'stores-slack', hidden: true });
+  slack.setAttribute('aria-hidden', 'true');
   const lines = el('ul', { className: 'stores-lines' }), found = el('ul', { className: 'stack' }), beyond = el('p', { className: 'hint' });
   for (const list of [lines, found]) list.setAttribute('role', 'list');
   const steps = stepsView(() => (visible(status) ? status : title).focus({ preventScroll: true }));
-  steps.doing.classList.add('stores-doing');
   // What a store asks of the visitor stands at one place, above the retailers: nothing that is being read comes between.
-  const outcome = el('div', { className: 'stores-part' }, status, steps.doing, steps.step, lines, found, beyond);
-  const panel = el('div', { className: 'stores-part' }, heading, form, outcome);
+  const outcome = el('div', { className: 'stores-part stores-outcome' }, el('div', { className: 'stores-summary' }, status, halted), progress, steps.step, lines, tip, slack, found, beyond);
+  const panel = el('div', { className: 'stores-part stores-panel' }, heading, form, summary, outcome);
 
   // What is rarely needed.
   const modes = /** @type {const} */ (['auto', 'manual']).map(mode => {
@@ -153,7 +180,7 @@ export function make(session, go) {
   const storage = el('p', { className: 'stores-why' });
   storage.setAttribute('role', 'status');
 
-  const element = el('div', { className: 'stores-view' }, title, count, looking, first, chosen, panel, next, storage, options);
+  const element = el('div', { className: 'stores-view' }, title, count, looking, first, missing, chosen, panel, next, storage, options);
 
   const add = el('a', { className: 'primary', href: '/tester-extension', textContent: 'Ajouter l’extension' });
   const have = el('button', { type: 'button', className: 'secondary', textContent: 'Je l’ai ajoutée' });
@@ -161,43 +188,76 @@ export function make(session, go) {
   const begin = el('button', { type: 'submit', className: 'primary', textContent: 'Chercher autour de moi' });
   begin.setAttribute('form', form.id);
   const prices = el('button', { type: 'button' });
-  const bar = el('div', {}, add, have, begin, prices);
+  // A store that waits for the visitor says so where it is always seen, when the list being ticked is not moved for it.
+  const waits = el('button', { type: 'button', className: 'secondary', hidden: true });
+  const bar = el('div', {}, waits, add, have, begin, prices);
 
   /* Nothing moves under a finger. A store that comes nearer than others takes its place in the list at once, so that the list is
-   * always the nearest first; what the visitor presses, has the focus on, touched last, points at, or else the first line of the list
-   * in the window when the list began above it, is then put back where it was by scrolling the page by what was added above it.
-   * One line is held: those under it still go down when a store comes between. */
+   * always the nearest first, and the page is scrolled by what came above the line that the visitor holds, so that it stays where
+   * it is in the window. That line is the one of the list ticked, touched or focused last, as long as it is in the window; otherwise
+   * what is pressed, has the focus or is pointed at; otherwise the first line of the list in the window. A question that is answered
+   * or a retailer that fails above the list is such a change too. One line is held: those under it go down when a store comes between. */
   /** @type {HTMLElement | null} */
   let pressed = null;
   /** @type {HTMLElement | null} */
   let pointed = null;
+  /** The line of the list that the visitor ticked, touched or focused last. @type {HTMLElement | null} */
+  let mark = null;
   let released = 0;
   /** @param {Event} event */
   const control = event => (event.target instanceof Element ? /** @type {HTMLElement | null} */ (event.target.closest('label, button, a, input, select, summary')) : null);
-  element.addEventListener('pointerdown', event => { pressed = control(event); released = Infinity; });
+  /** @param {Event} event */
+  const marked = event => { const row = event.target instanceof Element ? event.target.closest('li') : null; if (row && row.parentNode === found) mark = /** @type {HTMLElement} */ (row); };
+  element.addEventListener('pointerdown', event => { pressed = control(event); released = Infinity; marked(event); });
+  element.addEventListener('focusin', marked);
   for (const type of /** @type {const} */ (['pointerup', 'pointercancel'])) addEventListener(type, () => { released = Date.now(); });
   element.addEventListener('pointerover', event => { if (event.pointerType === 'mouse') pointed = control(event); });
   element.addEventListener('pointerleave', () => { pointed = null; });
-  const anchor = () => {
-    if (pressed && Date.now() - released < PRESS && visible(pressed)) return pressed;
-    const active = document.activeElement, edge = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
-    /** @param {HTMLElement} node */
-    const seen = node => { const { top, bottom } = node.getBoundingClientRect(); return visible(node) && bottom > edge && top < innerHeight; };
-    // What has the focus counts while it is in the window: a field left far above says nothing of what is being read.
-    if (active instanceof HTMLElement && active !== title && element.contains(active) && seen(active)) return active;
-    // A browser that gives no focus to a box that is tapped: the last thing touched, while it is still there.
-    if (pressed && seen(pressed)) return pressed;
-    if (pointed && seen(pointed)) return pointed;
-    if (!visible(found) || found.getBoundingClientRect().top >= edge) return null;
-    return /** @type {HTMLElement | undefined} */ ([...found.children].find(row => row.getBoundingClientRect().top >= edge)) ?? null;
+  /** @param {HTMLElement} node Whether it is in the window, under the header. */
+  const seen = node => {
+    const { top, bottom } = node.getBoundingClientRect();
+    return visible(node) && bottom > (document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0) && top < innerHeight;
   };
+  /** What must stay where it is, the first that is still there after the change. @returns {HTMLElement[]} */
+  const anchors = () => {
+    const active = document.activeElement, edge = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
+    const held = [mark, Date.now() - released < PRESS ? pressed : null, active instanceof HTMLElement && active !== title && element.contains(active) ? active : null, pressed, pointed]
+      .filter(node => node !== null).filter(seen);
+    // Something above the list may go away with the press that used it: the list under it stays.
+    if (!visible(found) || (!held.length && found.getBoundingClientRect().top >= edge)) return held;
+    const top = /** @type {HTMLElement | undefined} */ ([...found.children].find(row => row.getBoundingClientRect().top >= edge));
+    return top ? [...held, top] : held;
+  };
+  /** The room left above the list by what went away over it, when the page is too high in the window to be scrolled back. */
+  let left = 0;
+  /** @param {number} height */
+  const room = height => { left = Math.max(0, height); slack.hidden = left < 0.5; slack.style.height = `${left}px`; };
   /** @param {() => boolean | void} change Says whether it moved the focus on purpose: the page then follows it. */
   const steady = change => {
-    const kept = anchor(), top = kept?.getBoundingClientRect().top ?? 0;
-    if (change() || !kept || !visible(kept)) return;
-    const moved = kept.getBoundingClientRect().top - top;
-    if (Math.abs(moved) >= 1) scrollBy({ top: moved, behavior: 'instant' });
+    const kept = anchors().map(node => ({ node, top: node.getBoundingClientRect().top }));
+    if (change()) return;
+    const still = kept.find(({ node }) => visible(node));
+    if (!still) return;
+    let moved = still.node.getBoundingClientRect().top - still.top;
+    if (Math.abs(moved) < 0.5) return;
+    // Room is only left for a line that the visitor holds: nobody is on the others.
+    const under = !!mark && found.contains(still.node);
+    // It went down: the room left earlier is given back first, then the page is scrolled.
+    if (moved > 0 && under && left) { const back = Math.min(left, moved); room(left - back); moved -= back; }
+    // It went up: the page is scrolled back as far as it can be, and room is left for the rest.
+    if (moved < 0 && under) { const far = Math.min(-moved, Math.max(0, scrollY)); room(left - moved - far); moved = -far; }
+    if (Math.abs(moved) >= 0.5) scrollBy({ top: moved, behavior: 'instant' });
   };
+
+  /* The room left is taken back when nobody can be on the list: the page is scrolled by as much, so that nothing moves in the
+   * window; or the pointer of a mouse left the list. */
+  addEventListener('scroll', () => {
+    const back = Math.min(left, scrollY);
+    if (back < 0.5 || !element.isConnected) return;
+    room(left - back);
+    scrollBy({ top: -back, behavior: 'instant' });
+  }, { passive: true });
+  found.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse' && released !== Infinity && !found.contains(document.activeElement)) room(0); });
 
   const savePrefs = () => { try { localStorage.setItem(PREFERENCES_KEY, JSON.stringify(prefs)); unsaved = false; } catch { unsaved = true; } };
   /** @param {Store[]} stores */
@@ -301,15 +361,22 @@ export function make(session, go) {
   const paint = () => {
     const { stores, items, running } = session, state = session.extension, active = document.activeElement;
     const held = active instanceof HTMLElement && active !== title && (element.contains(active) || bar.contains(active)) ? active : null, home = held?.closest('li');
+    if (!starting && !finder?.busy) urge = '';
     const busy = starting || !!finder?.busy, searching = wizard ? step === 3 : adding, ids = new Set(stores.map(storeId));
 
-    count.hidden = !wizard || !step; count.textContent = `Étape ${step || 1} sur 3`;
+    // Once the search is started, the third step is under way: its line leaves its room to the stores.
+    count.hidden = !wizard || !step || (step === 3 && folded); count.textContent = `Étape ${step || 1} sur 3`;
     looking.hidden = !wizard || step > 0;
     first.hidden = !wizard || step !== 1;
     const wrong = wizard && step === 1 && (told || state.state === 'several' || state.state === 'incompatible') ? extensionWords(state) : '';
     if (problem.textContent !== wrong) problem.textContent = wrong;
     next.hidden = !wizard || (step !== 1 && step !== 2); nextTown.hidden = step !== 1;
-    for (const button of [have, verify]) button.setAttribute('aria-disabled', String(state.state === 'checking'));
+    for (const button of [have, have2, verify]) button.setAttribute('aria-disabled', String(state.state === 'checking'));
+    if (state.state !== 'checking') last = state;
+    // Stores are chosen and the extension does not answer: said first, with the way out.
+    missing.hidden = wizard || !['absent', 'several', 'incompatible'].includes(last.state);
+    const lacks = missing.hidden ? '' : extensionWords(state.state === 'checking' ? state : last);
+    if (trouble.textContent !== lacks) trouble.textContent = lacks;
 
     chosen.hidden = wizard;
     if (!wizard) {
@@ -322,8 +389,12 @@ export function make(session, go) {
 
     panel.hidden = wizard ? step < 2 : !adding;
     heading.hidden = wizard; privacy.hidden = wizard && step === 3;
+    panel.classList.toggle('stores-adding', !wizard);
     way.hidden = outcome.hidden = !searching;
-    around.hidden = !searching || busy; stop.hidden = !searching || !busy;
+    form.hidden = searching && folded; summary.hidden = !searching || !folded;
+    around.hidden = !searching || busy; stop.hidden = !searching || !busy; halted.hidden = !busy;
+    const sought = [prefs.address.trim(), WAY[channel], ...(channel === 'drive' ? [`jusqu’à ${km(prefs.radius)}`] : [])].join(' · ');
+    if (asked.textContent !== sought) asked.textContent = sought;
     if (document.activeElement !== input && input.value !== prefs.address) input.value = prefs.address;
     const shownRadii = [...new Set([...RADII, prefs.radius])].sort((a, b) => a - b);
     if (radius.options.length !== shownRadii.length) radius.replaceChildren(...shownRadii.map(value => el('option', { value: String(value), textContent: `Jusqu’à ${km(value)}` })));
@@ -332,7 +403,17 @@ export function make(session, go) {
     // The stores of every retailer in one list. A chosen one stays, however far it is.
     const all = [...results.values()].flat(), within = new Set(withinRadius(all, prefs.radius));
     const listed = nearestFirst([...new Map([...(wizard ? stores : []), ...all.filter(store => within.has(store) || ids.has(storeId(store)))].map(store => [storeId(store), store])).values()]);
-    place(lines, (finder?.lines ?? []).map(lineOf));
+    place(lines, (finder?.lines ?? []).filter(apart).map(lineOf));
+    const going = finder ? progressWords(finder.lines) : '';
+    if (progress.textContent !== going) progress.textContent = going;
+    progress.hidden = !going;
+    // What is to be done, where it is done. Its line stays when a store is ticked, so that the list does not go up.
+    const todo = !listed.length ? '' : stores.length ? `${some(stores.length)} choisi${stores.length > 1 ? 's' : ''}.` : 'Cochez les magasins où vous faites vos courses.';
+    if (tip.textContent !== todo) tip.textContent = todo;
+    tip.hidden = !todo;
+    const waiting = finder?.lines.find(line => line.waiting);
+    waits.hidden = !waiting;
+    if (waiting) waits.textContent = `${brandName(waiting.target.adapter)} vous attend\u00a0: voir quoi faire`;
     place(found, listed.map(store => {
       const { node, box } = pickOf(store), on = ids.has(storeId(store));
       if (box.checked !== on) box.checked = on;
@@ -344,7 +425,8 @@ export function make(session, go) {
     if (beyond.textContent !== hides) beyond.textContent = hides;
     let says = notice;
     if (starting) says = 'Vérification de l’extension…';
-    else if (finder?.busy) says = 'Recherche en cours…';
+    else if (finder?.busy) says = urge || 'Recherche en cours…';
+    else if (finder && gave) says = gave;
     else if (finder) {
       const got = finder.lines.reduce((sum, line) => sum + line.stores.length, 0), asks = finder.lines.some(line => line.state === 'asking');
       says = asks ? `${some(got)} pour l’instant. Une question attend votre réponse.`.replace(/^a/, 'A')
@@ -394,11 +476,13 @@ export function make(session, go) {
     if (wizard && step === 2) step = 3;
     notice = session.running ? 'Les prix sont en cours de recherche. Attendez la fin, ou arrêtez-la dans «\u00a0Ma liste\u00a0».'
       : navigator.onLine ? '' : 'Pas de connexion Internet\u00a0: les magasins ne peuvent pas répondre.';
-    finder = null; lineNodes.clear();
+    finder = null; lineNodes.clear(); urge = ''; gave = ''; mark = null; room(0);
     if (notice) { draw(); return; }
     const mine = ++turn;
-    starting = true;
+    starting = true; folded = true;
     draw();
+    // Under the chosen stores, the search comes to the top of the window: its stores are seen as they arrive.
+    if (!wizard) heading.scrollIntoView({ block: 'start' });
     const answer = session.extension.info && Date.now() - checked < FRESH ? session.extension : await check();
     if (mine !== turn) return;
     starting = false;
@@ -416,8 +500,8 @@ export function make(session, go) {
         if (!info.guidance) return undefined;
         const mode = guidanceMode(), name = brandName(target.adapter);
         steps.shop(target.adapter, target.channel, mode);
-        // What waits for the visitor comes into view; what the extension does alone moves nothing.
-        return { mode, onStep: (shown, actions) => { if (shown.state === 'waiting') steps.show(shown, actions, `Continuer sans ${name}`); else steady(() => steps.show(shown, actions)); } };
+        // What waits for the visitor comes into view, unless a list is being ticked: the bar then says it. What the extension does alone moves nothing.
+        return { mode, onStep: (shown, actions) => { if (shown.state === 'waiting' && !(mark && seen(mark))) steps.show(shown, actions, `Continuer sans ${name}`); else steady(() => steps.show(shown, actions, shown.state === 'waiting' ? `Continuer sans ${name}` : '')); } };
       },
       ended: (target, locations, reason) => {
         steady(() => steps.end(!locations ? stopLabel(reason) : locations.kind === 'stores' ? some(locations.stores.length) : `${locations.addresses.length} commune(s) proposée(s)`));
@@ -435,18 +519,20 @@ export function make(session, go) {
   form.addEventListener('submit', event => { event.preventDefault(); void search(); });
   // The button goes away when it is used: a second tap is not for what takes its place.
   for (const button of [begin, around]) button.addEventListener('click', ignoreSecondTap);
-  stop.addEventListener('click', event => { ignoreSecondTap(event); halt(); draw(); });
+  for (const button of [stop, halted]) button.addEventListener('click', event => { ignoreSecondTap(event); urge = ''; halt(); draw(); });
+  modify.addEventListener('click', () => { room(0); folded = false; moveTo = () => input; draw(); });
+  waits.addEventListener('click', () => { steps.step.scrollIntoView({ block: 'center' }); steps.step.querySelector('button')?.focus({ preventScroll: true }); });
   input.addEventListener('input', () => {
     prefs = { ...prefs, address: input.value };
     savePrefs();
     if (text(input.value, 250, MIN_ADDRESS)) { why.textContent = ''; input.removeAttribute('aria-invalid'); }
     // The stores found are those of another town now; the chosen ones stay.
-    if (starting || (finder && finder.address !== input.value.trim())) { halt(); finder = null; lineNodes.clear(); results.clear(); notice = ''; }
+    if (starting || (finder && finder.address !== input.value.trim())) { halt(); finder = null; lineNodes.clear(); results.clear(); notice = ''; urge = ''; gave = ''; mark = null; room(0); }
     draw();
   });
   radius.addEventListener('change', () => { prefs = { ...prefs, radius: Number(radius.value) }; savePrefs(); draw(); });
   more.addEventListener('click', () => { adding = true; moveTo = () => heading; draw(); });
-  have.addEventListener('click', async () => {
+  for (const button of [have, have2]) button.addEventListener('click', async () => {
     if (session.extension.state === 'checking') return;
     told = true;
     const { state } = await check();
@@ -457,8 +543,22 @@ export function make(session, go) {
   verify.addEventListener('click', () => { if (session.extension.state !== 'checking') void check(); });
   options.addEventListener('toggle', () => { if (options.open && session.extension.state === 'unknown') void check(); });
   prices.addEventListener('click', () => {
-    if (prices.dataset.search) { halt(); void session.search(); }
+    // The extension does one thing at a time: the prices are not asked in the middle of the search of the stores without a word.
+    if (prices.dataset.search && (starting || finder?.busy)) {
+      urge = 'Les magasins sont encore cherchés. Attendez la fin, ou arrêtez, avant de chercher les prix.';
+      moveTo = () => status;
+      draw();
+      return;
+    }
+    if (prices.dataset.search) void session.search();
     go('');
+  });
+  // The prices are asked from another view: the search of the stores gives way, and says so.
+  session.on(() => {
+    if (!session.running || !(starting || finder?.busy)) return;
+    halt();
+    gave = 'Recherche des magasins arrêtée\u00a0: celle des prix a commencé.';
+    if (element.isConnected) draw();
   });
   // Another tab may have changed who acts on the sites, or the town.
   addEventListener('storage', ({ key }) => {
@@ -468,21 +568,25 @@ export function make(session, go) {
   addEventListener('pagehide', halt);
 
   return {
-    element, bar, update: draw, title: () => 'Mes magasins',
+    element, bar, title: () => 'Magasins',
+    update() {
+      const { state } = session.extension;
+      // The extension was asked from elsewhere while it was looked for here.
+      if (wizard && step === 0 && state !== 'unknown' && state !== 'checking') step = state === 'ready' ? 2 : 1;
+      draw();
+    },
     open() {
+      const { state } = session.extension, busy = starting || !!finder?.busy;
       // A search under way keeps the page as it is; otherwise the first steps are for a visitor who has no store.
-      if (!starting && !finder?.busy) {
-        const { state } = session.extension;
+      if (!busy) {
+        room(0);
         wizard = session.stores.length === 0; adding = false; notice = ''; told = false; full = false;
+        if (!finder) folded = false;
         if (!wizard) { removed = null; undo.say(''); }
-        else if (finder) step = 3;
-        else if (state === 'ready') step = 2;
-        else if (state === 'several' || state === 'incompatible') step = 1;
-        else {
-          step = 0;
-          void check().then(answer => { if (wizard && step === 0) { step = answer.state === 'ready' ? 2 : 1; draw(); } });
-        }
+        else step = finder ? 3 : state === 'ready' ? 2 : state === 'several' || state === 'incompatible' ? 1 : 0;
       }
+      // An extension that did not answer may have been added since.
+      if (!busy && state !== 'ready' && state !== 'checking') void check().then(answer => { if (wizard && step < 2) { step = answer.state === 'ready' ? 2 : 1; draw(); } });
       draw();
     },
   };

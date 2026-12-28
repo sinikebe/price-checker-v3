@@ -1,6 +1,10 @@
 /* « Ma liste » */
 .list-look { font-size: var(--small); overflow-wrap: anywhere; }
-.list-rows .row-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/* Two lines each, whatever is known: a price that comes moves nothing. */
+.list-rows .row { min-height: 4rem; }
+.list-rows .row-note { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.list-rows .row-price { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.35; }
+.list-rows .row-price small { max-width: 7rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 400; }
 .list-rows .row-name small { font-weight: 400; }
 .list-progress { display: flex; flex-direction: column; gap: 0.35rem; }
 /* One line for each step, whatever it says: the lines under it stay in place. */

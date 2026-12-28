@@ -32,7 +32,8 @@ Les règles sont dans `public/app/items.js`, l’enregistrement dans `public/app
   un article, sans rien ajouter à la liste. « Ajouter à ma liste » en fait un article.
 - **Renommer.** Ce que le site proposait part avec l’ancien nom. Ce que le visiteur a choisi reste.
 - **Retirer.** De retour dans la liste, « Rétablir » remet l’article à sa place, tant que rien d’autre n’y a été fait.
-- **Cocher.** Dans un article, cocher ou décocher un produit en fait le choix du visiteur. Tout décocher rend la main au site.
+- **Garder ou changer.** Dans un article, ce que le site propose est marqué « proposé », sans être coché. « Garder ce qui est
+  proposé » l’accepte d’un geste ; cocher un produit en fait le choix du visiteur. Tout décocher rend la main au site.
 - **Les prix se renouvellent seuls.** Toute recherche qui retrouve un produit gardé, choisi ou proposé, met son prix à jour.
 - **Un produit coché que plus aucun magasin ne montre** reste à l’écran, tel qu’il a été vu en dernier.
 
@@ -47,8 +48,9 @@ Toutes les fonctions de `items.js` sont pures : elles rendent la même liste qua
 - **Liste illisible.** Elle est mise de côté sous `price-checker.items.illisible` avant d’être remplacée.
 - **Plusieurs onglets.** Chaque action repart de ce qui est enregistré, puis l’écrit : un onglet n’écrase pas le travail d’un
   autre. Les onglets ouverts se mettent à jour.
-- **Enregistrement refusé.** La liste ne change pas, et l’écran le dit. Dans un navigateur qui refuse tout enregistrement, la
-  liste ne peut donc pas être remplie.
+- **Une proposition n’est écrite que par la page qui l’a trouvée** : une réponse reçue, une fiche relue ou un changement fait
+  ici. Ce qu’un autre onglet enregistre est repris tel quel, sinon deux onglets se corrigeraient sans fin.
+- **Enregistrement refusé.** La liste marche, le temps de la page, et l’écran le dit.
 
 ### Reprise des versions précédentes
 
@@ -71,7 +73,8 @@ nouvelle clé écrite, elles ne sont plus relues. Rien d’autre n’est repris.
 `public/app/session.js` conduit la recherche, `public/app/list-search.js` la déroule, sans interface.
 
 - **D’où elle part.** « Chercher les prix » dans la liste, pour tous les articles. Dans un article, pour lui seul ; ajouter un
-  autre mot le cherche aussitôt. « Réessayer », pour un seul magasin. `#prix=` cherche ses mots à l’ouverture.
+  autre mot le cherche aussitôt. « Réessayer », pour un seul magasin. `#prix=` cherche ses mots quand on y vient depuis
+  le site ; ouverte directement, l’adresse attend « Chercher les prix ».
 - **Avant de partir**, le site vérifie qu’une seule extension répond et relit ce que l’appareil garde. Sinon il dit pourquoi
   rien n’est parti : pas de magasin choisi, plus de 20 magasins, pas de connexion, pas d’extension, une recherche déjà en cours,
   ou « Tous les prix sont déjà ceux d’aujourd’hui ». Sans magasin ou sans extension, il mène à « Magasins ».
@@ -118,7 +121,7 @@ Une ligne par article, dans l’ordre de la liste. Elle mène à l’article. Ce
 
 | État | Quand | Sous le nom | À droite |
 |---|---|---|---|
-| Avec un prix | un de ses produits a un prix dans un magasin choisi | le produit, « proposé » si le site l’a coché, le magasin, l’âge du prix s’il n’est pas du jour | le prix |
+| Avec un prix | un de ses produits a un prix dans un magasin choisi | le produit, « Proposé : » si le visiteur ne l’a pas choisi, l’âge du prix s’il n’est pas du jour | le prix et le magasin |
 | En cours | une de ses recherches est celle que le magasin fait en ce moment | « Recherche en cours… » | |
 | À préciser | son produit a un prix, mais il faut savoir ce que contient un paquet pour la quantité voulue | « Contenu du paquet à préciser » | « Préciser » |
 | Pas compté | son produit est indisponible, ou vendu dans une autre unité que la quantité voulue | « Indisponible en ce moment », « Vendu dans une autre unité » | « Changer » |
@@ -128,17 +131,15 @@ Une ligne par article, dans l’ordre de la liste. Elle mène à l’article. Ce
 | Rien | les magasins ont répondu sans aucun produit | « Rien trouvé » | « Changer » |
 | Nouveau | rien n’a encore été cherché | « Pas encore de prix » | |
 
-- **Le prix affiché** est celui du magasin où l’article coûte le moins. Avec une quantité en grammes, millilitres ou pièces,
-  c’est ce qui est à payer. Sinon, c’est le magasin le moins cher au kilo, au litre ou à la pièce quand tous se comparent, et le
-  prix affiché reste celui du paquet.
+- **Le prix affiché** est ce qui est à payer dans le magasin où l’article coûte le moins, compté
+  [comme dans « Où acheter »](where-to-buy.md#ce-que-la-liste-coûte-dans-un-magasin).
 - **« Pas encore de prix »** n’est écrit qu’une fois relu ce que l’appareil garde : avant, la ligne ne dit rien.
 - **« Rien trouvé »** ouvre l’article sur « Essayer un autre mot ». « Garder sans prix » laisse l’article dans la liste.
-- **Les lignes restent en place** pendant une recherche : seul leur texte change.
+- **Les lignes restent en place** pendant une recherche : elles ont deux lignes de texte quoi qu’on sache, seul le texte change.
 
 ## Limites
 
 - « Aujourd’hui » suit l’horloge de l’appareil. Il n’y a pas de bouton pour refaire le jour même une recherche déjà faite.
-- Si le navigateur refuse de garder les résultats, ils ne valent que tant que la page reste ouverte. Ceux de `#prix=` ne sont
-  gardés que le temps de la page, sauf si les mots entrent dans la liste.
+- Si le navigateur refuse de garder les résultats, ils ne valent que tant que la page reste ouverte.
 - Une réponse déjà en route quand le visiteur arrête est perdue.
 - Un onglet resté sur une version précédente du site ne connaît pas cette liste, et ce qu’il change n’y entre plus.

@@ -23,18 +23,18 @@ import { modeName, price as euros } from './words.js';
 /** @typedef {import('./session.js').Session} Session */
 /** A store that has a column in the table. @typedef {{id: string, name: string, mode: string}} Column */
 /**
- * What a list shows. `ticked` holds the `id` of the lines whose box is ticked, `proposed` says that the site ticked them, `name`
+ * What a list shows. `ticked` holds the `id` of the lines that count for the article; `proposed` says that the site proposes them: their
+ * box is still to tick, `name`
  * is the article, `under` what stands under some lines, by key.
  * @typedef {{lines: ReadonlyMap<string, Line>, placed: Placed, columns: readonly Column[], table: boolean, ticked?: ReadonlySet<string>, proposed?: boolean,
  *   name: string, under?: ReadonlyMap<string, HTMLElement>}} Showing
  */
 
-export const REFUSED = 'Votre navigateur a refusé l’enregistrement. Rien n’a changé.';
 /** Why nothing was asked of the stores. @type {Partial<Record<import('./session.js').Refusal, string>>} */
 export const WHY = {
   busy: 'Une recherche est déjà en cours.', offline: 'Pas de connexion Internet\u00a0: les magasins ne peuvent pas répondre.',
   many: `Une recherche prend ${MAX_STORES} magasins au plus. Gardez-en moins dans «\u00a0Magasins\u00a0».`,
-  nothing: 'Ces prix sont déjà ceux d’aujourd’hui.', failed: 'L’extension n’a pas répondu. Réessayez.',
+  nothing: 'Ces prix sont déjà ceux d’aujourd’hui.', extension: 'L’extension ne répond pas\u00a0: ajoutez-la depuis le bas de la page, ou rechargez.', extensions: 'Plusieurs extensions répondent. Gardez-en une seule.', failed: 'L’extension n’a pas répondu. Réessayez.',
 };
 
 /** @param {HTMLElement} node @param {string} text */
@@ -154,7 +154,7 @@ function priceLink(price, named) {
 }
 /** What is said beside a price. @param {Price} price */
 const beside = price => [...(price.low ? [el('span', { className: 'article-low', textContent: 'le moins cher' })] : []), ...old(price.at),
-  ...(price.catalogue ? [el('span', { textContent: 'mode à confirmer' })] : [])];
+  ...(price.catalogue ? [el('span', { textContent: 'à vérifier', title: 'Prix du catalogue\u00a0: il peut changer une fois le retrait ou la livraison choisi.' })] : [])];
 
 /** One line on screen: what changes in it, and what it showed last.
  * @typedef {{node: HTMLElement, head: HTMLElement, name: HTMLElement, tag: HTMLElement, note: HTMLElement, prices: HTMLElement | null, cells: Map<string, {said: string, node: HTMLElement}>}} Row */
@@ -219,7 +219,8 @@ export function productList({ tick } = {}) {
     write(row.name, line.name);
     write(row.tag, on && showing.proposed ? 'proposé' : '');
     write(row.note, [line.note, line.score].filter(Boolean).join(' · '));
-    if (box && box.checked !== on) box.checked = on;
+    const ticked = on && !showing.proposed;
+    if (box && box.checked !== ticked) box.checked = ticked;
     row.node.toggleAttribute('data-on', on);
     row.node.dataset.key = line.key;
     /** @param {string} id @param {string} said @param {() => HTMLElement} make */
@@ -266,7 +267,7 @@ export function productList({ tick } = {}) {
     }
     for (const [{ list, body, frame }, keys] of /** @type {const} */ ([[first, [...placed.top, ...(expanded ? placed.rest : [])]], [far, placed.away]])) {
       const nodes = keys.flatMap(node);
-      list.hidden = table; frame.hidden = !table;
+      list.hidden = table; frame.hidden = !table || !nodes.length;
       place(list, table ? [] : nodes); place(body, table ? nodes : []);
     }
     rows = next;

@@ -44,7 +44,7 @@ export function make(session, _go) {
 
   const update = () => {
     const { items, stores } = session, named = routeStores(param, stores), bought = savedBought();
-    const { trips, missing } = named ? plan(items, named) : { trips: [], missing: [] }, going = trips.filter(({ lines }) => lines.length), name = naming(stores);
+    const { trips, missing } = named ? plan(items, named, stores) : { trips: [], missing: [] }, going = trips.filter(({ lines }) => lines.length), name = naming(stores);
     put(title, going.length === 1 ? name(going[0].store) : 'Mes courses');
     put(said, !named ? 'Cette adresse ne correspond plus à vos magasins.' : !items.length ? 'Votre liste est vide.' : !going.length ? 'Aucun prix à compter ici pour le moment.' : '');
     put(back.lastChild ?? back, !named || !going.length ? 'Revenir à «\u00a0Où acheter\u00a0»' : 'Où acheter');
@@ -79,7 +79,7 @@ export function make(session, _go) {
     }
     shops = nextShops; rows = nextRows;
     place(sections, [...shops.values()].map(shop => shop.element));
-    sections.hidden = !going.length; clear.hidden = !going.length; clear.disabled = !done; foot.hidden = !going.length;
+    sections.hidden = !going.length; clear.hidden = !done; foot.hidden = !going.length;
     lacking.replaceChildren(...(missing.length ? ['Pas dans ces courses\u00a0: ', ...missing.flatMap(({ article, why }, at) => [at ? ', ' : '',
       el('a', { className: 'where-check', href: `#article=${encodeURIComponent(article.id)}`, textContent: article.name }), ` (${REASONS[why]})`]), '.'] : []));
     lacking.hidden = !missing.length;

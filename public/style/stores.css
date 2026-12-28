@@ -23,8 +23,6 @@
 
 /* One line for each retailer. Each has the height of its button from the start, so that the list under them stays where it is
  * when one fails. */
-.stores-doing { min-height: 1.45em; }
-.stores-doing:empty { display: none; }
 .stores-lines { font-size: var(--small); line-height: 1.4; border-bottom: 1px solid var(--line); }
 .stores-lines li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; min-height: 2.75rem; padding: 0.1rem 0; border-top: 1px solid var(--line); }
 .stores-lines li:focus { outline: none; }
@@ -51,3 +49,20 @@
 
 /* The room of what a store asks takes no gap while it is empty; it stays in the page, so that its first words are read out. */
 .stores-part > .step:not([data-waiting]) { margin-top: -1rem; }
+
+/* The form once a search was started, and where the search is: one line each, with the room of its button from the start. */
+.stores-summary { display: flex; align-items: center; gap: 0 0.75rem; min-height: 2.75rem; }
+.stores-summary p { flex: 1; min-width: 0; }
+.stores-summary .plain { flex: none; }
+.stores-outcome { gap: 0.5rem; }
+.stores-outcome > .step:not([data-waiting]) { margin-top: -0.5rem; }
+.stores-outcome > .stack { margin-top: 0.25rem; }
+
+/* Later, the search has the height of the window, so that it can come to its top before its stores arrive. */
+.stores-adding { min-height: calc(100dvh - var(--header-h) - var(--tabs-h) - var(--bar-h, 0px)); }
+.stores-view h2 { scroll-margin-top: calc(var(--header-h) + 0.75rem); }
+/* The room kept above the list when something went away over it: no gap of its own. */
+.stores-slack { margin-top: -0.5rem; }
+/* What is to be done with the list: two lines on a phone, kept when it becomes shorter, so that ticking does not move the list. */
+.stores-tip { min-height: 3em; }
+.view.wide .stores-tip { min-height: 0; }

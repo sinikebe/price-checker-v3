@@ -101,15 +101,15 @@ export function outcomes(items, stores, unticked) {
 }
 
 /** What has to be said for the totals to be honest: how many products are only proposed by the site, with the first article
- * that has one; how many articles are counted for one package because no quantity was given; whether a total is about right,
+ * that has one; how many articles are counted for one package because no quantity was given, with the first of them; whether a total is about right,
  * and whether the mode of a price was not confirmed.
  * @param {readonly (Article & {chosen?: boolean})[]} items @param {Outcomes} outcome
- * @returns {{proposed: number, first: string, packages: number, about: boolean, catalogue: boolean}} */
+ * @returns {{proposed: number, first: string, packages: number, bare: string, about: boolean, catalogue: boolean}} */
 export function notes(items, { totals, pair, split }) {
   const counted = new Set(totals.flatMap(({ lines }) => lines.map(({ article }) => article)));
-  const proposed = items.filter(item => item.chosen === false && counted.has(item));
+  const proposed = items.filter(item => item.chosen === false && counted.has(item)), bare = items.filter(item => !item.need && counted.has(item));
   return {
-    proposed: proposed.length, first: proposed[0]?.id ?? '', packages: items.filter(item => !item.need && counted.has(item)).length,
+    proposed: proposed.length, first: proposed[0]?.id ?? '', packages: bare.length, bare: bare[0]?.id ?? '',
     about: totals.some(({ about }) => about) || !!pair?.split.about || !!split?.split.about, catalogue: totals.some(({ catalogue }) => catalogue),
   };
 }

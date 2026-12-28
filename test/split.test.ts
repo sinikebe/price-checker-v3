@@ -101,10 +101,10 @@ it('splits what the totals count: a number of packages of the product that costs
   const small = reference([seen(a, 1.25, { unit: '2,50 €/kg' }), seen(b, 1.5, { unit: '3,00 €/kg' })]), large = reference([seen(a, 2, { unit: '2,00 €/kg' }), seen(b, 4, { unit: '4,00 €/kg' })]);
   const rice: Article = { id: 'Riz', name: 'Riz', need: { amount: 2, unit: 'pack' }, references: [small, large] }, basket = [rice, article('Lait', [seen(a, 1), seen(b, 0.5)])];
   const { parts, cents } = split(basket, [a, b]);
-  // Two large ones in store a cost more than two small ones in store b: the split goes by what is paid.
-  expect(cents).toBe(350);
+  // Two large ones are meant: store b has as much in four small ones, for more.
+  expect(cents).toBe(450);
   expect(parts.map(({ total, picks }) => [total.store.key, picks.map(({ line }) => [line.article.name, line.reference.id, line.count, line.cents])]).sort())
-    .toEqual([['a', []], ['b', [['Riz', small.id, 2, 300], ['Lait', expect.any(String), 1, 50]]]]);
+    .toEqual([['a', [['Riz', large.id, 2, 400]]], ['b', [['Lait', expect.any(String), 1, 50]]]]);
 });
 
 it('reads the unticked stores again, and nothing else', () => {

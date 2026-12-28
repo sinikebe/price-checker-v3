@@ -17,7 +17,7 @@ recopiés explicitement. Plusieurs recherches peuvent partir en une demande : vo
 [le contrat](shopping-list.md#contrat-avec-lextension).
 
 Le contexte doit correspondre à la clé et au mode choisis ; une destination de livraison conserve aussi sa commune et son code
-postal. Intermarché fournit un catalogue magasin avant le choix final du mode : ses prix portent « mode à confirmer ».
+postal. Intermarché fournit un catalogue magasin avant le choix final du mode : ses prix portent la mention « à vérifier ».
 Carrefour utilise encore le drive actif dans la session marchande : son nom **et** son adresse publique doivent correspondre
 au choix enregistré. Sinon aucun prix n’est gardé et le visiteur doit choisir ce drive sur Carrefour avant de réessayer. Ce
 contrôle d’adresse nécessite l’extension 0.15.0 ou ultérieure.
@@ -50,7 +50,7 @@ Rien n’est demandé à un magasin à l’ouverture d’un article.
 - **Un prix est un lien** vers la page du produit chez ce magasin, dans un nouvel onglet, avec le nom du magasin et le signe ↗.
   L’adresse vient de la recherche et n’est gardée que si elle est sur le site du magasin.
 - **À côté d’un prix** : « le moins cher » quand les magasins ne demandent pas tous le même prix, son âge s’il n’est pas du
-  jour, « mode à confirmer », ou « indisponible » à la place du prix.
+  jour, « à vérifier » (un prix du catalogue, avant le choix du retrait ou de la livraison), ou « indisponible » à la place du prix.
 - **En tableau**, une colonne par magasin, quand deux magasins au moins montrent quelque chose et que la vue a la place
   (`roomy`) ; jamais sur un téléphone. « – » veut dire absent des résultats de ce magasin, qui peut quand même le vendre.
 - **Noms des magasins.** Le nom de son enseigne, avec le mode si elle a deux modes choisis, et son propre nom si elle a deux
@@ -75,11 +75,11 @@ pas refaire une recherche le même jour. Rien n’est envoyé au Worker.
 - **Un prix appartient au produit, pas à la recherche.** Toute recherche qui le retrouve le renouvelle dans toutes les listes
   où il figure, comme dans la liste du visiteur. Des prix d’âges différents peuvent donc se côtoyer : chacun a sa date. Un prix
   plus ancien n’en remplace jamais un plus récent.
-- **Seulement les recherches de la liste.** Celles de `/#prix=` restent en mémoire, le temps de la page. Si leurs mots entrent
-  dans la liste, ce qui a été vu est gardé à ce moment-là.
+- **Les recherches de la liste, et celles du jour.** Ce qui a été vu pour `/#prix=` est gardé jusqu’au lendemain, pour ne rien
+  redemander le même jour. Si ces mots entrent dans la liste, ils y restent.
 - **Relecture.** Ce qui est gardé repasse par les contrôles d’une réponse de l’extension (`readResults`). Seuls les magasins
   encore choisis sont montrés.
-- **Oubli.** À l’ouverture du site, les recherches qui ne sont plus dans la liste sont effacées, puis les prix qui ne sont dans
+- **Oubli.** À l’ouverture du site, les recherches qui ne sont ni dans la liste ni du jour sont effacées, puis les prix qui ne sont dans
   aucune liste. Jusque-là, « Rétablir » les retrouve.
 - **C’est une copie.** Refusée ou effacée par le navigateur, elle manque sans bloquer : les prix sont à chercher de nouveau.
   Son format peut changer sans conversion, en repartant de zéro.

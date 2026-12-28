@@ -2,6 +2,7 @@
 /* The results of the searches of the list, kept on the device so that an article opens on them again, and that a list is not
  * searched twice, without asking a shop for anything. Too large for the storage of the list, which they must never fill: they
  * have their own. They are only a copy, that the page does without when it cannot have it. */
+import { freshness } from './freshness.js';
 import { wanted } from './items.js';
 import { fromEntries, replaces, searchKey, shopKey, toEntries, unused } from './price-cache.js';
 
@@ -59,16 +60,17 @@ async function renew(entries, key, entry, add) {
   if (replaces(await answer(entries.get(key)), entry, add)) entries.put(entry, key);
 }
 
-/** Leaves out the searches that the list does not ask for any more, then the prices that are in no list. For when a page opens:
- * until then, what was taken out of the list may still come back into it.
+/** Leaves out the searches that the list does not ask for any more, unless they were made today, then the prices that are in no list.
+ * For when a page opens: until then, what was taken out of the list may still come back into it.
  * @param {Items} items @returns {Promise<void>} */
 export async function forgetSearches(items) {
   const searches = wanted(items);
   try {
     await run('readwrite', async (lists, prices) => {
       const [keys, kept, priced] = await Promise.all([answer(lists.getAllKeys()), answer(lists.getAll()), answer(prices.getAllKeys())]);
-      // Both come in the order of the keys.
+      // Both come in the order of the keys. What was asked today for something that is not in the list is not asked again today.
       const all = /** @type {[string, string][]} */ (keys).map(([search, shop], at) => ({ search, shop, products: kept[at]?.products }));
+      for (const [at, { search }] of all.entries()) if (typeof kept[at]?.at === 'string' && freshness(kept[at].at).level === 'today') searches.add(search);
       const old = unused(all, /** @type {[string, string][]} */ (priced), searches);
       for (const { search, shop } of old.lists) lists.delete([search, shop]);
       for (const key of old.prices) prices.delete(key);
@@ -76,17 +78,15 @@ export async function forgetSearches(items) {
   } catch { /* They only take some room. */ }
 }
 
-/** Keeps what these stores just showed for a search, if the list asks for it. Another search only renews the prices of the
- * products that are kept already.
- * @param {string} query @param {readonly Shown[]} shown @param {Items} items
+/** Keeps what these stores just showed for a search. @param {string} query @param {readonly Shown[]} shown
  * @returns {Promise<void>} It never fails: without a copy, the search has to be started again. */
-export async function keepResults(query, shown, items) {
-  const search = searchKey(query), add = wanted(items).has(search);
+export async function keepResults(query, shown) {
+  const search = searchKey(query);
   try {
     await run('readwrite', async (lists, prices) => {
       await Promise.all(shown.flatMap(({ store, result }) => {
         const shop = shopKey(store), read = toEntries(store, result);
-        return [...(add ? [renew(lists, [search, shop], read.list, add)] : []), ...[...read.prices].map(([product, price]) => renew(prices, [shop, product], price, add))];
+        return [renew(lists, [search, shop], read.list, true), ...[...read.prices].map(([product, price]) => renew(prices, [shop, product], price, true))];
       }));
     });
   } catch { /* Refused by the browser. */ }
