@@ -49,6 +49,8 @@ est à envoyer : il n’y a pas de file d’attente à tenir, et le travail hors
 - **Une page connectée par navigateur, toujours une page visible.** Elle prend la place dès qu’elle s’affiche, même à un onglet que le
   téléphone a endormi, et la rend dès qu’elle est cachée. Une autre fenêtre visible suit par la liste enregistrée. Deux pages connectées à la
   fois se répondraient sans fin.
+- **Une page visible n’attend jamais un onglet muet.** Celle qui est connectée dit de temps en temps qu’elle vit (`price-checker.partage.etat`).
+  Après cinq minutes de silence, ou si un changement attend plus de 30 secondes, une autre page visible prend sa place.
 - **Un coupe-circuit.** Une page qui envoie plus de 30 changements en une minute sans que personne n’y touche s’arrête une minute, puis de
   plus en plus longtemps. Elle continue de recevoir.
 - **Un article que le serveur refuse ne bloque pas les autres.** L’écran dit combien ne sont pas partagés.
