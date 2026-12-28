@@ -4,7 +4,7 @@
  * be tested on its own. */
 import { searchKey } from './price-cache.js';
 import { readNeed } from './quantity.js';
-import { MAX_REFERENCES, observe, readReferences } from './selection.js';
+import { MAX_REFERENCES, observe, readReferences, recode } from './selection.js';
 import { record, text } from './stores.js';
 
 /** @typedef {import('./selection.js').Reference} Reference */
@@ -211,6 +211,13 @@ export function observeItems(items, store, results, now = Date.now()) {
     return { ...item, references };
   });
   return renewed ? next : items;
+}
+
+/** The list with the EANs that are known now: a product kept under the number of a retailer goes under its EAN, and stays chosen.
+ * The same list when it changes nothing. @param {readonly Item[]} items @param {ReadonlyMap<string, string>} links @returns {readonly Item[]} */
+export function recodeItems(items, links) {
+  const next = items.map(item => { const references = recode(item.references, links); return references === item.references ? item : { ...item, references }; });
+  return next.some((item, at) => item !== items[at]) ? next : items;
 }
 
 /** @param {readonly Item[]} items */

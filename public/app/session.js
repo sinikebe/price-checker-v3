@@ -2,7 +2,7 @@
 /* What all the views share: the list, the chosen stores, what was read for them, and the search under way. A search goes on
  * while the visitor moves from one view to another. Nothing is asked of a store before the visitor asks for prices. */
 import { probe } from './extension-probe.js';
-import { itemSearches, listSearches, observeItems, propose, ITEMS_KEY } from './items.js';
+import { itemSearches, listSearches, observeItems, propose, recodeItems, ITEMS_KEY } from './items.js';
 import { changeItems, savedItems } from './items-store.js';
 import { forgetSearches, keepResults, keptSearches } from './kept-results.js';
 import { itemResults, searchCount, toSearch } from './list-results.js';
@@ -10,6 +10,7 @@ import { leftToRead, readLabel, searchList, stepText } from './list-search.js';
 import { proposal } from './match.js';
 import { offCounts, offReader, offSummary } from './off.js';
 import { searchKey, shopKey } from './price-cache.js';
+import { codeLinks } from './selection.js';
 import { stopLabel } from './steps.js';
 import { guidanceMode, stepsView } from './steps-view.js';
 import { STORAGE_KEY, parseSelection, storeId } from './stores.js';
@@ -88,7 +89,7 @@ export function makeSession() {
   const foundOf = id => {
     const item = items.find(other => other.id === id);
     if (!item) return undefined;
-    const stamp = JSON.stringify([item.name, item.words, stores.map(storeId), itemSearches(item).map(query => turns.get(searchKey(query))), lookups]), before = known.get(id);
+    const stamp = JSON.stringify([item.name, item.words, stores.map(storeId), itemSearches(item).map(query => turns.get(searchKey(query))), item.references.map(({ numbers }) => numbers), lookups]), before = known.get(id);
     if (before?.stamp === stamp) return before.found;
     const { searches, shown } = itemResults(item, stores, kept), { doubt, count } = proposal(item, shown, facts);
     const found = shown.length ? { count, doubt, products: shown.reduce((sum, { result }) => sum + result.items.length, 0), answered: shown.filter(({ read }) => read === searches).length } : undefined;
@@ -151,6 +152,10 @@ export function makeSession() {
       kept.set(key, [...known.filter(shown => !older(shown, news)), ...news]);
       turns.set(key, (turns.get(key) ?? 0) + 1);
     }
+    // An answer can name by its EAN a product that was kept under the number of its retailer. It only ever goes that way: two tabs
+    // that do not know the same things do not undo each other's change.
+    const links = codeLinks([...kept.values()].flat());
+    if (recodeItems(items, links) !== items) save(all => recodeItems(all, links));
   };
   /** After a reading, proposes something for these articles, then again with what the records say. @param {(item: Item) => boolean} which */
   const offer = which => {

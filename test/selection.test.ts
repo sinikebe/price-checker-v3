@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { freshness } from '../public/app/freshness.js';
 import type { Offer, Results } from '../public/app/products.js';
-import { MAX_REFERENCES, addReference, observe, readReferences, referenceId, sortedPrices, type Reference } from '../public/app/selection.js';
+import { MAX_REFERENCES, addReference, codeLinks, observe, readReferences, recode, referenceId, sortedPrices, withCodes, type Reference } from '../public/app/selection.js';
 import { storeId, type Store } from '../public/app/stores.js';
 
 const store = (brand: string, key: string, channel: 'drive' | 'delivery' = 'drive'): Store => ({ brand, key, channel, name: `Magasin ${key}`, address: '1 rue Exemple 75001 Paris',
@@ -26,8 +26,10 @@ describe('naming a reference', () => {
   it('names a short number the same way with or without the zeros in front', () => {
     expect(new Set(['20000004', '000020000004', '0000020000004', '00000020000004'].map(ean => referenceId('intermarche', offer({ ean })))).size).toBe(1);
   });
-  it('keeps the retailer\'s own number even when an EAN comes with it, so the name never changes', () => {
-    expect(referenceId('auchan', offer({ reference: 'C123' }))).toBe('auchan:C123');
+  it('takes the EAN before the retailer\'s own number, so that the product is the same in every shop', () => {
+    expect(referenceId('auchan', offer({ reference: 'C123' }))).toBe(referenceId('intermarche', offer()));
+    // An EAN that only means something in one shop does not.
+    expect(referenceId('auchan', offer({ ean: '2000000000008', reference: 'C123' }))).toBe('auchan:C123');
   });
   it('never matches on possible EANs', () => {
     expect(referenceId('auchan', offer({ ean: '', reference: 'C123', ean_options: ['3560070937059'] }))).toBe('auchan:C123');
@@ -105,6 +107,52 @@ describe('the prices seen while searching', () => {
     const seen = observe(observe(picked, inter, results([offer({ available: false, price: null })])), u, results([offer()]));
     expect(sortedPrices(seen[0]!).map(p => p.price)).toEqual([1.25, null]);
     expect(seen[0]?.prices[0]?.unit).toBe('');
+  });
+});
+
+describe('an EAN that comes later', () => {
+  const bare = offer({ ean: '', reference: 'C1', url: 'https://www.auchan.fr/p/pr-C1' }), coded = { ...bare, ean: '3560070937059' }, EAN = 'ean:03560070937059', now = Date.parse('2026-12-25T00:00:00.000Z');
+  const day = (n: number) => `2026-12-2${n}T10:00:00.000Z`;
+  const chosen = observe(addReference([], 'auchan', bare), auchan, results([bare]), now);
+  it('takes the place of the number of the shop, without losing the choice, its prices or what the visitor said', () => {
+    expect(chosen[0]?.id).toBe('auchan:C1');
+    const [one, ...others] = observe([{ ...chosen[0]!, holds: { g: 470 } }], auchan, results([{ ...coded, price: 1.4 }], day(3)), now);
+    expect(others).toEqual([]);
+    expect(one).toMatchObject({ id: EAN, numbers: ['auchan:C1'], holds: { g: 470 }, prices: [{ price: 1.4, at: day(3) }] });
+    // Even when the price kept is the latest.
+    expect(observe(chosen, auchan, results([{ ...coded, price: 9 }], day(1)), now)[0]).toMatchObject({ id: EAN, prices: [{ price: 1.25 }] });
+  });
+  it('still renews the price when the shop shows only its number again', () => {
+    const known = observe(chosen, auchan, results([coded]), now), later = observe(known, auchan, results([{ ...bare, price: 1.5 }], day(4)), now);
+    expect(later).toMatchObject([{ id: EAN, prices: [{ price: 1.5 }] }]);
+    expect(addReference(later, 'auchan', bare)).toBe(later);
+    expect(observe(later, auchan, results([{ ...bare, price: 1.5 }], day(4)), now)).toBe(later);
+  });
+  it('joins the product of two shops, with the last price of each store', () => {
+    const both = [...observe(addReference([], 'intermarche', offer()), inter, results([offer({ price: 1.1 })]), now), ...chosen];
+    const joined = observe(both, auchan, results([{ ...coded, price: 1.3 }], day(3)), now);
+    expect(joined).toHaveLength(1);
+    expect(joined[0]?.prices.map(({ store: at, price }) => [at, price])).toEqual([[storeId(inter), 1.1], [storeId(auchan), 1.3]]);
+    // Chosen elsewhere, then met at Auchan with its EAN: its number there is learnt.
+    expect(observe(addReference([], 'intermarche', offer()), auchan, results([coded]), now)).toMatchObject([{ id: EAN, numbers: ['auchan:C1'] }]);
+  });
+  it('does nothing in doubt: two EANs for one number, or one EAN for two products of a store', () => {
+    const other = { ...bare, ean: '3017620422003' }, links = codeLinks([{ store: auchan, result: results([coded]) }, { store: store('auchan', 'a2'), result: results([other]) }]);
+    expect(recode(chosen, links)).toBe(chosen);
+    expect(withCodes('auchan', [bare], links)).toEqual([bare]);
+    const sure = codeLinks([{ store: auchan, result: results([coded]) }]), twin = { ...coded, reference: 'C2' };
+    expect(withCodes('auchan', [bare], sure)).toEqual([coded]);
+    expect(withCodes('auchan', [bare, twin], sure)).toEqual([bare, twin]);
+    expect(withCodes('auchan', [{ ...bare, ean_options: ['3560070937059'] }], sure)[0]?.ean).toBe('');
+    expect(withCodes('coursesu', [bare], sure)[0]?.ean).toBe('');
+  });
+  it('gives back an EAN as it is written, short or long', () => {
+    for (const ean of ['96385074', '3560070937059', '13560070937056']) expect(withCodes('auchan', [bare], codeLinks([{ store: auchan, result: results([{ ...bare, ean }]) }]))[0]?.ean).toBe(ean);
+  });
+  it('is saved with the numbers of the shops, and reads no other', () => {
+    const known = observe(chosen, auchan, results([coded]), now);
+    expect(readReferences(JSON.parse(JSON.stringify(known)))).toEqual(known);
+    for (const numbers of [7, [7, ''], ['ean:03017620422003']]) expect(readReferences(JSON.parse(JSON.stringify([{ ...known[0], numbers }])))[0]).not.toHaveProperty('numbers');
   });
 });
 

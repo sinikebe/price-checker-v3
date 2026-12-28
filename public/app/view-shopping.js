@@ -62,7 +62,7 @@ export function make(session, _go) {
       put(shop.head, name(store)); shop.head.hidden = going.length === 1;
       put(shop.sum, `${`${modeName[store.channel]} ${areaOf(store)}`.trim()} · ${some(lines.length, 'article')} · ${price(cents, about)}`);
       place(shop.list, lines.map(line => {
-        const key = JSON.stringify(boughtKey(line)), row = rowOf(key, line), { product, packs } = productLabel(line), on = isBought(bought, boughtKey(line));
+        const key = JSON.stringify(boughtKey(line)), row = rowOf(key, line), { product, packs } = productLabel(line), on = isBought(bought, boughtKey(line), line.reference.numbers);
         put(row.name, product); put(row.note, [line.article.name, packs].filter(Boolean).join(' · '));
         row.box.checked = on; row.element.toggleAttribute('data-done', on);
         if (on) done++;

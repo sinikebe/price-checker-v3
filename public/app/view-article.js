@@ -303,6 +303,8 @@ export function make(session, go) {
     // What the visitor ticked and no store shows now is still theirs: it stays, as it was last seen.
     for (const reference of item.references) remembered.set(reference.id, reference);
     const on = new Set([...now.products.values()].map(product => product.id)), ids = new Set(item.references.map(reference => reference.id));
+    // Remembered under the number of a retailer, and named by its EAN since then: it is the same product.
+    for (const { numbers = [] } of item.references) for (const number of numbers) remembered.delete(number);
     const kept = [...remembered.values()].filter(reference => !on.has(reference.id)).map(reference => referenceLine(reference, names, by));
     const all = new Map([...lines, ...kept.map(line => /** @type {const} */ ([line.key, line]))]);
     const frozen = busy && !!placed && placed.top.length + placed.rest.length + placed.away.length > 0;

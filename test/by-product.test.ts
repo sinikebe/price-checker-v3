@@ -61,6 +61,11 @@ describe('the results product by product', () => {
     expect(byProduct([shows(drive, own('C1', 1)), shows(delivery, own('C1', 1, { name: 'Autre nom' }))]).shared).toHaveLength(1);
     expect(alone.map(s => s.store.key)).toEqual(['u1']);
   });
+  it('puts an Auchan product with the same EAN elsewhere, even where one of its stores does not show it', () => {
+    const { shared, alone } = byProduct([shows(u, offer(A, 1)), shows(drive, own('C1', 2, { ean: A })), shows(delivery, own('C1', 3))]);
+    expect(shared.map(p => [p.id, p.sales.map(s => s.offer.price)])).toEqual([[`ean:0${A}`, [1, 2, 3]]]);
+    expect(alone).toEqual([]);
+  });
   it('does not merge two products that two stores of a retailer gave the same number of their own', () => {
     const two = store('coursesu', 'u2'), number = '2000000000015';
     const { shared, alone } = byProduct([shows(u, offer(number, 9, { name: 'Rôti de porc' })), shows(two, offer(number, 3, { name: 'Tarte aux pommes' }))]);

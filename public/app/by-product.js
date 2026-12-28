@@ -3,7 +3,7 @@
  * with what each of them asks for it. No DOM here, so it can be tested on its own. */
 import { UNITS, unitPrice } from './quantity.js';
 import { BRANDS } from './retailers.js';
-import { referenceId } from './selection.js';
+import { codeLinks, referenceId, withCodes } from './selection.js';
 import { areaOf, storeId } from './stores.js';
 
 /** @typedef {import('./stores.js').Store} Store */
@@ -24,14 +24,15 @@ export function productKey(brand, offer) {
 
 /**
  * `shared` holds the products of several stores: those of the most stores first, then in the order of the sites.
- * `alone` holds the others under their store, in the order of its site.
+ * `alone` holds the others under their store, in the order of its site. A product that one of them shows without its EAN goes with
+ * the one that has it, under the same number of the retailer.
  * @param {readonly import('./selection.js').Shown[]} shown
  * @returns {{shared: Product[], alone: {store: Store, products: Product[]}[]}}
  */
 export function byProduct(shown) {
   /** @type {Map<string, Product & {place: number}>} */
-  const products = new Map();
-  for (const { store, result } of shown) result.items.forEach((offer, place) => {
+  const products = new Map(), links = codeLinks(shown);
+  for (const { store, result } of shown) withCodes(store.brand, result.items, links).forEach((offer, place) => {
     const key = productKey(store.brand, offer), sale = { store, offer, at: offer.at ?? result.observedAt };
     const known = products.get(key);
     if (!known) products.set(key, { id: referenceId(store.brand, offer), key, sales: [sale], place });

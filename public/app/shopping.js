@@ -49,8 +49,9 @@ export function plan(items, stores, chosen = stores) {
 /** @param {Line} line @returns {Omit<Bought, 'at'>} */
 export const boughtKey = ({ article, reference, seen }) => ({ item: article.id, reference: reference.id, store: seen.store });
 
-/** @param {readonly Bought[]} bought @param {Omit<Bought, 'at'>} key */
-export const isBought = (bought, key) => bought.some(one => one.item === key.item && one.reference === key.reference && one.store === key.store);
+/** @param {readonly Bought[]} bought @param {Omit<Bought, 'at'>} key @param {readonly string[]} [numbers] The other names of the product: it may
+ * have been ticked before its EAN was known. */
+export const isBought = (bought, key, numbers = []) => bought.some(one => one.item === key.item && one.store === key.store && (one.reference === key.reference || numbers.includes(one.reference)));
 
 /** The ticks with one more, or one fewer. An article has one at most: its former product, or its former store, is forgotten.
  * @param {readonly Bought[]} bought @param {Omit<Bought, 'at'>} key @param {boolean} on @param {number} [now] @returns {Bought[]} */
