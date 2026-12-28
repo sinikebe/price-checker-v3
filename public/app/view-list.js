@@ -12,7 +12,7 @@ import { MAX_STORES } from './session.js';
 import { ignoreSecondTap } from './steps-view.js';
 import { storeId } from './stores.js';
 import { undoLine } from './undo-line.js';
-import { isShared, shareAlert, shareState } from './view-share.js';
+import { isShared, shareAlert, shareState, whatWaits } from './view-share.js';
 import { price as euros, some } from './words.js';
 
 /** @typedef {import('./items.js').Item} Item */
@@ -175,7 +175,7 @@ export function make(session, go, sharing) {
     name.textContent = empty ? 'Premier article' : 'Ajouter un article';
     input.placeholder = empty ? 'Par exemple\u00a0: œufs' : 'Lait, pâtes…';
     // Without a share any more, the list set aside before joining is still to be found from here.
-    const state = shareState(sharing), left = !state && sharing.former ? `${some(sharing.former, 'article')}, toujours sur cet appareil` : '', aloud = shareAlert(sharing);
+    const state = shareState(sharing), left = !state && sharing.former ? `${whatWaits(sharing.former)}, toujours sur cet appareil` : '', aloud = shareAlert(sharing);
     share.hidden = !state && !left; sharedName.textContent = left ? 'Votre liste d’avant le partage' : 'Liste partagée';
     if (shared.textContent !== (state || left)) shared.textContent = state || left;
     if (alert.textContent !== aloud) alert.textContent = aloud;
@@ -234,9 +234,11 @@ export function make(session, go, sharing) {
     search.textContent = priced ? 'Mettre à jour les prix' : 'Chercher les prix';
     // Who received a list, without any store here, comes to tick it.
     tick.hidden = empty || !!stores.length || !isShared(sharing); /** @type {HTMLElement} */ (more.firstElementChild).hidden = !tick.hidden;
-    search.className = tick.hidden ? 'primary' : 'secondary';
+    search.className = tick.hidden && !(isShared(sharing) && priced) ? 'primary' : 'secondary';
     answer.hidden = empty || !!running || !priced;
-    answer.className = `${todo ? 'secondary' : 'primary'} list-answer`;
+    // The prices of a shared list may come from somebody else: they are to be used, not searched again.
+    const given = isShared(sharing) && priced > 0;
+    answer.className = `${todo && !given ? 'secondary' : 'primary'} list-answer`;
     typing(); tellGone();
     // The button that was pressed may have gone: the focus goes to where the search is, then to what comes next.
     if (held instanceof HTMLElement && !held.getClientRects().length) (running ? progress : answer.getClientRects().length ? answer : title).focus({ preventScroll: true });

@@ -330,6 +330,20 @@ export function makeSession() {
       if (ids.size) { offer(item => ids.has(item.id)); void recall().then(() => { offer(item => ids.has(item.id) && !item.references.length); tell(); }); }
       return items;
     },
+    /** What the others changed in a shared list: products and prices that come with an article are kept as they are, since they are what
+     * another device found. `next` are the stores of the list, when they changed too.
+     * @param {(items: readonly Item[]) => readonly Item[]} change @param {readonly Store[]} [next] @returns {readonly Item[]} */
+    take(change, next) {
+      const before = new Set(items.map(({ id }) => id));
+      save(change); refusal = '';
+      // A store that this device has already stays as it is here, with how far it is.
+      const known = next?.map(store => stores.find(other => storeId(other) === storeId(store)) ?? store);
+      if (known && chosen(known)) try { localStorage.setItem(STORAGE_KEY, JSON.stringify(known)); } catch { refused = true; }
+      tell();
+      const bare = new Set(items.filter(item => !before.has(item.id) && !item.references.length).map(({ id }) => id));
+      if (bare.size) void recall().then(() => { offer(item => bare.has(item.id) && !item.references.length); tell(); });
+      return items;
+    },
     /** @param {Store[]} next @returns {boolean} Whether the browser saved them. */
     setStores(next) {
       let saved = true;

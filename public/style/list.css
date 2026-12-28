@@ -29,3 +29,5 @@ main[data-columns] .view-bar:not(:has(> :not([hidden], .list-answer))) { display
 .share-about { margin: 0; display: flex; flex-direction: column; gap: 0.15rem; }
 .share-about dt { font-weight: 600; }
 .share-about dd { margin: 0 0 0.6rem; }
+/* The main action comes first, whichever it is. */
+.view-bar > .list-answer.primary { order: -1; }

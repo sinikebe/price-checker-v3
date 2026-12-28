@@ -1,23 +1,37 @@
 // @ts-check
-/* A list that several devices share: what of the local list is shared, the changes between two states of it, and the local
- * list once the server said what the shared one is. Last change wins, field by field; a removal wins over a change. What stays
- * on the device (prices, proposals, what a package holds) never leaves it and survives. No DOM, storage or network here, so it
- * can be tested on its own. */
+/* A list that several devices share: what of the local list and of the stores is shared, the changes between two states of it,
+ * and the local list once the server said what the shared one is. Last change wins, field by field; a removal wins over a change.
+ * Prices are won by nobody: the latest seen in each store stays, so they only ever get newer. What stays on the device (prices of
+ * stores that are not shared, the numbers of the retailers, where the stores were looked for) never leaves it and survives.
+ * No DOM, storage or network here, so it can be tested on its own. */
 import { MAX_ITEMS, MAX_NAME, itemName, ownWords, readTaken } from './items.js';
 import { searchKey } from './price-cache.js';
-import { readNeed } from './quantity.js';
-import { record, text } from './stores.js';
+import { readHolds, readNeed } from './quantity.js';
+import { BRANDS, productPage } from './retailers.js';
+import { areaOf, brandOf, record, storeId, text } from './stores.js';
 
 /** @typedef {import('./items.js').Item} Item */
 /** @typedef {import('./selection.js').Reference} Reference */
-/** A product that a visitor chose, without anything a store said of it. @typedef {{id: string, name: string, brand: string, quantity: string}} Pick */
-/** One article as all the devices know it. The list is sorted by `pos`, then `id`. `picks` is null when the visitor chose nothing.
- * @typedef {{id: string, pos: number, name: string, words: string[], need: import('./quantity.js').Need | null, picks: Pick[] | null, taken: string | null}} SharedItem */
-/** @typedef {{op: 'put', item: SharedItem} | {op: 'set', id: string, fields: Partial<Omit<SharedItem, 'id'>>} | {op: 'del', id: string}} Change */
+/** @typedef {import('./selection.js').SeenPrice} SeenPrice */
+/** @typedef {import('./stores.js').Store} Store */
+/** The last price that a shared store showed for a product. `price` is null when it was unavailable.
+ * @typedef {{store: string, price: number | null, unit: string, at: string, url?: string, catalogue?: true}} Price */
+/** A product kept for an article, with what the visitor said one package holds. Its prices are sorted by store.
+ * @typedef {{id: string, name: string, brand: string, quantity: string, holds?: import('./quantity.js').Holds, prices: Price[]}} Pick */
+/** The products of an article: those the visitor ticked when `chosen`, otherwise what a device proposed. Null without any.
+ * @typedef {{chosen: boolean, list: Pick[]} | null} Picks */
+/** One article as all the devices know it. The list is sorted by `pos`, then `id`.
+ * @typedef {{id: string, pos: number, name: string, words: string[], need: import('./quantity.js').Need | null, picks: Picks, taken: string | null}} SharedItem */
+/** A store as all the devices know it: never where it was looked for from, nor how far that is.
+ * @typedef {{brand: string, channel: import('./retailers.js').Channel, key: string, name: string, address: string,
+ *   identification: Store['identification'], area: {city: string, postcode: string} | null}} SharedStore */
+/** `stores` replaces them all.
+ * @typedef {{op: 'put', item: SharedItem} | {op: 'set', id: string, fields: Partial<Omit<SharedItem, 'id'>>} | {op: 'del', id: string} | {op: 'stores', stores: SharedStore[]}} Change */
 
-export const MAX_PICKS = 10;
-/** What the server accepts for one article, and for the texts of a pick. */
-const MAX_JSON = 6000, PICK_NAME = 200, PICK_BRAND = 100, PICK_QUANTITY = 100;
+export const MAX_PICKS = 10, MAX_SHARED_STORES = 20;
+/** What the server accepts for one article, and for the texts of a product and of a price. */
+const MAX_JSON = 12_000, PICK_NAME = 200, PICK_BRAND = 100, PICK_QUANTITY = 100, MAX_STORE_ID = 1200, MAX_UNIT = 100, MAX_URL = 500;
+const DAY = 86_400_000;
 /** What is compared and sent one by one. */
 const FIELDS = /** @type {const} */ (['pos', 'name', 'words', 'need', 'picks', 'taken']);
 
@@ -27,6 +41,8 @@ const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 const inOrder = (a, b) => a.pos - b.pos || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 /** @template {{id: string}} T @param {readonly T[]} list @returns {Map<string, T>} */
 const byId = list => new Map(list.map(one => [one.id, one]));
+/** @param {{store: string}} a @param {{store: string}} b */
+const byStore = (a, b) => (a.store < b.store ? -1 : a.store > b.store ? 1 : 0);
 
 /** No longer than the server accepts, never cut in the middle of a character. @param {string} raw @param {number} max */
 function cut(raw, max) {
@@ -36,25 +52,137 @@ function cut(raw, max) {
   return kept;
 }
 
-/** @param {Pick} reference @returns {Pick} */
-const pick = ({ id, name, brand, quantity }) => ({ id, name: cut(name, PICK_NAME), brand: cut(brand, PICK_BRAND), quantity: cut(quantity, PICK_QUANTITY) });
+/** What a store says to all the devices. @param {Store} store @returns {SharedStore} */
+const shareStore = ({ brand, channel, key, name, address, identification, delivery_area: area }) =>
+  ({ brand, channel, key, name, address, identification, area: area ? { city: area.city, postcode: area.postcode } : null });
 
-/** @param {Item} item @param {number} pos @returns {SharedItem} */
-function shared(item, pos) {
-  /** @type {SharedItem} */
-  const one = { id: item.id, pos, name: item.name, words: [...item.words], need: item.need ? { amount: item.need.amount, unit: item.need.unit } : null,
-    picks: item.chosen && item.references.length ? item.references.slice(0, MAX_PICKS).map(pick) : null, taken: item.taken ?? null };
-  // Long names full of quotes: the last products are left on this device rather than the whole article refused.
-  while (one.picks && one.picks.length > 1 && JSON.stringify(one).length > MAX_JSON) one.picks = one.picks.slice(0, -1);
-  return one;
+/** The stores that this device shares: the first twenty. Nothing of where they were looked for.
+ * @param {readonly Store[]} stores @returns {SharedStore[]} */
+export const shareStores = stores => stores.slice(0, MAX_SHARED_STORES).map(shareStore);
+
+/** The store that a shared one is here: the one this device has when it says the same, with what only this device knows of it.
+ * @param {readonly SharedStore[]} shared @param {readonly Store[]} [known] @returns {Store[]} */
+export function localStores(shared, known = []) {
+  const mine = new Map(known.map(store => [storeId(store), store]));
+  return shared.map(one => {
+    const had = mine.get(storeId(one));
+    if (had && same(shareStore(had), one)) return had;
+    const { brand, channel, key, name, address, identification, area } = one;
+    return { key, brand, channel, name, address, distance_km: null, services: [], identification, searched_from: '', ...(area && { delivery_area: { city: area.city, postcode: area.postcode } }) };
+  });
+}
+
+/** Stores that came from outside: what this device could not keep is left out, each store once, twenty at most.
+ * @param {unknown} value @returns {SharedStore[]} */
+export function readSharedStores(value) {
+  if (!Array.isArray(value)) return [];
+  /** @type {Map<string, SharedStore>} */
+  const stores = new Map();
+  for (const one of value) {
+    if (stores.size >= MAX_SHARED_STORES) break;
+    if (!record(one) || !BRANDS.some(brand => brand.id === one.brand) || (one.channel !== 'drive' && one.channel !== 'delivery') || !text(one.key, 1000) ||
+        !text(one.name, 250) || !text(one.address, 300) || !['store_id', 'name_address', 'delivery_area'].includes(String(one.identification))) continue;
+    const { area } = one, there = one.identification === 'delivery_area';
+    // As a store is read here: a place to deliver to is named by its area, and nothing else has one.
+    if (there ? one.channel !== 'delivery' || !record(area) || !text(area.city, 100) || typeof area.postcode !== 'string' || !/^\d{5}$/.test(area.postcode) : area !== null && area !== undefined) continue;
+    /** @type {SharedStore} */
+    const store = { brand: String(one.brand), channel: one.channel, key: one.key, name: one.name, address: one.address, identification: /** @type {Store['identification']} */ (one.identification),
+      area: there && record(area) ? { city: String(area.city), postcode: String(area.postcode) } : null };
+    if (!stores.has(storeId(store))) stores.set(storeId(store), store);
+  }
+  return [...stores.values()];
+}
+
+/** The last `stores` of these changes, if any. @param {readonly Change[]} changes @returns {SharedStore[] | undefined} */
+const storesOf = changes => changes.reduce((/** @type {SharedStore[] | undefined} */ last, change) => (change.op === 'stores' ? change.stores : last), undefined);
+
+/**
+ * The stores of this device after the server said which are shared: last change wins, as a whole, in the order given, also when
+ * somebody took them all away. Those changed here that the server does not know yet stay: so do those of a device that joins a list
+ * which never had any, since nothing was ever said of them. Returns the same array when nothing changes.
+ * @param {readonly Store[]} stores @param {{base: readonly SharedStore[], sent: readonly Change[], remote: readonly SharedStore[], mine: boolean}} told
+ * @returns {readonly Store[]}
+ */
+export function receivedStores(stores, { base, sent, remote, mine }) {
+  const here = shareStores(stores), said = storesOf(sent);
+  // The same already: what this device has beyond the twenty that are shared stays here.
+  if (same(here, remote) || !same(here, mine ? said ?? base : base) || (!mine && said && !same(said, base))) return stores;
+  const next = localStores(remote, stores);
+  return next.length === stores.length && next.every((store, at) => store === stores[at]) ? stores : next;
+}
+
+/** The later of two prices of one product in one store; at the same date, a fixed rule that every device has. @param {Price} a @param {Price} b */
+function later(a, b) {
+  const first = Date.parse(a.at), second = Date.parse(b.at);
+  return first !== second ? (first > second ? a : b) : JSON.stringify(a) >= JSON.stringify(b) ? a : b;
+}
+
+/** The prices of both sides, the latest of each store. @param {readonly Price[]} here @param {readonly Price[]} there @param {ReadonlySet<string>} stores Those shared. */
+function joined(here, there, stores) {
+  /** @type {Map<string, Price>} */
+  const all = new Map();
+  for (const price of [...here, ...there]) { const known = all.get(price.store); if (stores.has(price.store)) all.set(price.store, known ? later(known, price) : price); }
+  return [...all.values()].sort(byStore);
+}
+
+/** What a price seen here says to the others. @param {SeenPrice} seen @returns {Price} */
+function sharePrice(seen) {
+  const url = productPage(brandOf(seen.store), seen.url);
+  return { store: seen.store, price: seen.price, unit: cut(seen.unit, MAX_UNIT), at: seen.at, ...(url && url.length <= MAX_URL && { url }), ...(seen.catalogue && { catalogue: /** @type {const} */ (true) }) };
+}
+
+/** A product without what the stores said of it: what a last change wins. @param {Pick} pick */
+const product = ({ id, name, brand, quantity, holds }) => ({ id, name, brand, quantity, ...(holds && { holds }) });
+/** @param {Picks | undefined} picks */
+const products = picks => (picks ? { chosen: picks.chosen, list: picks.list.map(product) } : null);
+
+/** @param {Reference} reference @param {ReadonlySet<string>} stores @param {number} now @returns {Pick} */
+function pick({ id, name, brand, quantity, holds, prices }, stores, now) {
+  const held = readHolds(holds);
+  return { id, name: cut(name, PICK_NAME), brand: cut(brand, PICK_BRAND), quantity: cut(quantity, PICK_QUANTITY), ...(held && { holds: held }),
+    // A date later than tomorrow is a clock that was wrong: it would stand against every price to come.
+    prices: prices.filter(seen => stores.has(seen.store) && seen.store.length <= MAX_STORE_ID && Date.parse(seen.at) <= now + DAY).map(sharePrice).sort(byStore) };
+}
+
+/** An article with as many of its products as the server accepts, all their prices left: the last ones are left on this device
+ * rather than the whole article refused. @param {SharedItem} one @returns {SharedItem} */
+function trimmed(one) {
+  if (!one.picks) return one;
+  let { list } = one.picks;
+  const bare = () => JSON.stringify({ ...one, picks: { chosen: one.picks?.chosen, list: list.map(each => ({ ...each, prices: [] })) } }).length;
+  while (list.length > 1 && bare() > MAX_JSON) list = list.slice(0, -1);
+  return list === one.picks.list ? one : { ...one, picks: { chosen: one.picks.chosen, list } };
 }
 
 /**
- * What the local list shares, in its order. An article of `base` keeps its `pos`; new ones stand between their neighbours, so
- * that adding one changes no other.
- * @param {readonly Item[]} items @param {readonly SharedItem[]} base What the server last said. @returns {SharedItem[]}
+ * An article no longer than the server accepts. The prices that are left out are the oldest, by a rule that only looks at what
+ * the article holds: every device leaves out the same ones, and none sends back what another one left out. Each price counts for
+ * its own text, whatever the others are: a device that knows more prices than another keeps the same ones of those both know.
+ * @param {SharedItem} one Already `trimmed`. @returns {SharedItem}
  */
-export function shareItems(items, base) {
+function fitted(one) {
+  if (!one.picks) return one;
+  const { chosen, list } = one.picks, count = list.reduce((sum, each) => sum + each.prices.length, 0);
+  if (JSON.stringify(one).length + count <= MAX_JSON) return one;
+  let room = MAX_JSON - JSON.stringify({ ...one, picks: { chosen, list: list.map(each => ({ ...each, prices: [] })) } }).length;
+  const all = list.flatMap((each, at) => each.prices.map(price => ({ at, price, when: Date.parse(price.at), text: JSON.stringify(price) })));
+  // The latest first; at the same date, the same fixed rule as between two prices of one store.
+  all.sort((a, b) => b.when - a.when || (a.text > b.text ? -1 : a.text < b.text ? 1 : a.at - b.at));
+  /** @type {Set<Price>} */
+  const kept = new Set();
+  for (const { price, text: json } of all) if (json.length + 1 <= room) { room -= json.length + 1; kept.add(price); }
+  return { ...one, picks: { chosen, list: list.map(each => ({ ...each, prices: each.prices.filter(price => kept.has(price)) })) } };
+}
+
+/** @param {Item} item @param {number} pos @param {ReadonlySet<string>} stores @param {number} now @returns {SharedItem} Not `fitted` yet. */
+function shared(item, pos, stores, now) {
+  return trimmed({ id: item.id, pos, name: item.name, words: [...item.words], need: item.need ? { amount: item.need.amount, unit: item.need.unit } : null,
+    picks: item.references.length ? { chosen: item.chosen, list: item.references.slice(0, MAX_PICKS).map(reference => pick(reference, stores, now)) } : null, taken: item.taken ?? null });
+}
+
+/** The place of each article: one of `base` keeps its `pos`; new ones stand between their neighbours, so that adding one changes no other.
+ * @param {readonly Item[]} items @param {readonly SharedItem[]} base @returns {number[]} */
+function placed(items, base) {
   const known = new Map(base.map(({ id, pos }) => [id, pos]));
   /** @type {(number | undefined)[]} */
   const places = items.map(({ id }) => known.get(id));
@@ -69,10 +197,23 @@ export function shareItems(items, base) {
     }
     at = end;
   }
-  return items.map((item, at) => shared(item, places[at] ?? 0));
+  return places.map(place => place ?? 0);
+}
+/** @param {readonly Store[]} stores @returns {Set<string>} What names those that are shared. */
+const sharedIds = stores => new Set(stores.slice(0, MAX_SHARED_STORES).map(storeId));
+
+/**
+ * What the local list shares, in its order: the articles, the products kept for each, chosen or only proposed, and the last
+ * price of each in the shared stores.
+ * @param {readonly Item[]} items @param {readonly SharedItem[]} base What the server last said. @param {readonly Store[]} [stores] Those of
+ * this device: only their prices are shared. @param {number} [now] @returns {SharedItem[]}
+ */
+export function shareItems(items, base, stores = [], now = Date.now()) {
+  const places = placed(items, base), ids = sharedIds(stores);
+  return items.map((item, at) => fitted(shared(item, places[at] ?? 0, ids, now)));
 }
 
-/** The smallest changes from one state of the shared list to another: removals first, they make room.
+/** The smallest changes from one state of the shared articles to another: removals first, they make room.
  * @param {readonly SharedItem[]} base @param {readonly SharedItem[]} now @returns {Change[]} */
 export function changesOf(base, now) {
   const before = byId(base), after = byId(now);
@@ -87,67 +228,100 @@ export function changesOf(base, now) {
   return changes;
 }
 
-/** The list after changes, as the server applies them: a `set` for an article that is not there does nothing.
+/** The articles after changes, as the server applies them: a `set` for an article that is not there does nothing.
  * @param {readonly SharedItem[]} list @param {readonly Change[]} changes @returns {SharedItem[]} */
 export function applied(list, changes) {
   const all = byId(list);
   for (const change of changes) {
     if (change.op === 'put') all.set(change.item.id, change.item);
     else if (change.op === 'del') all.delete(change.id);
-    else { const old = all.get(change.id); if (old) all.set(change.id, { ...old, ...change.fields, id: old.id }); }
+    else if (change.op === 'set') { const old = all.get(change.id); if (old) all.set(change.id, { ...old, ...change.fields, id: old.id }); }
   }
   return [...all.values()].sort(inOrder);
 }
 
-/** The local article that a shared one makes. @param {SharedItem} now @param {Item} [item] What this device has for it.
- * @param {SharedItem} [was] What that shared before. @returns {Item} */
-function localItem(now, item, was) {
+/** The stores after changes. @param {readonly SharedStore[]} stores @param {readonly Change[]} changes @returns {readonly SharedStore[]} */
+export const appliedStores = (stores, changes) => storesOf(changes) ?? stores;
+
+/** A price learnt from the others, as this device keeps those it saw. @param {Price} price @param {Store} store @returns {SeenPrice} */
+const seenPrice = ({ store: id, price, unit, at, url, catalogue }, store) =>
+  ({ store: id, name: store.name, channel: store.channel, area: areaOf(store), catalogue: catalogue === true, price, unit, ...(url && { url }), at });
+
+/** The local article that a shared one makes. @param {SharedItem} now Not `fitted`: with every price known. @param {ReadonlyMap<string, Store>} stores Those shared, by what names them.
+ * @param {Item} [item] What this device has for it. @param {SharedItem} [was] What that shares, not `fitted` either. @returns {Item} */
+function localItem(now, stores, item, was) {
   if (item && was && FIELDS.every(field => field === 'pos' || same(now[field], was[field]))) return item;
   let references = item?.references ?? [], chosen = item?.chosen ?? false;
-  if (!item || !was || !same(now.picks, was.picks)) {
-    // A product that this device knows keeps what was seen and said of it here, chosen or only proposed until now.
+  const picks = byId(now.picks?.list ?? []);
+  if (!item || !was || !same(products(now.picks), products(was.picks))) {
+    // A product that this device knows keeps what was seen and said of it here: prices of its other stores, numbers of the retailers.
     const known = byId(references);
-    references = (now.picks ?? []).map(one => { const mine = known.get(one.id); return !mine ? { ...one, prices: [] } : same(pick(mine), one) ? mine : { ...mine, ...one }; });
-    chosen = references.length > 0;
+    references = (now.picks?.list ?? []).map(one => {
+      const mine = known.get(one.id);
+      if (!mine) return { ...product(one), prices: [] };
+      if (same(product(pick(mine, new Set(), 0)), product(one))) return mine;
+      const { holds: _, ...rest } = mine;
+      return { ...rest, ...product(one) };
+    });
+    chosen = !!now.picks?.chosen && references.length > 0;
   }
-  // A proposal was made for the former name: it goes away with it, as when it is renamed here.
-  if (item && !chosen && now.name !== item.name) references = [];
+  // The prices that the others saw later, with the name of the store as this device has it. What this device alone knows stays.
+  references = references.map(reference => {
+    const news = (picks.get(reference.id)?.prices ?? []).flatMap(price => {
+      const store = stores.get(price.store), mine = reference.prices.find(seen => seen.store === price.store);
+      return store && !(mine && same(sharePrice(mine), price)) ? [seenPrice(price, store)] : [];
+    });
+    if (!news.length) return reference;
+    const told = new Map(news.map(seen => [seen.store, seen]));
+    return { ...reference, prices: [...reference.prices.map(seen => told.get(seen.store) ?? seen), ...news.filter(seen => !reference.prices.some(mine => mine.store === seen.store))] };
+  });
+  if (item && same(references, item.references)) references = item.references;
   return { id: now.id, name: now.name, words: now.words, ...(now.need && { need: now.need }), references, chosen, ...(now.taken && { taken: now.taken }) };
 }
 
 /**
  * The local list after the server said what the shared one is. A field changed here that the server does not know yet stays;
- * everything else follows the server. An article removed on either side is removed. Two articles of one name are one search
- * here: the first by pos then id stays, and since the other one is still in `remote`, the next `changesOf` removes it for
- * everybody. Beyond MAX_ITEMS, those that the server does not have yet go first. Returns the same array when nothing changes.
- * `remote` and `base` come from `readShared`, which is where a `taken` too old or too far ahead becomes none.
+ * everything else follows the server. An article removed on either side is removed. The products of an article are one field,
+ * prices put aside; what is only proposed here never wins over a choice made elsewhere. Each product that stays has, for each
+ * shared store, the later price of the two sides. Two articles of one name are one search here: the first by pos then id stays,
+ * and since the other one is still in `remote`, the next `changesOf` removes it for everybody. Beyond MAX_ITEMS, those that the
+ * server does not have yet go first. Returns the same array when nothing changes. `remote` and `base` come from `readShared`,
+ * which is where a `taken` too old or too far ahead becomes none.
  * @param {readonly Item[]} items The local list.
- * @param {{base: readonly SharedItem[], sent: readonly Change[], remote: readonly SharedItem[], mine: boolean}} told `base`: what the
- * server said before. `sent`: changes of ours that it did not answer yet. `remote`: the whole list now. `mine`: whether this is
- * the answer to `sent`; otherwise nothing says whether the server has them.
+ * @param {{base: readonly SharedItem[], sent: readonly Change[], remote: readonly SharedItem[], mine: boolean, stores?: readonly Store[], now?: number}} told
+ * `base`: what the server said before. `sent`: changes of ours that it did not answer yet. `remote`: the whole list now. `mine`: whether
+ * this is the answer to `sent`; otherwise nothing says whether the server has them. `stores`: those of this device once it knows which
+ * are shared (`receivedStores`).
  * @returns {readonly Item[]}
  */
-export function received(items, { base, sent, remote, mine }) {
-  const ours = sent.length ? applied(base, sent) : [...base], local = shareItems(items, ours);
+export function received(items, { base, sent, remote, mine, stores = [], now: today = Date.now() }) {
+  const ours = sent.length ? applied(base, sent) : [...base], places = placed(items, ours), ids = sharedIds(stores);
+  // With every price this device knows, and as it would be sent.
+  const wide = items.map((item, at) => shared(item, places[at] ?? 0, ids, today)), local = wide.map(fitted);
   const before = byId(base), told = byId(ours), there = byId(remote), here = new Set(items.map(({ id }) => id));
   /** @type {{now: SharedItem, item?: Item, was?: SharedItem, known: boolean}[]} */
   let all = [];
   local.forEach((was, at) => {
-    const now = there.get(was.id), old = before.get(was.id), said = told.get(was.id), item = items[at];
+    const now = there.get(was.id), old = before.get(was.id), said = told.get(was.id), item = items[at], full = wide[at] ?? was;
     if (!now) {
       // Removed for everybody, unless the server never had it from what it answered: it is new here, or put back here.
-      if (!(mine ? said : old && said)) all.push({ now: was, item, was, known: false });
+      if (!(mine ? said : old && said)) all.push({ now: full, item, was: full, known: false });
       return;
     }
     // What the server last knew of it from this device.
     const from = mine || !old ? said : old;
+    /** @param {(one: SharedItem) => unknown} of @returns Whether what this device has of it is not known by the server yet. */
+    const own = of => !from || !same(of(was), of(from)) || (!mine && !!old && !!said && !same(of(said), of(old)));
     /** @type {any} */
     const one = { ...now };
     // No device moves an article: where the server put it is where it is.
-    for (const field of FIELDS) {
-      if (field !== 'pos' && (!from || !same(was[field], from[field]) || (!mine && old && said && !same(said[field], old[field])))) one[field] = was[field];
-    }
-    all.push({ now: one, item, was, known: true });
+    for (const field of FIELDS) if (field !== 'pos' && field !== 'picks' && own(each => each[field])) one[field] = was[field];
+    // A device that searches proposes while somebody chooses: the choice stays.
+    const proposed = !was.picks?.chosen && !old?.picks?.chosen && !!now.picks?.chosen;
+    const kept = own(each => products(each.picks)) && !proposed ? full.picks : now.picks;
+    const mineOf = byId(full.picks?.list ?? []), theirs = byId(now.picks?.list ?? []);
+    one.picks = kept && { chosen: kept.chosen, list: kept.list.map(each => ({ ...each, prices: joined(mineOf.get(each.id)?.prices ?? [], theirs.get(each.id)?.prices ?? [], ids) })) };
+    all.push({ now: one, item, was: full, known: true });
   });
   // An article that this device does not have: new from the others, unless it was removed here.
   for (const now of remote) if (!here.has(now.id) && !(mine ? told.has(now.id) : before.has(now.id) || told.has(now.id))) all.push({ now, known: true });
@@ -160,21 +334,33 @@ export function received(items, { base, sent, remote, mine }) {
   for (let at = all.length - 1, extra = all.length - MAX_ITEMS; extra > 0 && at >= 0; at--) if (!all[at]?.known) { all.splice(at, 1); extra--; }
   all = all.slice(0, MAX_ITEMS);
 
-  const next = all.map(({ now, item, was }) => localItem(now, item, was));
+  const known = new Map(stores.slice(0, MAX_SHARED_STORES).map(store => [storeId(store), store]));
+  const next = all.map(({ now, item, was }) => localItem(now, known, item, was));
   return next.length === items.length && next.every((item, at) => item === items[at]) ? items : next;
 }
 
-/** @param {unknown} value @returns {Pick[] | null} */
-function readPicks(value) {
-  if (!Array.isArray(value)) return null;
+/** @param {unknown} value @param {number} now @returns {Price | null} */
+function readPrice(value, now) {
+  if (!record(value) || !text(value.store, MAX_STORE_ID) || !text(value.unit, MAX_UNIT, 0) || !text(value.at, 40) || !(Date.parse(value.at) <= now + DAY) ||
+      (value.price !== null && (typeof value.price !== 'number' || !Number.isFinite(value.price) || value.price <= 0 || value.price >= 10000))) return null;
+  const url = productPage(brandOf(value.store), value.url);
+  return { store: value.store, price: value.price, unit: value.unit, at: value.at, ...(url && url.length <= MAX_URL && { url }), ...(value.catalogue === true && { catalogue: /** @type {const} */ (true) }) };
+}
+
+/** @param {unknown} value @param {number} now @returns {Picks} */
+function readPicks(value, now) {
+  // The first version sent an array: always a choice, and no price.
+  const list = Array.isArray(value) ? value : record(value) && Array.isArray(value.list) ? value.list : null;
+  if (!list) return null;
   /** @type {Map<string, Pick>} */
   const picks = new Map();
-  for (const one of value) {
+  for (const one of list) {
     if (picks.size >= MAX_PICKS) break;
     if (!record(one) || !text(one.id, 60) || picks.has(one.id) || !text(one.name, PICK_NAME) || !text(one.brand, PICK_BRAND, 0) || !text(one.quantity, PICK_QUANTITY, 0)) continue;
-    picks.set(one.id, { id: one.id, name: one.name, brand: one.brand, quantity: one.quantity });
+    const holds = readHolds(one.holds), prices = (Array.isArray(one.prices) ? one.prices : []).flatMap(price => readPrice(price, now) ?? []);
+    picks.set(one.id, { id: one.id, name: one.name, brand: one.brand, quantity: one.quantity, ...(holds && { holds }), prices: joined(prices, [], new Set(prices.map(({ store }) => store))).slice(0, MAX_SHARED_STORES) });
   }
-  return picks.size ? [...picks.values()] : null;
+  return picks.size ? { chosen: Array.isArray(value) || (record(value) && value.chosen === true), list: [...picks.values()] } : null;
 }
 
 /**
@@ -195,7 +381,7 @@ export function readShared(value, now = Date.now()) {
     // A word that the name already searches stays: two devices may have changed the name and the words at once, and `received`
     // takes it out for everybody.
     items.set(one.id, { id: one.id, pos: one.pos, name, words: ownWords('', Array.isArray(one.words) ? one.words : []), need: readNeed(one.need) ?? null,
-      picks: readPicks(one.picks), taken: readTaken(one.taken, now) });
+      picks: readPicks(one.picks, now), taken: readTaken(one.taken, now) });
   }
   return [...items.values()].sort(inOrder);
 }
@@ -208,6 +394,7 @@ export function readChanges(value, now = Date.now()) {
   for (const one of value) {
     if (!record(one)) continue;
     if (one.op === 'del' && text(one.id, 60)) changes.push({ op: 'del', id: one.id });
+    if (one.op === 'stores') changes.push({ op: 'stores', stores: readSharedStores(one.stores) });
     const [item] = one.op === 'put' ? readShared([one.item], now) : [];
     if (item) changes.push({ op: 'put', item });
     if (one.op !== 'set' || !record(one.fields)) continue;
