@@ -44,6 +44,23 @@ ni sessions ou captures privées avec ce paquet.
 
 Jusqu’à la 0.15.2, les paquets étaient publiés comme Releases GitHub ; elles restent en ligne.
 
+## Mettre à jour l’extension Firefox
+
+Firefox n’installe que des paquets signés par Mozilla. La version de test n’est pas répertoriée dans
+sa boutique : le site sert lui-même le fichier signé, et Firefox s’y met à jour tout seul.
+
+1. Récupérer le ZIP Firefox construit par la CI des connecteurs, après la réussite de ses tests.
+2. L’envoyer dans le [tableau de bord Mozilla](https://addons.mozilla.org/developers/) avec la
+   distribution par ses propres moyens, puis télécharger le fichier `.xpi` signé.
+3. Lancer `node scripts/add-extension.mjs <paquet.xpi>`. Le script refuse un paquet non signé, ajoute
+   le fichier, écrit `public/extension/firefox.json`, que Firefox consulte pour les mises à jour, et
+   la partie Firefox de la page de test. Cette partie n’existe pas avant le premier paquet signé.
+4. Ajouter la nouveauté et ouvrir une PR vers `dev`. Le ZIP partagé de la même version a la même
+   révision : les ajouter ensemble permet à la page de test de reconnaître les deux.
+
+L’adresse de `firefox.json` est inscrite dans chaque paquet installé : elle doit rester en ligne.
+[Distribution par ses propres moyens](https://extensionworkshop.com/documentation/publish/self-distribution/).
+
 ## Origines et diagnostic
 
 La page accepte les deux origines fixes et les sous-domaines directs HTTPS du

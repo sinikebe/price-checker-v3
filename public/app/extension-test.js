@@ -13,7 +13,7 @@ const copy = /** @type {HTMLButtonElement} */ (document.querySelector('#copy-rep
 const copied = /** @type {HTMLElement} */ (document.querySelector('#copy-status'));
 
 const messages = /** @type {Record<ProbeState, string>} */ ({
-  connected: 'Extension connectée. Le ZIP de test répond correctement.',
+  connected: 'Extension connectée. La version de test répond correctement.',
   compatible: 'Extension connectée. La mémorisation des recherches marchandes est disponible.',
   'different-package': 'Une autre version de Price Checker répond. Vérifiez la version installée, puis rechargez cette page.',
   multiple: 'Plusieurs réponses reçues. Gardez une seule extension Price Checker active, puis rechargez cette page.',
