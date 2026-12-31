@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { TEST_PACKAGE } from '../public/app/tester-package.js';
-import { addExtension, readPackage } from './add-extension.mjs';
+import { addExtension, addFirefoxExtension, FIREFOX_UPDATES, readFirefoxPackage, readPackage } from './add-extension.mjs';
 
 const site = fileURLToPath(new URL('../public', import.meta.url));
 
@@ -21,17 +21,17 @@ test('the fallback ZIP downloads without JavaScript and matches the expected pac
 });
 
 test('the site holds one package per version, and none was ever replaced', () => {
-  const names = readdirSync(join(site, 'extension')), versions = names.map(name => {
-    const pack = readPackage(readFileSync(join(site, 'extension', name)));
+  const names = readdirSync(join(site, 'extension')).filter(name => name !== 'firefox.json'), versions = names.map(name => {
+    const firefox = name.endsWith('.xpi'), pack = (firefox ? readFirefoxPackage : readPackage)(readFileSync(join(site, 'extension', name)));
     assert.equal(pack.filename, name);
-    return pack.version;
+    return `${pack.version} ${firefox}`;
   });
   assert.equal(new Set(versions).size, versions.length);
   // Every file each version ever had, whatever its name, deletions aside.
-  const history = execFileSync('git', ['log', '-m', '--full-history', '--no-renames', '--no-abbrev', '--raw', '--format=', '--', 'public/extension'], { cwd: join(site, '..'), encoding: 'utf8' });
+  const history = execFileSync('git', ['log', '-m', '--full-history', '--no-renames', '--no-abbrev', '--raw', '--format=', '--', 'public/extension', ':!public/extension/firefox.json'], { cwd: join(site, '..'), encoding: 'utf8' });
   const contents = new Map();
   for (const [, blob, path] of history.matchAll(/^:\d+ \d+ [a-f0-9]+ ([a-f0-9]+) \w+\t(.+)$/gm)) {
-    const version = path.split('-')[3];
+    const version = path.split('-').slice(3, 5).join(' ');
     if (!/^0+$/.test(blob)) contents.set(version, (contents.get(version) ?? new Set()).add(blob));
   }
   assert.ok(contents.size || execFileSync('git', ['ls-files', 'public/extension'], { cwd: join(site, '..'), encoding: 'utf8' }) === '');
@@ -91,4 +91,37 @@ test('a tested package takes its place on the site, and nothing else does', t =>
   addExtension(join(to, 'extension', TEST_PACKAGE.filename), to);
   rmSync(join(to, 'extension', filename));
   assert.equal(state(), before);
+});
+
+test('the page and the updates of Firefox lead to the signed package that the site holds', () => {
+  const folder = join(site, 'extension'), link = readFileSync(join(site, 'tester-extension.html'), 'utf8').match(/<a id="install-firefox"[^>]* href="\/extension\/([^"]+)"/)?.[1];
+  assert.equal(readdirSync(folder).some(name => name.endsWith('.xpi') || name === 'firefox.json'), !!link);
+  if (!link) return;
+  const { id, version, sha256, filename } = readFirefoxPackage(readFileSync(join(folder, link)));
+  assert.equal(filename, link);
+  assert.deepEqual(JSON.parse(readFileSync(join(folder, 'firefox.json'), 'utf8')), { addons: { [id]: { updates: [{ version, update_link: new URL(link, FIREFOX_UPDATES).href, update_hash: 'sha256:' + sha256 }] } } });
+});
+
+test('only a package signed for Firefox takes its place on the site', t => {
+  const root = mkdtempSync(join(tmpdir(), 'pc-firefox-')), to = join(root, 'public'), from = join(root, 'package.xpi');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(to); for (const part of ['extension', 'tester-extension.html']) cpSync(join(site, part), join(to, part), { recursive: true });
+  /** @param {string} version @param {Record<string, unknown>} [gecko] @param {Record<string, string>} [files] */
+  const give = (version, gecko = {}, files = { 'META-INF/mozilla.rsa': 'signed' }) => writeFileSync(from, zipOf({ ...files, 'instance.js': `x({"revision":"${'b'.repeat(40)}"})`,
+    'manifest.json': JSON.stringify({ version, browser_specific_settings: { gecko: { id: 'test@client.example', strict_min_version: '140.0', update_url: FIREFOX_UPDATES, ...gecko } } }) }));
+  const state = () => JSON.stringify([readdirSync(join(to, 'extension')).map(name => [name, readFileSync(join(to, 'extension', name), 'base64')]), readFileSync(join(to, 'tester-extension.html'), 'utf8')]);
+  for (const version of ['98.0.0', '99.0.0']) {
+    give(version); const { sha256 } = addFirefoxExtension(from, to), filename = `price-checker-extension-${version}-firefox-shared-${'b'.repeat(12)}.xpi`, html = readFileSync(join(to, 'tester-extension.html'), 'utf8');
+    assert.deepEqual(html.match(/href="[^"]+\.xpi"/g), [`href="/extension/${filename}"`]);
+    assert.ok(html.includes('id="download-extension"'));
+    assert.deepEqual(JSON.parse(readFileSync(join(to, 'extension/firefox.json'), 'utf8')).addons['test@client.example'].updates, [{ version, update_link: `https://dev.price-checker.siniverse.cc/extension/${filename}`, update_hash: 'sha256:' + sha256 }]);
+  }
+  const after = state(); addFirefoxExtension(from, to); assert.equal(state(), after);
+  /** @param {RegExp} why */
+  const refused = why => { assert.throws(() => addFirefoxExtension(from, to), why); assert.equal(state(), after); };
+  give('99.0.0', { strict_min_version: '141.0' }); refused(/needs a new number/);
+  give('99.0.1', {}, {}); refused(/META-INF\/mozilla.rsa is missing/);
+  give('99.0.1', { update_url: 'https://elsewhere.example/firefox.json' }); refused(/not the shared package of Firefox/);
+  give('99.0.1', { id: 'a"b' }); refused(/not the shared package of Firefox/);
+  give('99.0.1-rc1'); refused(/not the shared package of Firefox/);
 });
