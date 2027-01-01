@@ -70,6 +70,16 @@ describe('packages that do not hold the same', () => {
     const since = steaks(a, '2 x 250 g environ', 2);
     expect(prices(correctItems(kept, [{ ...since, result: { ...since.result, observedAt: T[1] } }])[0])).toEqual([['Steaks hachés', [['a', null]]]]);
   });
+  it('count the same whichever store comes first when one of them only says about how much', () => {
+    const exact = show(a, offer('Rôti', 4, { quantity: '500 g', unit_price_label: '8,00 €/kg' })), about = show(b, offer('Rôti', 4.32, { quantity: '500 g environ', unit_price_label: '8,00 €/kg' }));
+    for (const shown of both(exact, about)) {
+      const totals = all(shown).map(product => basketTotals([{ id: 'i', name: 'rôti', words: [], need: { amount: 500, unit: 'g' }, references: [...asReferences([product], shown)], chosen: true }], [product.sales[0].store])[0]?.cents);
+      expect(totals.sort()).toEqual([400, 432]);
+    }
+    // The same store may write it both ways: what was kept stays.
+    const kept = choose([{ id: 'i', name: 'rôti', words: [], references: [], chosen: false }], 'i', asReferences(all([exact]), [exact]));
+    expect(correctItems(kept, [show(a, about.result.items[0]!, T[1])])).toBe(kept);
+  });
   it('are one product when they hold the same number of pieces, and say nothing else', () => {
     const count = (one: string, other: string) => all([show(a, offer('Produit', 4, { quantity: one })), show(b, offer('Produit', 4, { quantity: other }))]).length;
     for (const [one, other] of [['6 pièces', '6 pcs'], ['boîte de 12 œufs', '12 oeufs'], ['la pièce', 'l’unité'], ['lot de 6', '6 unités']] as const) expect(count(one, other), one).toBe(1);

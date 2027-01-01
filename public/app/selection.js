@@ -72,20 +72,21 @@ const solid = brand => brand.replace(/ /g, '');
  * @param {{quantity: string}} product */
 function packed({ quantity }) {
   const text = quantity.slice(0, COMPARED_QUANTITY), read = readPacks(text);
-  return { amount: read && `${read.milli / 1000} ${read.unit}`, packs: read && read.count > 1 ? read.count : null, pieces: readPieces(text) };
+  return { amount: read && `${read.milli / 1000} ${read.unit}`, about: !!read?.about, packs: read && read.count > 1 ? read.count : null, pieces: readPieces(text) };
 }
 
 /** What tells a product from all the others. A number that a shop gives itself may name two products in two stores of one
  * retailer: the name, the brand and what a package holds have to be the same too, or a price would be counted for another product. « 1 kg »
- * is « 1 000 g », but « 4 x 125 g » is not « 2 x 250 g »: pieces may be wanted. What is not sure, such as a brand or a content that
+ * is « 1 000 g », but « 4 x 125 g » is not « 2 x 250 g »: pieces may be wanted. Nor is « 500 g environ » « 500 g »: totals are not
+ * worked out alike. What is not sure, such as a brand or a content that
  * one of them does not state, keeps them apart. Every other number is enough.
  * @param {{id: string, name: string, brand: string, quantity: string}} product `id` is from `referenceId`. */
 export function keyOf(product) {
   if (!shopOwn(product.id)) return product.id;
-  const { amount, packs, pieces } = packed(product), text = product.quantity.slice(0, COMPARED_QUANTITY);
+  const { amount, about, packs, pieces } = packed(product), text = product.quantity.slice(0, COMPARED_QUANTITY);
   // « 6 tranches 180 g » says more than its pieces: the whole text is then compared.
   const counted = pieces && (text.match(/\d+/g)?.length ?? 0) < 2;
-  return [product.id, nameOf(product), brandsOf(product).map(solid).sort().join(', '), amount ? `${amount} ${packs ?? ''} ${pieces ?? ''}` : counted ? `${pieces} piece` : written(text.replace(/[~≈]/g, ' environ '))].join(' | ');
+  return [product.id, nameOf(product), brandsOf(product).map(solid).sort().join(', '), amount ? `${about ? 'environ ' : ''}${amount} ${packs ?? ''} ${pieces ?? ''}` : counted ? `${pieces} piece` : `${written(text.replace(/[~≈]/g, ' environ '))} ${pieces ?? ''}`].join(' | ');
 }
 
 /** Whether two products of one number, whose keys differ, may still be one: an accent, a brand or a content that only one of them
