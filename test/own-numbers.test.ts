@@ -139,6 +139,16 @@ describe('what the site proposes among products of one number', () => {
   it('is not what another product took the number of since, in the same store', () => {
     const old = { ...offer('Pommes Golden', 2, { unit_price_label: '2,00 €/kg' }), at: T[0] }, since = { ...offer('Pommes Gala', 3, { unit_price_label: '3,00 €/kg' }), at: T[1] };
     for (const items of [[old, since], [since, old]]) expect(proposal(words, [{ store: b, result: { items, partial: false, skipped: 0, catalogue: false, observedAt: T[1] } }]).references.map(({ name }) => name)).toEqual(['Pommes Gala']);
+    // Whatever that other product is, in what another store proposes too, and not by a date to come.
+    const tart = { ...offer('Tarte', 8), at: T[1] }, at = (items: Offer[]): Shown => ({ store: b, result: { items, partial: false, skipped: 0, catalogue: false, observedAt: T[1] } });
+    const seen = (items: Offer[]) => proposal(words, [show(a, offer('Pommes Golden', 4, { unit_price_label: '4,00 €/kg' })), at(items)]).references.map(({ prices }) => prices.map(({ price }) => price));
+    expect(seen([old, tart])).toEqual([[4]]);
+    expect(seen([old, { ...tart, at: '2999-12-25T10:00:00.000Z' }])).toEqual([[4, 2]]);
+  });
+  it('reads one barcode written in two ways by its clearest name', () => {
+    const ean = { ean: '3560070937059' };
+    for (const shown of both(show(a, offer('ROTI', 4, { ...ean, unit_price_label: '4,00 €/kg' })), show(b, offer('Rôti', 3, { ...ean, unit_price_label: '3,00 €/kg' }))))
+      expect(proposal({ name: 'Rôti', words: [] }, shown).references.map(({ prices }) => prices.map(({ price }) => price).sort())).toEqual([[3, 4]]);
   });
   it('does not follow the order of the stores when all costs the same', () => {
     const one = offer('Pommes Golden', 2, { ean: '3560070937059', unit_price_label: '2,00 €/kg' }), two = { ...one, name: 'Pommes Gala', ean: '3560070937066' };

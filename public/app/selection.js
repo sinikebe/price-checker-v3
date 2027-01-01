@@ -84,6 +84,26 @@ function alike(a, b) {
   return (!one || !other || one === other) && words.length === others.length && words.every((word, at) => same(word, others[at]));
 }
 
+/** The offers of a number that the same store gave for certain to another product since: a price of the past. A date to come is a
+ * clock that was wrong. @param {readonly Shown[]} shown One entry for each store. @param {number} now @returns {Set<Offer>} */
+export function superseded(shown, now) {
+  /** @type {Set<Offer>} */
+  const gone = new Set();
+  for (const { store, result } of shown) {
+    /** @type {Map<string, {offer: Offer, key: string, at: string}[]>} */
+    const numbers = new Map();
+    for (const offer of result.items) {
+      const id = referenceId(store.brand, offer), all = numbers.get(id) ?? [];
+      if (!shopOwn(id) || offer.reference) continue;
+      all.push({ offer, key: keyOf({ ...offer, id }), at: offer.at ?? result.observedAt });
+      numbers.set(id, all);
+    }
+    for (const all of numbers.values()) for (const one of all)
+      if (all.some(other => other.at > one.at && Date.parse(other.at) <= now && other.key !== one.key && !alike(one.offer, other.offer))) gone.add(one.offer);
+  }
+  return gone;
+}
+
 /** The references with what the kept results say last of one that a shop numbers itself, in each store: its price, or that the
  * number names another product there. What is not sure says nothing, nor does a date to come: that clock was wrong. The order of the
  * results changes nothing, nor does doing it again. The same references when nothing changes.
@@ -105,7 +125,7 @@ export function correct(references, reference, seen, now) {
   let next = references;
   for (const [id, all] of stores) {
     all.sort((a, b) => (a.at !== b.at ? (a.at < b.at ? 1 : -1) : Number(b.same) - Number(a.same) || Number(b.offer.available) - Number(a.offer.available)
-      || (a.offer.price ?? 0) - (b.offer.price ?? 0) || (a.offer.unit_price_label < b.offer.unit_price_label ? 1 : -1)));
+      || (a.offer.price ?? 0) - (b.offer.price ?? 0) || (a.offer.unit_price_label + a.area < b.offer.unit_price_label + b.area ? 1 : -1)));
     // A store that delivers shows what it has for one destination: another one says nothing of this price.
     const area = reference.prices.find(seen => seen.store === id)?.area ?? all.find(one => one.same)?.area, last = all.find(one => one.area === area);
     if (last) next = observe(next, last.store, last.results, now);
