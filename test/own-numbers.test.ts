@@ -5,7 +5,7 @@ import { proposal } from '../public/app/match.js';
 import { asReferences } from '../public/app/product-line.js';
 import type { Offer, Results } from '../public/app/products.js';
 import { searchKey } from '../public/app/price-cache.js';
-import { itemResults } from '../public/app/list-results.js';
+import { itemResults, touchedBy } from '../public/app/list-results.js';
 import { superseded, type Shown } from '../public/app/selection.js';
 import { storeId, type Store } from '../public/app/stores.js';
 import { basketTotals } from '../public/app/totals.js';
@@ -55,6 +55,20 @@ describe('packages that do not hold the same', () => {
     }
     // The same content, whatever the order it is written in.
     expect(all([four, show(b, offer('Yaourts', 4, { quantity: '125 g x 4' }))])).toHaveLength(1);
+  });
+  it('are two products when packs of another number weigh about as much', () => {
+    const steaks = (store: Store, quantity: string, price: number) => show(store, offer('Steaks hachés', price, { brand: 'Alpha', quantity, unit_price_label: `${price * 2},00 €/kg` }));
+    for (const [one, other] of [['4 x 125 g environ', '2 x 250 g environ'], ['environ 4 x 125 g', 'environ 2 x 250 g'], ['125 g x 4 env.', '250 g x 2 env.'], ['4 x 125 g', '2 x 250 g environ']] as const)
+      for (const shown of both(steaks(a, one, 4), steaks(b, other, 2))) {
+        expect(all(shown), one).toHaveLength(2);
+        const ticked = choose([{ id: 'i', name: 'steaks', words: [], references: [], chosen: false }], 'i', asReferences(all(shown).filter(({ sales }) => sales[0].store === a), shown));
+        expect(prices(ticked[0])).toEqual([['Steaks hachés', [['a', 4]]]]);
+        expect(correctItems(ticked, shown)).toBe(ticked);
+      }
+    // A store that has another pack under the number does not sell the first one any more.
+    const kept = choose([{ id: 'i', name: 'steaks', words: [], references: [], chosen: false }], 'i', asReferences(all([steaks(a, '4 x 125 g environ', 4)]), [steaks(a, '4 x 125 g environ', 4)]));
+    const since = steaks(a, '2 x 250 g environ', 2);
+    expect(prices(correctItems(kept, [{ ...since, result: { ...since.result, observedAt: T[1] } }])[0])).toEqual([['Steaks hachés', [['a', null]]]]);
   });
   it('are one product when they hold the same number of pieces, and say nothing else', () => {
     const count = (one: string, other: string) => all([show(a, offer('Produit', 4, { quantity: one })), show(b, offer('Produit', 4, { quantity: other }))]).length;
@@ -191,6 +205,23 @@ describe('a price whose number the store gave to another product since', () => {
     for (const shown of safe) expect(superseded(shown, now).size).toBe(0);
     const again = golden(b, 1, T[2]);
     for (const shown of [[one, gala, again], [again, gala, one]]) expect(superseded(shown, now)).toEqual(new Set([gala.result.items[0]]));
+  });
+});
+
+describe('the articles to propose something for again after an answer', () => {
+  const item = (name: string, references: Item['references'] = []): Item => ({ id: name, name, words: [], references, chosen: false });
+  const roast = show(b, offer('Rôti', 5)), tart = show(b, offer('Tarte', 1)), milk = show(b, offer('Lait', 1, { ean: '3560070937059' }));
+  const held = (shown: Shown) => [...asReferences(all([shown]), [shown])], kept = new Map([[searchKey('rôti'), [roast]], [searchKey('lait'), [milk]]]);
+  it('are those whose product has a number of the answer, or of the one it replaces', () => {
+    for (const answers of [[undefined, tart], [tart, milk], [tart, { ...tart, result: { ...tart.result, items: [] } }]]) expect(touchedBy(kept, answers, false)(item('rôti', held(roast)))).toBe(true);
+    for (const answers of [[undefined, milk], [milk, milk]]) expect(touchedBy(kept, answers, true)(item('rôti', held(roast)))).toBe(false);
+    // A barcode names one product everywhere.
+    expect(touchedBy(kept, [undefined, milk], true)(item('lait', held(milk)))).toBe(false);
+  });
+  it('are those without a product whose searches showed such a number, once the past changed', () => {
+    expect(touchedBy(kept, [undefined, tart], true)(item('rôti'))).toBe(true);
+    expect(touchedBy(kept, [undefined, tart], false)(item('rôti'))).toBe(false);
+    for (const name of ['lait', 'pain']) expect(touchedBy(kept, [undefined, tart], true)(item(name))).toBe(false);
   });
 });
 

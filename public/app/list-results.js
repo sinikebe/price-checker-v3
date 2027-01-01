@@ -7,7 +7,7 @@ import { itemSearches, listSearches } from './items.js';
 import { searchKey, shopKey } from './price-cache.js';
 import { shopLook } from './product-search.js';
 import { unreadable } from './products.js';
-import { codeLinks, superseded, withCodes } from './selection.js';
+import { codeLinks, referenceId, shopOwn, superseded, withCodes } from './selection.js';
 
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./selection.js').Shown} Shown */
@@ -58,6 +58,19 @@ export function toSearch(list, stores, kept, max, now = Date.now()) {
 
 /** @param {readonly ToSearch[]} plan */
 export const searchCount = plan => plan.reduce((sum, { groups }) => sum + groups.reduce((n, group) => n + group.length, 0), 0);
+
+/** Tells the articles that may have to be proposed something else after an answer, for the numbers that a shop gives itself. One
+ * with a product: its number is in the answer, or in the one that the answer replaces. One without: its searches showed such a
+ * number, and the answer changed what is past (`moved`).
+ * @param {Kept} kept @param {readonly (Shown | undefined)[]} answers @param {boolean} moved
+ * @returns {(item: Pick<Item, 'name' | 'words' | 'references'>) => boolean} */
+export function touchedBy(kept, answers, moved) {
+  /** @param {Shown} shown */
+  const own = ({ store, result }) => result.items.map(offer => referenceId(store.brand, offer)).filter(shopOwn);
+  const numbers = new Set(answers.flatMap(shown => (shown ? own(shown) : [])));
+  return ({ references, ...item }) => numbers.size > 0 && (references.length ? references.some(({ id }) => numbers.has(id))
+    : moved && itemSearches(item).some(query => kept.get(searchKey(query))?.some(shown => own(shown).some(id => numbers.has(id)))));
+}
 
 /**
  * What the searches of one item showed, as one result for each store: each product once, as it was last read, in the order

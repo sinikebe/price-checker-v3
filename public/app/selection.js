@@ -2,7 +2,7 @@
 /* The references ticked in the search results, kept from one search to the next with the prices those
  * searches showed. Prices are only ever read while searching: nothing here asks a shop for anything.
  * No DOM and no storage here, so it can be tested on its own. */
-import { readAmount, readHolds, readPieces } from './quantity.js';
+import { readHolds, readPacks, readPieces } from './quantity.js';
 import { productPage } from './retailers.js';
 import { MAX_SELECTED, areaOf, brandOf, record, storeId, text } from './stores.js';
 import { normalize } from './text.js';
@@ -68,11 +68,11 @@ const brandsOf = ({ brand }) => [...new Set(normalize(brand.slice(0, COMPARED_BR
 /** « Coca-Cola » is « CocaCola ». @param {string} brand */
 const solid = brand => brand.replace(/ /g, '');
 
-/** What a package holds, by weight or volume and by pieces: each is null when its text does not say it for certain.
+/** What a package holds, by weight or volume, by packs and by pieces: each is null when its text does not say it for certain.
  * @param {{quantity: string}} product */
 function packed({ quantity }) {
-  const text = quantity.slice(0, COMPARED_QUANTITY), amount = readAmount(text);
-  return { amount: amount && `${amount.milli / 1000} ${amount.unit}`, pieces: readPieces(text) };
+  const text = quantity.slice(0, COMPARED_QUANTITY), read = readPacks(text);
+  return { amount: read && `${read.milli / 1000} ${read.unit}`, packs: read && read.count > 1 ? read.count : null, pieces: readPieces(text) };
 }
 
 /** What tells a product from all the others. A number that a shop gives itself may name two products in two stores of one
@@ -82,10 +82,10 @@ function packed({ quantity }) {
  * @param {{id: string, name: string, brand: string, quantity: string}} product `id` is from `referenceId`. */
 export function keyOf(product) {
   if (!shopOwn(product.id)) return product.id;
-  const { amount, pieces } = packed(product), text = product.quantity.slice(0, COMPARED_QUANTITY);
+  const { amount, packs, pieces } = packed(product), text = product.quantity.slice(0, COMPARED_QUANTITY);
   // « 6 tranches 180 g » says more than its pieces: the whole text is then compared.
   const counted = pieces && (text.match(/\d+/g)?.length ?? 0) < 2;
-  return [product.id, nameOf(product), brandsOf(product).map(solid).sort().join(', '), amount ? `${amount} ${pieces ?? ''}` : counted ? `${pieces} piece` : written(text)].join(' | ');
+  return [product.id, nameOf(product), brandsOf(product).map(solid).sort().join(', '), amount ? `${amount} ${packs ?? ''} ${pieces ?? ''}` : counted ? `${pieces} piece` : written(text.replace(/[~≈]/g, ' environ '))].join(' | ');
 }
 
 /** Whether two products of one number, whose keys differ, may still be one: an accent, a brand or a content that only one of them
@@ -99,7 +99,8 @@ function alike(a, b) {
   const within = (one, other) => one.split(' ').every(word => other.split(' ').includes(word));
   const brands = brandsOf(a), theirs = brandsOf(b);
   const branded = !brands.length || !theirs.length || brands.some(one => theirs.some(other => solid(one) === solid(other) || within(one, other) || within(other, one)));
-  return branded && (!one.amount || !other.amount || one.amount === other.amount) && (!one.pieces || !other.pieces || one.pieces === other.pieces)
+  const count = one.pieces ?? one.packs, theirCount = other.pieces ?? other.packs;
+  return branded && (!one.amount || !other.amount || one.amount === other.amount) && (!count || !theirCount || count === theirCount)
     && words.length === others.length && words.every((word, at) => same(word, others[at]));
 }
 

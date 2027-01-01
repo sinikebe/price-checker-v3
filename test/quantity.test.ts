@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MOST, NEEDS, UNITS, amountLabel, contentOf, needLabel, packagesFor, readAmount, readHolds, readNeed, readPieces, toAsk, typedAmount, type Need, type Unit } from '../public/app/quantity.js';
+import { MOST, NEEDS, UNITS, amountLabel, contentOf, needLabel, packagesFor, readAmount, readPacks, readHolds, readNeed, readPieces, toAsk, typedAmount, type Need, type Unit } from '../public/app/quantity.js';
 import type { Reference, SeenPrice } from '../public/app/selection.js';
 
 const seen = (price: number | null, unit = '', store = 's1'): SeenPrice => ({ store, name: `Magasin ${store}`, channel: 'drive', area: '', catalogue: false, price, unit, at: '2026-12-22T10:00:00.000Z' });
@@ -12,6 +12,10 @@ describe('reading a packaging text', () => {
     expect(Object.fromEntries(['470 g', '1kg', 'le pot de 470 g', 'la bouteille de 1,5 l', '4 pots de 125 g', 'lot de 4 x 125g', '125 g x 4', '75 cl', '2 dl', '500 mg', '2 sacs de 5 kg', 'lot de 2 sacs de 2,5 kg', 'sac de 5 kg', '6 × 1 L', 'pack de 6 bouteilles de 1,5 litre', 'environ 500 g'].map(text => [text, amount(text)]))).toEqual({
       '470 g': [470, 'g'], '1kg': [1000, 'g'], 'le pot de 470 g': [470, 'g'], 'la bouteille de 1,5 l': [1500, 'ml'], '4 pots de 125 g': [500, 'g'], 'lot de 4 x 125g': [500, 'g'],
       '125 g x 4': [500, 'g'], '75 cl': [750, 'ml'], '2 dl': [200, 'ml'], '500 mg': [0.5, 'g'], '2 sacs de 5 kg': [10_000, 'g'], 'lot de 2 sacs de 2,5 kg': [5000, 'g'], 'sac de 5 kg': [5000, 'g'], '6 × 1 L': [6000, 'ml'], 'pack de 6 bouteilles de 1,5 litre': [9000, 'ml'], 'environ 500 g': [500, 'g', 'about'] });
+  });
+  it('tells how many packs are multiplied, even when the weight is not exact', () => {
+    for (const [text, count] of [['4 x 125 g environ', 4], ['environ 2 x 250 g', 2], ['125 g x 4', 4], ['4 pots de 125 g', 4], ['environ 500 g', 1]] as const) expect(readPacks(text)?.count, text).toBe(count);
+    expect(readPieces('4 x 125 g environ')).toBeNull();
   });
   it('reads thousands that can only be thousands', () => {
     for (const text of ['1 000 g', '1\u00a0000\u00a0g', '1\u202f000 g', 'le sachet de 1 000 g']) expect(readAmount(text), text).toEqual({ unit: 'g', milli: 1_000_000, about: false });

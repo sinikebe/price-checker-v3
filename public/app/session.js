@@ -5,12 +5,12 @@ import { probe } from './extension-probe.js';
 import { itemSearches, listSearches, correctItems, observeItems, propose, recodeItems, ITEMS_KEY } from './items.js';
 import { changeItems, savedItems } from './items-store.js';
 import { forgetSearches, keepResults, keptSearches } from './kept-results.js';
-import { itemResults, searchCount, toSearch } from './list-results.js';
+import { itemResults, searchCount, toSearch, touchedBy } from './list-results.js';
 import { leftToRead, readLabel, searchList, stepText } from './list-search.js';
 import { proposal } from './match.js';
 import { offCounts, offReader, offSummary } from './off.js';
 import { searchKey, shopKey } from './price-cache.js';
-import { codeLinks, referenceId, shopOwn, superseded } from './selection.js';
+import { codeLinks, superseded } from './selection.js';
 import { stopLabel } from './steps.js';
 import { guidanceMode, stepsView } from './steps-view.js';
 import { STORAGE_KEY, parseSelection, storeId } from './stores.js';
@@ -210,13 +210,10 @@ export function makeSession() {
     void keepResults(query, [shown]);
     for (const { ean, name } of shown.result.items) codes?.add(ean || ` ${name}`);
     const now = links();
-    // An article whose product shares a number with what came, or with what it replaces, may have to be proposed another one.
-    const numbers = new Set([...former?.result.items ?? [], ...shown.result.items].map(offer => referenceId(shown.store.brand, offer)).filter(shopOwn)), searched = making(key), turn = goneTurn;
+    const searched = making(key), turn = goneTurn;
     pastPrices();
-    const moved = goneTurn !== turn;
-    /** @param {Item} item Whether its searches showed one of these numbers. */
-    const sharing = item => itemSearches(item).some(query => kept.get(searchKey(query))?.some(({ store, result }) => result.items.some(offer => numbers.has(referenceId(store.brand, offer)))));
-    settle(item => searched(item) || (numbers.size > 0 && (item.references.length ? item.references.some(({ id }) => numbers.has(id)) : moved && sharing(item))), all => observeItems(all, shown.store, shown.result, undefined, now)); enrich([shown], key); tell();
+    const touched = touchedBy(kept, [former, shown], goneTurn !== turn);
+    settle(item => searched(item) || touched(item), all => observeItems(all, shown.store, shown.result, undefined, now)); enrich([shown], key); tell();
   };
 
   const steps = stepsView(() => { /** @type {HTMLElement | null} */ (document.querySelector('main h1:not([hidden])'))?.focus({ preventScroll: true }); });
