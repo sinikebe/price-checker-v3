@@ -151,12 +151,12 @@ un même numéro peut y désigner deux produits dans deux magasins, il faut alor
 et à l’espace de « 1 kg » près, et le même contenu : « 1 kg » vaut « 1 000 g », pas « 500 g », et « 4 x 125 g » n’est pas « 2 x
 250 g » (`keyOf`), à l’écran comme pour renouveler un prix. Les accents comptent : « pâté » n’est pas « pâte ». Dans le doute
 (contenu ou accents écrits d’un seul côté), les deux restent séparés, et un prix déjà gardé ne change pas. Un magasin qui
-montre ce numéro pour un autre produit ne vend pas le produit gardé : un prix gardé pour lui dans ce magasin devient «
-indisponible », dès que l’appareil relit ses résultats. Seul compte ce que ce magasin a montré de sûr en dernier sous ce
+montre ce numéro pour un autre produit ne vend pas le produit gardé : un prix gardé pour lui dans ce magasin devient
+« indisponible », dès que l’appareil relit ses résultats. Seul compte ce que ce magasin a montré de sûr en dernier sous ce
 numéro, pour la même destination, quel que soit l’ordre de lecture (`correct`). Une offre plus ancienne du numéro, pour un
-produit qui est sûrement un autre, n’est plus montrée, proposée ni gardée en cochant, même si c’est un autre article qui a
-montré le nouveau (`superseded`). Un article ne garde qu’un des deux produits. Les « EAN possibles », le nom et le prix ne
-rapprochent jamais deux produits.
+produit qui est sûrement un autre et qui n’a pas été remontré depuis, n’est plus montrée, proposée ni gardée en cochant, même
+si c’est un autre article qui a montré le nouveau (`superseded`). Un article ne garde qu’un des deux produits. Les « EAN
+possibles », le nom et le prix ne rapprochent jamais deux produits.
 
 Un EAN peut arriver après le choix : l’extension le retient quand la fiche du produit est ouverte. Le produit passe alors sous
 son EAN (`recode`) et garde le numéro de l’enseigne dans `numbers` ; il reste choisi, avec ses prix, son contenu saisi et sa

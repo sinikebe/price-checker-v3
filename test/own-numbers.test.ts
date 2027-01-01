@@ -56,6 +56,11 @@ describe('packages that do not hold the same', () => {
     // The same content, whatever the order it is written in.
     expect(all([four, show(b, offer('Yaourts', 4, { quantity: '125 g x 4' }))])).toHaveLength(1);
   });
+  it('are one product when they hold the same number of pieces, and say nothing else', () => {
+    const count = (one: string, other: string) => all([show(a, offer('Produit', 4, { quantity: one })), show(b, offer('Produit', 4, { quantity: other }))]).length;
+    for (const [one, other] of [['6 pièces', '6 pcs'], ['boîte de 12 œufs', '12 oeufs'], ['la pièce', 'l’unité'], ['lot de 6', '6 unités']] as const) expect(count(one, other), one).toBe(1);
+    expect(count('6 tranches 180 g', '6 tranches 200 g')).toBe(2);
+  });
   it('are two products when what they say cannot be read but differs', () => {
     for (const [one, other] of [['500 g + 100 g offerts', '1 kg + 200 g offerts'], ['1.000 g', '1.500 g'], ['2 à 3 pièces', '5 à 6 pièces'], ['1 500 g', '500 g']] as const)
       expect(all([show(a, offer('Pommes', 4, { quantity: one })), show(b, offer('Pommes', 4, { quantity: other }))]), one).toHaveLength(2);
@@ -158,7 +163,7 @@ describe('a price whose number the store gave to another product since', () => {
     const safe = [[one, show(b, offer('POMMES GOLDEN', 2), T[1])], [golden(to('75001'), 1, T[0]), { ...gala, store: to('69001') }], [one, { ...gala, result: { ...gala.result, observedAt: '2999-12-25T10:00:00.000Z' } }]];
     for (const shown of safe) expect(superseded(shown, now).size).toBe(0);
     const again = golden(b, 1, T[2]);
-    for (const shown of [[one, gala, again], [again, gala, one]]) expect(superseded(shown, now)).toEqual(new Set([one.result.items[0], gala.result.items[0]]));
+    for (const shown of [[one, gala, again], [again, gala, one]]) expect(superseded(shown, now)).toEqual(new Set([gala.result.items[0]]));
   });
 });
 

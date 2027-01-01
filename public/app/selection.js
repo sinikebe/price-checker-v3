@@ -76,8 +76,10 @@ function packed({ quantity }) {
  * @param {{id: string, name: string, quantity: string}} product `id` is from `referenceId`. */
 export function keyOf(product) {
   if (!shopOwn(product.id)) return product.id;
-  const { amount, pieces } = packed(product);
-  return [product.id, nameOf(product), amount ? `${amount} ${pieces ?? ''}` : written(product.quantity.slice(0, COMPARED_QUANTITY))].join(' | ');
+  const { amount, pieces } = packed(product), text = product.quantity.slice(0, COMPARED_QUANTITY);
+  // « 6 tranches 180 g » says more than its pieces: the whole text is then compared.
+  const counted = pieces && (text.match(/\d+/g)?.length ?? 0) < 2;
+  return [product.id, nameOf(product), amount ? `${amount} ${pieces ?? ''}` : counted ? `${pieces} piece` : written(text)].join(' | ');
 }
 
 /** Whether two products of one number, whose keys differ, may still be one: an accent or a content that only one of them writes.
@@ -94,7 +96,7 @@ function alike(a, b) {
 const keys = new WeakMap();
 
 /** The offers of a number that the same store gave for certain to another product since: prices of the past. They are neither shown,
- * proposed nor ticked. A date to come is a clock that was wrong.
+ * proposed nor ticked. One that the store showed again since stays. A date to come is a clock that was wrong.
  * @param {readonly Shown[]} shown All the results to look at, several for a store. @param {number} [now] @returns {Set<Offer>} */
 export function superseded(shown, now = Date.now()) {
   /** By store, destination and number. @type {Map<string, {offer: Offer, key: string, at: string}[]>} */
@@ -115,8 +117,9 @@ export function superseded(shown, now = Date.now()) {
     /** Each product of the number, when it was shown last. @type {Map<string, {offer: Offer, at: string}>} */
     const last = new Map();
     for (const { offer, key, at } of all) if (Date.parse(at) <= now && !(at <= (last.get(key)?.at ?? ''))) last.set(key, { offer, at });
-    if (last.size > 1) for (const { offer, key, at } of all)
-      if ([...last].some(([other, known]) => other !== key && known.at > at && !alike(offer, known.offer))) gone.add(offer);
+    if (last.size < 2) continue;
+    const past = new Set([...last].filter(([key, { offer, at }]) => [...last].some(([other, since]) => other !== key && since.at > at && !alike(offer, since.offer))).map(([key]) => key));
+    for (const { offer, key } of all) if (past.has(key)) gone.add(offer);
   }
   return gone;
 }

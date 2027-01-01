@@ -202,8 +202,10 @@ export function makeSession() {
     for (const { ean, name } of shown.result.items) codes?.add(ean || ` ${name}`);
     const now = links();
     // An article whose product shares a number with what came may have to be proposed another one.
-    const numbers = new Set(shown.result.items.map(offer => referenceId(shown.store.brand, offer))), searched = making(key);
-    settle(item => searched(item) || item.references.some(({ id }) => shopOwn(id) && numbers.has(id)), all => observeItems(all, shown.store, shown.result, undefined, now)); enrich([shown], key); tell();
+    const numbers = new Set(shown.result.items.map(offer => referenceId(shown.store.brand, offer))), searched = making(key), turn = goneTurn;
+    pastPrices();
+    const moved = goneTurn !== turn;
+    settle(item => searched(item) || (moved && !item.references.length) || item.references.some(({ id }) => shopOwn(id) && numbers.has(id)), all => observeItems(all, shown.store, shown.result, undefined, now)); enrich([shown], key); tell();
   };
 
   const steps = stepsView(() => { /** @type {HTMLElement | null} */ (document.querySelector('main h1:not([hidden])'))?.focus({ preventScroll: true }); });
@@ -345,10 +347,15 @@ export function makeSession() {
       const before = new Map(items.map(item => [item.id, item]));
       save(change);
       // What was remembered of a product may be older than what is kept: its price is the same now as when the page opens again.
-      const touched = new Set(items.filter(item => item.references !== before.get(item.id)?.references).map(({ id }) => id)), all = everything();
+      // The list is read again from the device each time: products are compared by what they say.
+      const touched = new Set(items.filter(({ id, references }) => references.length && JSON.stringify(references) !== JSON.stringify(before.get(id)?.references)).map(({ id }) => id));
+      const all = touched.size ? everything() : [];
       /** @param {readonly Item[]} list */
-      const corrected = list => list.map(item => (touched.has(item.id) ? correctItems([item], all)[0] ?? item : item));
-      if (corrected(items).some((item, at) => item !== items[at])) save(corrected);
+      const corrected = list => {
+        const done = new Map(correctItems(list.filter(({ id }) => touched.has(id)), all).map(item => [item.id, item]));
+        return list.map(item => done.get(item.id) ?? item);
+      };
+      if (touched.size && corrected(items).some((item, at) => item !== items[at])) save(corrected);
       refusal = '';
       // What is searched for an article changed, or the visitor has no choice of their own any more: it is proposed something.
       const ids = new Set(items.filter(item => { const old = before.get(item.id); return !old || JSON.stringify([old.name, old.words]) !== JSON.stringify([item.name, item.words]) || (old.chosen && !item.chosen); }).map(({ id }) => id));
