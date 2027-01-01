@@ -2,10 +2,10 @@
 /* The references ticked in the search results, kept from one search to the next with the prices those
  * searches showed. Prices are only ever read while searching: nothing here asks a shop for anything.
  * No DOM and no storage here, so it can be tested on its own. */
-import { shopLook } from './product-search.js';
-import { readHolds } from './quantity.js';
+import { readAmount, readHolds, readPieces } from './quantity.js';
 import { productPage } from './retailers.js';
 import { MAX_SELECTED, areaOf, brandOf, record, storeId, text } from './stores.js';
+import { normalize } from './text.js';
 
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./products.js').Offer} Offer */
@@ -23,8 +23,8 @@ export const MAX_REFERENCES = 50;
 /** One per store that can be chosen, so that no price of a chosen store is ever left out. */
 const MAX_PRICES = MAX_SELECTED;
 const MAX_NUMBERS = 10;
-/** A list that is shared cuts the names there. */
-const COMPARED = 200;
+/** A list that is shared cuts them there. */
+const COMPARED_NAME = 200, COMPARED_QUANTITY = 100;
 
 /**
  * GS1 keeps these prefixes for numbers a shop gives itself (counter, fruit, variable weight): two shops may
@@ -55,10 +55,56 @@ export function referenceId(brand, offer) {
 /** Whether a product is named by a number that a shop gives itself. @param {string} id From `referenceId`. */
 export const shopOwn = id => /^(?!ean:)[^:]+:\d+$/.test(id);
 
+/** A name as two stores of one retailer may both write it: neither case nor punctuation count. Accents do: « pâté » is not « pâte ».
+ * @param {string} name */
+const written = name => name.normalize('NFC').slice(0, COMPARED_NAME).toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** What a package holds as its text states it, so that « 1 kg » is « 1 000 g ». Empty when it does not say. @param {string} quantity */
+function packed(quantity) {
+  const text = quantity.slice(0, COMPARED_QUANTITY).replace(/(?<=(?<!\d)\d{1,3})\s(?=\d{3}(?!\d))/g, ''), amount = readAmount(text), pieces = amount ? null : readPieces(text);
+  return amount ? `${amount.milli / 1000} ${amount.unit}` : pieces ? `${pieces} piece` : '';
+}
+
 /** What tells a product from all the others. A number that a shop gives itself may name two products in two stores of one
- * retailer: the name has to be the same too, whatever its accents, case and punctuation. Every other number is enough.
- * @param {string} id From `referenceId`. @param {string} name */
-export const keyOf = (id, name) => (shopOwn(id) ? `${id} ${shopLook(name.slice(0, COMPARED))}` : id);
+ * retailer: the name and what a package holds have to be the same too, or a price would be counted for another product. What is not
+ * sure, such as a content that one of them does not state, keeps them apart. Every other number is enough.
+ * @param {{id: string, name: string, quantity: string}} product `id` is from `referenceId`. */
+export const keyOf = ({ id, name, quantity }) => (shopOwn(id) ? [id, written(name), packed(quantity)].join(' | ') : id);
+
+/** Whether two products of one number, whose keys differ, may still be one: an accent or a content that only one of them writes.
+ * @param {{name: string, quantity: string}} a @param {{name: string, quantity: string}} b */
+function alike(a, b) {
+  const one = packed(a.quantity), other = packed(b.quantity), words = written(a.name).split(' '), others = written(b.name).split(' ');
+  /** @param {string} word @param {string} next */
+  const same = (word, next) => word === next || (normalize(word) === normalize(next) && (word === normalize(word) || next === normalize(next)));
+  return (!one || !other || one === other) && words.length === others.length && words.every((word, at) => same(word, others[at]));
+}
+
+/** The results without the products of a number that the store gave to another one since: a store sells one product under each at
+ * a time. Two at the same date both stay, each under its name. The results that do not change are the same ones.
+ * @param {readonly Shown[]} shown @param {number} [now] @returns {Shown[]} */
+export function lastNumbered(shown, now = Date.now()) {
+  /** By store and number, what was shown last. @type {Map<string, {keys: Set<string>, at: string}>} */
+  const last = new Map();
+  /** @param {Shown} one @param {Offer} offer @returns {{place: string, key: string, at: string} | null} */
+  const numbered = ({ store, result }, offer) => {
+    if (offer.reference || !offer.ean || !ownNumber(offer.ean)) return null;
+    const id = referenceId(store.brand, offer);
+    return { place: `${storeId(store)} ${id}`, key: keyOf({ ...offer, id }), at: offer.at ?? result.observedAt };
+  };
+  const all = shown.map(one => one.result.items.map(offer => numbered(one, offer)));
+  for (const one of all.flat()) {
+    // A date to come is a clock that was wrong.
+    if (!one || Date.parse(one.at) > now) continue;
+    const known = last.get(one.place);
+    if (!known || one.at > known.at) last.set(one.place, { keys: new Set([one.key]), at: one.at });
+    else if (one.at === known.at) known.keys.add(one.key);
+  }
+  return shown.map((one, at) => {
+    const items = one.result.items.filter((_, place) => { const offer = all[at]?.[place]; return !offer || (last.get(offer.place)?.keys.has(offer.key) ?? true); });
+    return items.length === one.result.items.length ? one : { ...one, result: { ...one.result, items } };
+  });
+}
 
 /** The EAN that names each number of a retailer, by all that was read and is kept: the same product is shown with its EAN by one
  * search and without it by another. A doubt names nothing (an empty string): a number with two EANs, or an EAN with two numbers
@@ -139,8 +185,8 @@ export const holds = (known, at, now) => known >= at && Date.parse(known) <= now
 
 /**
  * The selection with the prices one store just showed: a later search that comes across a ticked reference
- * renews its price without asking the shop for more. A store that gives the number of a reference to a product of another name
- * does not sell that reference under it: if a price was kept for it there, it becomes unavailable.
+ * renews its price without asking the shop for more. A store that gives the number of a reference to another product does
+ * not sell that reference under it: if a price was kept for it there, it becomes unavailable. In doubt, it stays as it is.
  * The same selection when it changes nothing.
  * @param {readonly Reference[]} selection @param {Store} store @param {Results} results @param {number} [now]
  * @param {ReadonlyMap<string, string>} [links] From `codeLinks`, for results and references that were not joined with it yet: one kept
@@ -150,14 +196,14 @@ export const holds = (known, at, now) => known >= at && Date.parse(known) <= now
 export function observe(selection, store, results, now = Date.now(), links = new Map()) {
   const id = storeId(store);
   const named = withCodes(store.brand, results.items, links).map(offer => ({ id: referenceId(store.brand, offer), offer })), before = recode(selection, links);
-  const offers = new Map(named.map(({ id, offer }) => [keyOf(id, offer.name), offer])), others = new Map(named.map(({ id, offer }) => [id, offer]));
+  const offers = new Map(named.map(({ id, offer }) => [keyOf({ ...offer, id }), offer]));
   let changed = before !== selection;
   const next = before.map(one => {
-    const known = one.prices.find(p => p.store === id), offer = offers.get(keyOf(one.id, one.name));
+    const known = one.prices.find(p => p.store === id), offer = offers.get(keyOf(one));
     if (!offer) {
-      const other = others.get(one.id), at = other?.at ?? results.observedAt;
+      const others = known ? named.filter(({ id }) => id === one.id) : [], at = others[0]?.offer.at ?? results.observedAt;
       // The price was the one of that other product. Not just taken out: it would come back from those who share the list.
-      if (!other || !known || known.price === null || (known.at !== at && holds(known.at, at, now))) return one;
+      if (!known || !others.length || others.some(({ offer }) => alike(one, offer)) || (known.at === at ? known.price === null : holds(known.at, at, now))) return one;
       changed = true;
       const { url: _, ...rest } = known;
       return { ...one, prices: one.prices.map(seen => (seen === known ? { ...rest, price: null, unit: '', at } : seen)) };

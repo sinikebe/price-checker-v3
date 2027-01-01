@@ -16,7 +16,7 @@ import { areaOf, storeId } from './stores.js';
  * @typedef {Sale & {cents: number | null, rank: '' | 'same' | 'best' | 'more', more: number}} Compared */
 
 /** What tells a product from all the others. @param {string} brand The retailer. @param {Offer} offer */
-export const productKey = (brand, offer) => keyOf(referenceId(brand, offer), offer.name);
+export const productKey = (brand, offer) => keyOf({ ...offer, id: referenceId(brand, offer) });
 
 /**
  * `shared` holds the products of several stores: those of the most stores first, then in the order of the sites.

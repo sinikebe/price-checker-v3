@@ -10,7 +10,7 @@ import { leftToRead, readLabel, searchList, stepText } from './list-search.js';
 import { proposal } from './match.js';
 import { offCounts, offReader, offSummary } from './off.js';
 import { searchKey, shopKey } from './price-cache.js';
-import { codeLinks } from './selection.js';
+import { codeLinks, lastNumbered } from './selection.js';
 import { stopLabel } from './steps.js';
 import { guidanceMode, stepsView } from './steps-view.js';
 import { STORAGE_KEY, parseSelection, storeId } from './stores.js';
@@ -87,6 +87,12 @@ export function makeSession() {
   let lookups = 0;
   /** @param {string} key */
   const answered = key => { turns.set(key, (turns.get(key) ?? 0) + 1); linked = null; };
+  /** Among all that is kept, only the last product that a store gave each of its own numbers. */
+  const settleNumbers = () => {
+    const keys = [...kept].flatMap(([key, all]) => all.map(() => key)), before = [...kept.values()].flat(), after = lastNumbered(before);
+    const changed = new Set(keys.filter((_, at) => before[at] !== after[at]));
+    for (const key of changed) { kept.set(key, after.filter((_, at) => keys[at] === key)); answered(key); }
+  };
   /** What is known of the EANs, by all that is kept: the one table that everything here uses. @type {{items: readonly Item[], links: Map<string, string>} | null} */
   let linked = null;
   const links = () => {
@@ -153,8 +159,7 @@ export function makeSession() {
    * several readings at once do no harm. @param {readonly Item[]} [list] @param {readonly Store[]} [where] */
   const recall = async (list = items, where = stores) => {
     const saved = await keptSearches([...listSearches(list).values()], where);
-    /** @type {Shown[]} */
-    const late = [];
+    let late = false;
     for (const [key, read] of saved ?? []) {
       const known = kept.get(key) ?? [];
       /** @param {Shown} one @param {readonly Shown[]} others Whether another answer of the same store is later, or as late. */
@@ -162,15 +167,17 @@ export function makeSession() {
       const news = read.filter(shown => !older(shown, known));
       if (!news.length && kept.has(key)) continue;
       kept.set(key, [...known.filter(shown => !older(shown, news)), ...news]);
-      late.push(...news);
+      late ||= news.length > 0;
       answered(key);
     }
+    if (late) settleNumbers();
     // An answer can name by its EAN a product that was kept under the number of its retailer. It only ever goes that way: two tabs
     // that do not know the same things do not undo each other's change.
     const now = links();
     if (recodeItems(items, now) !== items) save(all => recodeItems(all, now));
     // So does a price: the later one stays.
-    if (correctItems(items, late) !== items) save(all => correctItems(all, late));
+    const all = late ? [...kept.values()].flat() : [];
+    if (correctItems(items, all) !== items) save(list => correctItems(list, all));
   };
   /** After a reading, proposes something for these articles, then again with what the records say. @param {(item: Item) => boolean} which */
   const offer = which => {
@@ -182,10 +189,13 @@ export function makeSession() {
   /** @param {string} query @param {Shown} shown */
   const got = (query, shown) => {
     const key = searchKey(query);
-    kept.set(key, [...(kept.get(key) ?? []).filter(other => shopKey(other.store) !== shopKey(shown.store)), shown]);
+    const place = (kept.get(key) ?? []).filter(other => shopKey(other.store) !== shopKey(shown.store));
+    kept.set(key, [...place, shown]);
     answered(key); fresh.add(key);
     void keepResults(query, [shown]);
     for (const { ean, name } of shown.result.items) codes?.add(ean || ` ${name}`);
+    settleNumbers();
+    shown = kept.get(key)?.at(-1) ?? shown;
     const now = links();
     settle(making(key), all => observeItems(all, shown.store, shown.result, undefined, now)); enrich([shown], key); tell();
   };

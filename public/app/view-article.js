@@ -20,8 +20,8 @@ const ASKED = { g: 'Combien de grammes dans un paquet\u00a0?', ml: 'Combien de m
 const COUNTED = { g: 'grammes', ml: 'millilitres', piece: 'pièces' };
 let questions = 0;
 
-/** What its box is known by. @param {Reference} reference */
-const tickOf = reference => keyOf(reference.id, reference.name);
+/** What the box of a product is known by. */
+const tickOf = keyOf;
 
 /** @param {HTMLElement} node @param {string} role */
 const role = (node, role) => { node.setAttribute('role', role); return node; };

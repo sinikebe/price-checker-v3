@@ -77,7 +77,7 @@ export function productLine(product, names, loose, unit, facts) {
  * @param {Reference} reference @param {ReadonlyMap<string, string>} names @param {Unit | null} unit @returns {Line} */
 export function referenceLine(reference, names, unit) {
   const prices = sortedPrices(reference);
-  return { key: `kept ${keyOf(reference.id, reference.name)}`, id: keyOf(reference.id, reference.name), name: reference.name, score: '',
+  return { key: `kept ${keyOf(reference)}`, id: keyOf(reference), name: reference.name, score: '',
     note: note([reference.brand, reference.quantity, forOne(prices.filter(seen => seen.price !== null).map(seen => seen.unit), unit)]),
     prices: ranked(prices.map(seen => ({ store: seen.store, name: names.get(seen.store) ?? seen.name, url: seen.url ?? '', cents: seen.price === null ? null : Math.round(seen.price * 100), at: seen.at,
       catalogue: seen.catalogue, low: false }))) };

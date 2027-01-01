@@ -4,8 +4,8 @@
  * be tested on its own. */
 import { searchKey } from './price-cache.js';
 import { readNeed } from './quantity.js';
-import { MAX_REFERENCES, bothNumbers, keyOf, observe, readReferences, recode, referenceId, shopOwn } from './selection.js';
-import { record, text } from './stores.js';
+import { MAX_REFERENCES, bothNumbers, keyOf, lastNumbered, observe, readReferences, recode, referenceId, shopOwn } from './selection.js';
+import { record, storeId, text } from './stores.js';
 
 /** @typedef {import('./selection.js').Reference} Reference */
 /** @typedef {import('./quantity.js').Need} Need */
@@ -191,9 +191,9 @@ function taken(known, references, latest) {
   const all = new Map();
   for (const reference of references) {
     if (all.size >= MAX_REFERENCES) break;
-    const key = keyOf(reference.id, reference.name), same = all.get(reference.id) ?? known.find(r => r.id === reference.id);
+    const key = keyOf(reference), same = all.get(reference.id) ?? known.find(r => r.id === reference.id);
     // Two products that a retailer gives one number: the last one takes the place, with nothing of the other.
-    const before = same && keyOf(same.id, same.name) === key ? same : undefined;
+    const before = same && keyOf(same) === key ? same : undefined;
     if (!before) { all.set(reference.id, reference); continue; }
     const numbers = bothNumbers(before, reference);
     if (!latest) { all.set(reference.id, { ...reference, ...numbers, ...(before.holds && { holds: before.holds }) }); continue; }
@@ -242,10 +242,31 @@ export function observeItems(items, store, results, now = Date.now(), links = un
  * @param {readonly Item[]} items @param {readonly import('./selection.js').Shown[]} shown @returns {readonly Item[]} */
 export function correctItems(items, shown) {
   const ids = new Set(items.flatMap(item => item.references.flatMap(({ id }) => (shopOwn(id) ? [id] : []))));
-  return !ids.size ? items : shown.reduce((list, { store, result }) => {
-    const own = result.items.filter(offer => !offer.reference && ids.has(referenceId(store.brand, offer)));
-    return own.length ? observeItems(list, store, { ...result, items: own }) : list;
-  }, items);
+  if (!ids.size) return items;
+  const own = shown.flatMap(one => {
+    const offers = one.result.items.filter(offer => !offer.reference && ids.has(referenceId(one.store.brand, offer)));
+    return offers.length ? [{ ...one, result: { ...one.result, items: offers } }] : [];
+  });
+  /** By number, each store once, with what it showed last. @type {Map<string, Map<string, import('./selection.js').Shown>>} */
+  const numbers = new Map();
+  for (const { store, result } of lastNumbered(own)) for (const offer of result.items) {
+    const id = referenceId(store.brand, offer), at = offer.at ?? result.observedAt, stores = numbers.get(id) ?? new Map();
+    const place = storeId(store), known = stores.get(place);
+    if (!known || at >= known.result.observedAt) {
+      const others = known?.result.observedAt === at ? known.result.items : [];
+      stores.set(place, { store, result: { ...result, observedAt: at, items: [...others, offer] } });
+    }
+    numbers.set(id, stores);
+  }
+  let corrected = false;
+  const next = items.map(item => {
+    let references = item.references;
+    for (const { id } of item.references) for (const { store, result } of numbers.get(id)?.values() ?? []) references = observe(references, store, result);
+    if (references === item.references) return item;
+    corrected = true;
+    return { ...item, references };
+  });
+  return corrected ? next : items;
 }
 
 /** The list with the EANs that are known now: a product kept under the number of a retailer goes under its EAN, and stays chosen.

@@ -101,6 +101,8 @@ produit sûr n’a pas de proposition ; les autres gardent la leur.
 
 - **Sans prix au kilo.** Si aucun produit évident n’en a, un magasin n’a de proposition que s’il n’y montre qu’un seul
   produit évident, et que ce produit est sûr.
+- **Un seul produit par numéro.** Quand deux magasins d’une enseigne donnent un même numéro interne à deux produits, le site
+  propose celui qui coûte le moins à l’unité. Sans prix à l’unité pour les comparer, il n’en propose aucun.
 - **Avec ses prix.** Un produit proposé est gardé avec le prix de chaque magasin qui le montre. Il compte dans les totaux de
   « [Où acheter](where-to-buy.md) », qui le signale : « 2 produits sont proposés par le site. Vérifiez-les. »
 - **Tant que le visiteur n’a rien choisi.** Une proposition est refaite à chaque recherche de l’article. Renommer l’article

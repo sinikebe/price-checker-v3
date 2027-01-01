@@ -147,10 +147,12 @@ supplémentaire. Limites : 50 produits par article, un prix par magasin.
 Décision du 28 décembre 2026 : **l’EAN est la clé de tous les produits.** Il passe avant le numéro propre au magasin (Auchan),
 qui ne sert que tant que l’EAN n’est pas connu. La même mayonnaise est donc un seul produit chez Auchan et ailleurs dès que
 l’extension donne son EAN. Les EAN à usage interne (préfixes 02, 04 et 2) ne valent que chez l’enseigne qui les donne ; comme un
-même numéro peut y désigner deux produits dans deux magasins, il faut alors aussi le même nom, aux accents, à la casse et à la
-ponctuation près (`keyOf`), à l’écran comme pour renouveler un prix. Un magasin qui montre ce numéro sous un autre nom ne vend
-pas le produit gardé : un prix gardé pour lui dans ce magasin devient « indisponible », dès que l’appareil relit ses résultats.
-Un article ne garde qu’un des deux produits. Les « EAN possibles », le nom et le prix ne rapprochent jamais deux produits.
+même numéro peut y désigner deux produits dans deux magasins, il faut alors aussi le même nom, à la casse et à la ponctuation près,
+et le même contenu : « 1 kg » vaut « 1 000 g », pas « 500 g » (`keyOf`), à l’écran comme pour renouveler un prix. Les accents
+comptent : « pâté » n’est pas « pâte ». Dans le doute (contenu ou accents écrits d’un seul côté), les deux restent séparés, et un
+prix déjà gardé ne change pas. Un magasin qui montre ce numéro pour un autre produit ne vend pas le produit gardé : un prix gardé
+pour lui dans ce magasin devient « indisponible », dès que l’appareil relit ses résultats. Seul compte ce que ce magasin a montré
+en dernier sous ce numéro, quel que soit l’ordre de lecture (`lastNumbered`). Un article ne garde qu’un des deux produits. Les « EAN possibles », le nom et le prix ne rapprochent jamais deux produits.
 
 Un EAN peut arriver après le choix : l’extension le retient quand la fiche du produit est ouverte. Le produit passe alors sous
 son EAN (`recode`) et garde le numéro de l’enseigne dans `numbers` ; il reste choisi, avec ses prix, son contenu saisi et sa
