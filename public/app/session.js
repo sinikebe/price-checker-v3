@@ -2,7 +2,7 @@
 /* What all the views share: the list, the chosen stores, what was read for them, and the search under way. A search goes on
  * while the visitor moves from one view to another. Nothing is asked of a store before the visitor asks for prices. */
 import { probe } from './extension-probe.js';
-import { itemSearches, listSearches, observeItems, propose, recodeItems, ITEMS_KEY } from './items.js';
+import { itemSearches, listSearches, correctItems, observeItems, propose, recodeItems, ITEMS_KEY } from './items.js';
 import { changeItems, savedItems } from './items-store.js';
 import { forgetSearches, keepResults, keptSearches } from './kept-results.js';
 import { itemResults, searchCount, toSearch } from './list-results.js';
@@ -169,10 +169,8 @@ export function makeSession() {
     // that do not know the same things do not undo each other's change.
     const now = links();
     if (recodeItems(items, now) !== items) save(all => recodeItems(all, now));
-    // So does a price: the later one stays. It puts right those that a former version of the site took from another product.
-    /** @param {readonly Item[]} all */
-    const renewed = all => late.reduce((list, { store, result }) => observeItems(list, store, result, undefined, now), all);
-    if (renewed(items) !== items) save(renewed);
+    // So does a price: the later one stays.
+    if (correctItems(items, late) !== items) save(all => correctItems(all, late));
   };
   /** After a reading, proposes something for these articles, then again with what the records say. @param {(item: Item) => boolean} which */
   const offer = which => {

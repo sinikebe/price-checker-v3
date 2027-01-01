@@ -4,7 +4,7 @@
  * be tested on its own. */
 import { searchKey } from './price-cache.js';
 import { readNeed } from './quantity.js';
-import { MAX_REFERENCES, bothNumbers, keyOf, observe, readReferences, recode } from './selection.js';
+import { MAX_REFERENCES, bothNumbers, keyOf, observe, readReferences, recode, referenceId, shopOwn } from './selection.js';
 import { record, text } from './stores.js';
 
 /** @typedef {import('./selection.js').Reference} Reference */
@@ -234,6 +234,18 @@ export function observeItems(items, store, results, now = Date.now(), links = un
     return { ...item, references };
   });
   return renewed ? next : items;
+}
+
+/** The list with the prices put right that a former version of the site took from another product of the same number, by the results
+ * that the device keeps. Only the products that such a number names are looked at: this is done each time the page opens, and the
+ * results may be many. The same list when it changes nothing.
+ * @param {readonly Item[]} items @param {readonly import('./selection.js').Shown[]} shown @returns {readonly Item[]} */
+export function correctItems(items, shown) {
+  const ids = new Set(items.flatMap(item => item.references.flatMap(({ id }) => (shopOwn(id) ? [id] : []))));
+  return !ids.size ? items : shown.reduce((list, { store, result }) => {
+    const own = result.items.filter(offer => !offer.reference && ids.has(referenceId(store.brand, offer)));
+    return own.length ? observeItems(list, store, { ...result, items: own }) : list;
+  }, items);
 }
 
 /** The list with the EANs that are known now: a product kept under the number of a retailer goes under its EAN, and stays chosen.

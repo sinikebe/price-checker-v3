@@ -52,10 +52,13 @@ export function referenceId(brand, offer) {
   return offer.ean && !ownNumber(offer.ean) ? `ean:${ean}` : shopNumber(brand, offer) || `${brand}:${ean}`;
 }
 
+/** Whether a product is named by a number that a shop gives itself. @param {string} id From `referenceId`. */
+export const shopOwn = id => /^(?!ean:)[^:]+:\d+$/.test(id);
+
 /** What tells a product from all the others. A number that a shop gives itself may name two products in two stores of one
  * retailer: the name has to be the same too, whatever its accents, case and punctuation. Every other number is enough.
  * @param {string} id From `referenceId`. @param {string} name */
-export const keyOf = (id, name) => (/^(?!ean:)[^:]+:\d+$/.test(id) ? `${id} ${shopLook(name.slice(0, COMPARED))}` : id);
+export const keyOf = (id, name) => (shopOwn(id) ? `${id} ${shopLook(name.slice(0, COMPARED))}` : id);
 
 /** The EAN that names each number of a retailer, by all that was read and is kept: the same product is shown with its EAN by one
  * search and without it by another. A doubt names nothing (an empty string): a number with two EANs, or an EAN with two numbers

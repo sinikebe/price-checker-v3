@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { byProduct } from '../public/app/by-product.js';
-import { ITEMS_KEY, MAX_ITEMS, MAX_NAME, MAX_WORDS, addItem, addWord, choose, itemName, itemSearches, itemWord, listSearches, migrate, named, observeItems, pastedLines, propose, putBackItem, recodeItems, readItems, removeItem, removeWord, renameItem, setHolds, setNeed, wanted, writeItems, TAKEN_MS, readTaken, setTaken } from '../public/app/items.js';
+import { ITEMS_KEY, MAX_ITEMS, MAX_NAME, MAX_WORDS, addItem, addWord, choose, correctItems, itemName, itemSearches, itemWord, listSearches, migrate, named, observeItems, pastedLines, propose, putBackItem, recodeItems, readItems, removeItem, removeWord, renameItem, setHolds, setNeed, wanted, writeItems, TAKEN_MS, readTaken, setTaken } from '../public/app/items.js';
 import type { Item } from '../public/app/items.js';
 import { changeItems, savedItems } from '../public/app/items-store.js';
 import { grouped, itemResults, readToday, searchCount, toSearch } from '../public/app/list-results.js';
@@ -140,6 +140,17 @@ describe('the products of an item', () => {
     expect(choose(kept, 'id-0', [tart])[0]!.references).toEqual([tart]);
     expect(propose(propose(two, 'id-0', [reference(id, [seen(u, 9)], { name: 'Rôti' })]), 'id-0', [tart])[0]!.references).toEqual([tart]);
     expect(choose(kept, 'id-0', [reference(id, [seen(inter, 8)], { name: 'RÔTI' })])[0]!.references).toMatchObject([{ holds: { g: 800 }, prices: [{ price: 9 }, { price: 8 }] }]);
+  });
+  it('lose, by the results kept on the device, a price that was the one of that other product', () => {
+    const id = 'coursesu:02000000000008', number = { ean: '2000000000008' }, far = shop('coursesu', 'u2');
+    const wrong = choose(two, 'id-0', [reference(id, [seen(u, 9), seen(far, 1)], { name: 'Rôti' }), reference('ean:03560070937059', [seen(u, 2, yesterday)])]);
+    const shown = [{ store: u, result: results([offer('', 9, { ...number, name: 'Rôti' }), offer(A, 3)]) }, { store: far, result: results([offer('', 1, { ...number, name: 'Tarte' })]) }];
+    const right = correctItems(wrong, shown);
+    expect(right[0]!.references.map(({ prices }) => prices.map(({ price }) => price))).toEqual([[9, null], [2]]);
+    expect(right[1]).toBe(two[1]);
+    expect(correctItems(right, shown)).toBe(right);
+    const coded = choose(two, 'id-0', [reference(`ean:0${A}`, [seen(u, 2, yesterday)])]);
+    expect(correctItems(coded, shown)).toBe(coded);
   });
   it('are fifty at most', () => {
     const many = Array.from({ length: MAX_REFERENCES + 5 }, (_, at) => reference(`ean:${at}`));

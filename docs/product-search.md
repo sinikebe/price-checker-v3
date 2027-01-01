@@ -59,8 +59,8 @@ Rien n’est demandé à un magasin à l’ouverture d’un article.
   magasins du même mode.
 - **Pendant une recherche**, ce qui est à l’écran reste où il est ; ce qui arrive se met à la suite. L’ordre est refait à la
   fin. La page se recale sur ce que le visiteur touche, sur ce qui a le focus, sinon sur ce qu’il lit en haut.
-- **Au-dessus des produits** : où en est la recherche, les magasins qui n’ont pas donné tous leurs prix, et « Chercher les prix manquants »
-  ou « Mettre à jour les prix » quand il reste quelque chose à chercher aujourd’hui.
+- **Au-dessus des produits** : où en est la recherche, les magasins qui n’ont pas donné tous leurs prix, et « Chercher les prix
+  manquants » ou « Mettre à jour les prix » quand il reste quelque chose à chercher aujourd’hui.
 - **Dessous** : « Autres mots », pour ajouter une recherche à l’article ; « Renommer » ; « Retirer de ma liste ».
 - **Rien trouvé.** L’écran propose d’essayer un autre mot, ou de garder l’article sans prix.
 
@@ -124,9 +124,9 @@ contient `guidance: { version: 1, modes: ['auto', 'manual'] }`. Avec une autre, 
 - **Fins possibles.** `cancelled` (« Arrêter », ici ou dans l’onglet du magasin), `busy` et `extension_stopped` arrêtent toute
   la recherche de la liste. Toute autre fin ne concerne que son magasin : la recherche passe au suivant. `unreadable` vient du
   site : le magasin a montré des produits, mais aucun d’utilisable. Ce n’est pas « Rien trouvé » : rien n’est gardé, ses autres
-  recherches continuent, et celle-là peut être refaite le jour même. Une telle réponse gardée par une version précédente ne compte pas. Chaque raison connue a
-  sa phrase (`searchError`, `locatorError`) et son libellé dans le détail (`stopLabel`) ; une raison inconnue donne une phrase
-  générale.
+  recherches continuent, et celle-là peut être refaite le jour même. Une telle réponse gardée par une version précédente ne
+  compte pas. Chaque raison connue a sa phrase (`searchError`, `locatorError`) et son libellé dans le détail (`stopLabel`) ; une
+  raison inconnue donne une phrase générale.
 - **Détail.** « Détail de la recherche » garde les étapes de la dernière recherche, repliées, avec leur heure ; « Copier »
   donne le même texte. Il contient la version de l’extension, l’enseigne et le mode, jamais le nom ni l’adresse du magasin. Le
   texte des étapes vient de l’extension, qui n’y met pas d’adresse. Après une recherche de prix, il compte aussi les
@@ -144,13 +144,13 @@ magasin, leur mode, leur destination de livraison, la réserve sur le mode chez 
 (`public/app/selection.js`). Quand une recherche suivante le retrouve, son prix et sa date sont renouvelés sans demande
 supplémentaire. Limites : 50 produits par article, un prix par magasin.
 
-Décision du 28 décembre 2026 : **l’EAN est la clé de tous les produits.** Il passe avant le numéro propre au magasin (Auchan), qui
-ne sert que tant que l’EAN n’est pas connu. La même mayonnaise est donc un seul produit chez Auchan et ailleurs dès que
+Décision du 28 décembre 2026 : **l’EAN est la clé de tous les produits.** Il passe avant le numéro propre au magasin (Auchan),
+qui ne sert que tant que l’EAN n’est pas connu. La même mayonnaise est donc un seul produit chez Auchan et ailleurs dès que
 l’extension donne son EAN. Les EAN à usage interne (préfixes 02, 04 et 2) ne valent que chez l’enseigne qui les donne ; comme un
-même numéro peut y désigner deux produits dans deux magasins, il faut alors aussi le même nom, aux accents, à la casse et à la ponctuation près (`keyOf`), à l’écran comme pour
-renouveler un prix. Un magasin qui montre ce numéro sous un autre nom ne vend pas le produit gardé : un prix gardé pour lui dans
-ce magasin devient « indisponible », dès que l’appareil relit ses résultats. Un article ne garde qu’un des deux produits. Les « EAN possibles », le nom et
-le prix ne rapprochent jamais deux produits.
+même numéro peut y désigner deux produits dans deux magasins, il faut alors aussi le même nom, aux accents, à la casse et à la
+ponctuation près (`keyOf`), à l’écran comme pour renouveler un prix. Un magasin qui montre ce numéro sous un autre nom ne vend
+pas le produit gardé : un prix gardé pour lui dans ce magasin devient « indisponible », dès que l’appareil relit ses résultats.
+Un article ne garde qu’un des deux produits. Les « EAN possibles », le nom et le prix ne rapprochent jamais deux produits.
 
 Un EAN peut arriver après le choix : l’extension le retient quand la fiche du produit est ouverte. Le produit passe alors sous
 son EAN (`recode`) et garde le numéro de l’enseigne dans `numbers` ; il reste choisi, avec ses prix, son contenu saisi et sa
