@@ -2,6 +2,7 @@ import {describe,it,expect,vi} from 'vitest';
 import {findProducts} from '../public/app/product-search.js';
 import type {ProbeHost,ProbeMessage,ExtensionInfo} from '../public/app/extension-probe.js';
 import type {Store} from '../public/app/stores.js';
+import { LEAVING_LIMIT } from '../public/app/steps.js';
 const store:Store={brand:'auchan',key:'id-1',name:'Auchan Exemple',address:'1 rue Exemple 75001 Paris',channel:'drive',identification:'store_id',services:['Drive'],distance_km:1,searched_from:'75001 Paris'};
 const extension:ExtensionInfo={version:'0.14.0',revision:'a'.repeat(40),targets:[],search:[],stores:[],searchTargets:[{adapter:'auchan',channel:'drive',selection:'saved_store'}]};
 function host(){
@@ -23,7 +24,7 @@ describe('product request protocol',()=>{
   await expect(p).rejects.toThrow('cancelled');expect(h.sent.map(x=>x.type)).toEqual(['search','cancel']);expect(h.listeners.size).toBe(0);
  });
  it('times out with cancellation, preserving site refusals without retry',async()=>{
-  vi.useFakeTimers();try{const h=host(),p=findProducts(h.win,extension,store,'mayonnaise',new AbortController().signal,100);const a=expect(p).rejects.toThrow('timeout');await vi.advanceTimersByTimeAsync(100);await a;expect(h.sent.at(-1)?.type).toBe('cancel');}finally{vi.useRealTimers();}
+  vi.useFakeTimers();try{const h=host(),p=findProducts(h.win,extension,store,'mayonnaise',new AbortController().signal,100);const a=expect(p).rejects.toThrow('timeout');await vi.advanceTimersByTimeAsync(100);expect(h.sent.at(-1)?.type).toBe('cancel');await vi.advanceTimersByTimeAsync(LEAVING_LIMIT);await a;}finally{vi.useRealTimers();}
   const h=host(),p=findProducts(h.win,extension,store,'mayonnaise',new AbortController().signal);h.emit({...h.answer(),type:'aborted',reason:'challenge'});await expect(p).rejects.toThrow('challenge');expect(h.sent).toHaveLength(1);
  });
  it('does not contact unsupported stores and uses session only for Carrefour',async()=>{

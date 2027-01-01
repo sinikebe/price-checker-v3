@@ -7,6 +7,8 @@ import { freshness } from './freshness.js';
 /** `at` is when it was read, if it was not with the rest of the results: a later search showed it too.
  * @typedef {{ean: string, ean_options: string[], reference: string, name: string, brand: string, quantity: string, url: string, price: number | null, available: boolean, unit_price_label: string, at?: string}} Offer */
 /** @typedef {{items: Offer[], partial: boolean, skipped: number, catalogue: boolean, observedAt: string, fromManual?: true}} Results */
+/** Whether a store showed products and none of them could be used: that says nothing of what it sells. @param {Results} result */
+export const unreadable = ({ items, skipped }) => !items.length && skipped > 0;
 /** @param {string} value */
 const identity = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^carrefour\s+/, '').replace(/\bfrance\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 /** @param {unknown} value @returns {value is string} */

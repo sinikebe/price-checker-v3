@@ -261,7 +261,7 @@ export function make(session, go) {
         again.addEventListener('click', event => { ignoreSecondTap(event); go(''); void session.search({ stores: [store] }); });
         return el('div', { className: 'row warn' }, again);
       });
-      put(row.name, name(store)); put(row.note, 'Pas de réponse aujourd’hui');
+      put(row.name, name(store)); put(row.note, 'Prix manquants');
       row.element.querySelector('button')?.setAttribute('aria-label', `Réessayer ${name(store)}`);
       nextBare.set(key, row); lines.push(row.element);
     }

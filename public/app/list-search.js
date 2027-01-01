@@ -1,14 +1,15 @@
 // @ts-check
 /* The search of a shopping list: store after store, so that the tab of a shop serves for all its searches before the next
- * one opens. Every answer is handed over as soon as it comes. Nothing is tried twice: a store that fails keeps its reason and
+ * one opens. Every answer is handed over as soon as it comes, unless it says nothing: it is then still to ask. Nothing is tried twice: a store that fails keeps its reason and
  * the next one goes on. No DOM and no storage here. */
 import { findBatch, findProducts } from './product-search.js';
+import { unreadable } from './products.js';
 
 /** @typedef {import('./stores.js').Store} Store */
 /** Where the search is: which store, and which of its searches is being read.
  * @typedef {{shop: number, shops: number, store: Store, search: number, searches: number, query: string}} Progress */
-/** What became of one store: how many of the searches asked were read, and why the others were not. `not_reached` is for a
- * store that the search stopped before. @typedef {{store: Store, asked: number, read: number, reason: string, reused?: number}} Outcome */
+/** What became of one store: how many of the searches asked were read, and why the others were not. `unreadable` is for
+ * products shown without one that can be used, `not_reached` for a store that the search stopped before. @typedef {{store: Store, asked: number, read: number, reason: string, reused?: number}} Outcome */
 
 /** What ends the whole search: the visitor stopped it, here or in the tab of the shop, or the extension cannot take the rest. */
 const ENDS = ['cancelled', 'busy', 'extension_stopped'];
@@ -30,12 +31,14 @@ export async function searchList(win, extension, plan, signal, hooks, timeout) {
     if (signal.aborted) break;
     const outcome = outcomes[at], queries = groups.flat(), guide = hooks.guide?.(store);
     const read = new Set();
-    const tell = () => hooks.progress?.({ shop: at + 1, shops: plan.length, store, search: Math.min(outcome.read + 1, outcome.asked), searches: outcome.asked,
+    const tell = () => hooks.progress?.({ shop: at + 1, shops: plan.length, store, search: Math.min(read.size + 1, outcome.asked), searches: outcome.asked,
       query: queries.find(query => !read.has(query)) ?? queries.at(-1) ?? '' });
     /** @param {string} query @param {import('./products.js').Results} result */
     const got = (query, result) => {
-      outcome.read++;
       read.add(query);
+      // Not « nothing found », which would be kept until tomorrow.
+      if (unreadable(result)) { tell(); return; }
+      outcome.read++;
       if (result.fromManual) outcome.reused = (outcome.reused ?? 0) + 1;
       // What the page does with an answer never stops the search.
       try { hooks.result(store, query, result); } catch { /* It is read all the same. */ }
@@ -47,7 +50,7 @@ export async function searchList(win, extension, plan, signal, hooks, timeout) {
         if (extension.batch) await findBatch(win, extension, store, group, signal, (index, result) => got(group[index], result), timeout, guide, true);
         else for (const query of group) got(query, await findProducts(win, extension, store, query, signal, timeout, guide, true));
       }
-      outcome.reason = '';
+      outcome.reason = outcome.read < read.size ? 'unreadable' : '';
     } catch (error) {
       outcome.reason = error instanceof Error ? error.message : 'failed';
     }

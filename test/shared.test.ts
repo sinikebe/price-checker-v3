@@ -479,6 +479,13 @@ describe('the local list after the server said what the shared one is', () => {
       expect(followed[0]!.references).toEqual([seenLater[0]!.references[0]]);
       expect(changesOf(fewer, share(followed, fewer))).toEqual([{ op: 'set', id: 'a', fields: { picks: { chosen: true, list: [pick('ean:1', [told(u, 1.6, later)])] } } }]);
     });
+    it('are not those of another product that the retailer gives the same number', () => {
+      const id = 'coursesu:02000000000008', roast = choose(local, 'a', [reference(id, { name: 'Rôti', prices: [seen(u, 9, later)] })]), from = share(roast, base);
+      // Somebody ticked the other product: nothing of the one that stood here goes with it.
+      const tart = from.map(item => (item.id === 'a' ? { ...item, picks: { chosen: true, list: [pick(id, [told(inter, 1)], { name: 'Tarte' })] } } : item));
+      expect(merge(roast, from, tart)[0]!.references).toMatchObject([{ name: 'Tarte', prices: [{ store: storeId(inter), price: 1 }] }]);
+      expect(merge(roast, from, tart)[0]!.references[0]!.prices).toHaveLength(1);
+    });
     it('leave out those of a store that is not shared any more, for everybody', () => {
       const remote = with1([told(u, 1.25, today), told(inter, 2, later)]);
       const merged = merge(mine, shared, remote, { stores: [u] });

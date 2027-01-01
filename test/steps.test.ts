@@ -54,7 +54,8 @@ describe.each(['products', 'stores'] as const)('steps of a request: %s', kind =>
     const h = host(), p = requests[kind](h.win, new AbortController().signal), end = expect(p).rejects.toThrow('timeout');
     expect(h.sent[0]).not.toHaveProperty('guidance');
     h.reply({ type: 'step', seq: 1, state: 'waiting', text: 'Choisissez le magasin' });
-    await vi.advanceTimersByTimeAsync(1000); await end;
+    await vi.advanceTimersByTimeAsync(1000); expect(h.types()).toEqual([h.types()[0], 'cancel']);
+    await vi.advanceTimersByTimeAsync(LEAVING_LIMIT); await end;
   });
 
   it('asks for the tab of this request only', async () => {
@@ -77,13 +78,15 @@ describe.each(['products', 'stores'] as const)('steps of a request: %s', kind =>
     // A step does not push the limit back by itself.
     h.reply({ type: 'step', seq: 4, state: 'running', text: 'd' });
     await vi.advanceTimersByTimeAsync(399); expect(h.types()).not.toContain('cancel');
-    await vi.advanceTimersByTimeAsync(1); await end; expect(h.types().at(-1)).toBe('cancel');
+    await vi.advanceTimersByTimeAsync(1); expect(h.types().at(-1)).toBe('cancel');
+    await vi.advanceTimersByTimeAsync(LEAVING_LIMIT); await end;
   });
 
   it('does not wait for ever for an extension that stopped', async () => {
     const h = host(), g = guide(), p = requests[kind](h.win, new AbortController().signal, g.guide), end = expect(p).rejects.toThrow('timeout');
     h.reply({ type: 'step', seq: 1, state: 'waiting', text: 'a' });
-    await vi.advanceTimersByTimeAsync(WAITING_LIMIT); await end; expect(h.types().at(-1)).toBe('cancel'); expect(h.listeners.size).toBe(0);
+    await vi.advanceTimersByTimeAsync(WAITING_LIMIT); expect(h.types().at(-1)).toBe('cancel');
+    await vi.advanceTimersByTimeAsync(LEAVING_LIMIT); await end; expect(h.listeners.size).toBe(0);
   });
 
   it('leaves a shop once the extension is free, or after a moment', async () => {
@@ -96,6 +99,15 @@ describe.each(['products', 'stores'] as const)('steps of a request: %s', kind =>
       if (free) h.reply({ type: 'aborted', reason: 'cancelled' }); else await vi.advanceTimersByTimeAsync(LEAVING_LIMIT);
       await end; expect(h.listeners.size).toBe(0);
     }
+  });
+
+  it('gives up once the extension is free, and does not take an answer that comes too late', async () => {
+    const h = host(), p = requests[kind](h.win, new AbortController().signal), end = expect(p).rejects.toThrow('timeout');
+    await vi.advanceTimersByTimeAsync(1000); expect(h.types().at(-1)).toBe('cancel');
+    h.reply({ type: 'started' }); h.reply({ type: 'step', seq: 1, state: 'running', text: 'b' });
+    await vi.advanceTimersByTimeAsync(0); expect(h.listeners.size).toBe(1);
+    h.reply(answers[kind]); await end;
+    expect(h.types().filter(type => type === 'cancel')).toHaveLength(1); expect(h.listeners.size).toBe(0);
   });
 });
 

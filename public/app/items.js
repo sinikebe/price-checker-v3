@@ -4,7 +4,7 @@
  * be tested on its own. */
 import { searchKey } from './price-cache.js';
 import { readNeed } from './quantity.js';
-import { MAX_REFERENCES, bothNumbers, observe, readReferences, recode } from './selection.js';
+import { MAX_REFERENCES, bothNumbers, keyOf, observe, readReferences, recode } from './selection.js';
 import { record, text } from './stores.js';
 
 /** @typedef {import('./selection.js').Reference} Reference */
@@ -191,7 +191,9 @@ function taken(known, references, latest) {
   const all = new Map();
   for (const reference of references) {
     if (all.size >= MAX_REFERENCES) break;
-    const before = all.get(reference.id) ?? known.find(r => r.id === reference.id);
+    const key = keyOf(reference.id, reference.name), same = all.get(reference.id) ?? known.find(r => r.id === reference.id);
+    // Two products that a retailer gives one number: the last one takes the place, with nothing of the other.
+    const before = same && keyOf(same.id, same.name) === key ? same : undefined;
     if (!before) { all.set(reference.id, reference); continue; }
     const numbers = bothNumbers(before, reference);
     if (!latest) { all.set(reference.id, { ...reference, ...numbers, ...(before.holds && { holds: before.holds }) }); continue; }

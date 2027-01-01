@@ -346,3 +346,10 @@ describe('a product that is safe to propose', () => {
     expect(proposal(item('sel'), [shown[1]!])).toEqual({ references: [], doubt: true, count: 2 });
   });
 });
+
+describe('two products that two stores of one retailer give the same number', () => {
+  it('are not one product in what the site proposes', () => {
+    const own = { ean: '2000000000008' }, shown = [show(u, offer('Rôti de porc', { ...own, price: 9 })), show(shop('coursesu', 'u2'), offer('Tarte aux pommes', { ...own, price: 1 }))];
+    expect(proposal(item('rôti de porc'), shown).references.map(({ name, prices }) => [name, prices.map(({ price }) => price)])).toEqual([['Rôti de porc', [9]]]);
+  });
+});

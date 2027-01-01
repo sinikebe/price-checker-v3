@@ -112,6 +112,10 @@ export function stepsView(rest) {
 
   return {
     doing, step, log,
+    /** The shop that waits for the visitor, if one does: a page that shows the steps elsewhere says so. */
+    get waiting() { return buttons.hidden ? '' : where; },
+    /** To what has to be done, for the visitor who asked to see it. */
+    seek() { bring(); open.focus({ preventScroll: true }); },
     /** A new search. Its detail stays out of the page until the extension gives a step, and the room for the steps too
      * when it gives none.
      * @param {import('./extension-probe.js').ExtensionInfo} extension */

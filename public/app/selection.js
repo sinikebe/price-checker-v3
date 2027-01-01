@@ -49,6 +49,11 @@ export function referenceId(brand, offer) {
   return offer.ean && !ownNumber(offer.ean) ? `ean:${ean}` : shopNumber(brand, offer) || `${brand}:${ean}`;
 }
 
+/** What tells a product from all the others. A number that a shop gives itself may name two products in two stores of one
+ * retailer: the name has to be the same too. Every other number is enough, with a space in none.
+ * @param {string} id From `referenceId`. @param {string} name */
+export const keyOf = (id, name) => (/^(?!ean:)[^:]+:\d+$/.test(id) ? `${id} ${name.toLowerCase()}` : id);
+
 /** The EAN that names each number of a retailer, by all that was read and is kept: the same product is shown with its EAN by one
  * search and without it by another. A doubt names nothing (an empty string): a number with two EANs, or an EAN with two numbers
  * of one retailer. Whatever joins products has to use one same table, or what is on screen is not what a tick keeps.
@@ -128,7 +133,9 @@ export const holds = (known, at, now) => known >= at && Date.parse(known) <= now
 
 /**
  * The selection with the prices one store just showed: a later search that comes across a ticked reference
- * renews its price without asking the shop for more. The same selection when it changes nothing.
+ * renews its price without asking the shop for more. A store that gives the number of a reference to a product of another name
+ * does not sell that reference under it: if a price was kept for it there, it becomes unavailable.
+ * The same selection when it changes nothing.
  * @param {readonly Reference[]} selection @param {Store} store @param {Results} results @param {number} [now]
  * @param {ReadonlyMap<string, string>} [links] From `codeLinks`, for results and references that were not joined with it yet: one kept
  * under the number of a retailer takes its EAN.
@@ -136,15 +143,23 @@ export const holds = (known, at, now) => known >= at && Date.parse(known) <= now
  */
 export function observe(selection, store, results, now = Date.now(), links = new Map()) {
   const id = storeId(store);
-  const offers = new Map(withCodes(store.brand, results.items, links).map(offer => [referenceId(store.brand, offer), offer])), before = recode(selection, links);
+  const named = withCodes(store.brand, results.items, links).map(offer => ({ id: referenceId(store.brand, offer), offer })), before = recode(selection, links);
+  const offers = new Map(named.map(({ id, offer }) => [keyOf(id, offer.name), offer])), others = new Map(named.map(({ id, offer }) => [id, offer]));
   let changed = before !== selection;
   const next = before.map(one => {
-    const offer = offers.get(one.id);
-    if (!offer) return one;
-    const known = one.prices.find(p => p.store === id), at = offer.at ?? results.observedAt, number = shopNumber(store.brand, offer);
-    const named = !number || number === one.id || one.numbers?.includes(number) || (one.numbers?.length ?? 0) >= MAX_NUMBERS;
-    const reference = named ? one : { ...one, numbers: [...one.numbers ?? [], number] };
-    changed ||= !named;
+    const known = one.prices.find(p => p.store === id), offer = offers.get(keyOf(one.id, one.name));
+    if (!offer) {
+      const other = others.get(one.id), at = other?.at ?? results.observedAt;
+      // The price was the one of that other product. Not just taken out: it would come back from those who share the list.
+      if (!other || !known || known.price === null || (known.at !== at && holds(known.at, at, now))) return one;
+      changed = true;
+      const { url: _, ...rest } = known;
+      return { ...one, prices: one.prices.map(seen => (seen === known ? { ...rest, price: null, unit: '', at } : seen)) };
+    }
+    const at = offer.at ?? results.observedAt, number = shopNumber(store.brand, offer);
+    const numbered = !number || number === one.id || one.numbers?.includes(number) || (one.numbers?.length ?? 0) >= MAX_NUMBERS;
+    const reference = numbered ? one : { ...one, numbers: [...one.numbers ?? [], number] };
+    changed ||= !numbered;
     // Results still on screen may be older than the price kept.
     if (known && holds(known.at, at, now)) return reference;
     changed = true;

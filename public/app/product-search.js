@@ -16,7 +16,8 @@ const ERRORS = {
   address_changed: 'Le site ne retrouve pas l’adresse de ce magasin. Réessayez, ou ajoutez-le de nouveau dans «\u00a0Magasins\u00a0».',
   no_location: 'Le site ne propose pas la ville de ce magasin.', extension_stopped: 'L’extension s’est arrêtée. Rechargez cette page, puis réessayez.',
   invalid_response: 'Le site a répondu sans prix utilisable.', invalid_job: 'L’extension a refusé la demande. Vérifiez qu’elle est à jour, puis réessayez.',
-  unsupported: 'L’extension ne sait pas encore chercher dans ce magasin.', timeout: 'Le site n’a pas répondu à temps. Regardez son onglet, puis réessayez.',
+  unsupported: 'L’extension ne sait pas encore chercher dans ce magasin.', timeout: 'Le site n’a pas répondu à temps. Réessayez plus tard.',
+  unreadable: 'Ce magasin montre des produits, mais aucun prix utilisable. Réessayez plus tard.',
   manual_timeout: 'L’étape n’a pas été terminée en 10 minutes. Réessayez quand vous voulez.', tab_closed: 'L’onglet du magasin a été fermé.',
   skipped: 'Vous avez continué sans ce magasin.', cookies_required: 'Répondez au bandeau de cookies dans l’onglet du magasin, puis réessayez.',
   challenge: 'Le site veut vérifier que vous êtes une personne. Faites-le dans son onglet, puis réessayez.',
@@ -60,7 +61,10 @@ function request(win, extension, store, asked, signal, timeout, guide, read) {
       if (steps.receive(m)) return;
       if (m.type === 'aborted') {fail(typeof m.reason === 'string' ? m.reason : 'failed');return;}
       // After a part that cannot be trusted, the extension is still at work on the others.
-      try {if(read(m,steps.again)){finished=true;cleanup();resolve();}} catch(e) {fail(e instanceof Error ? e.message : 'invalid_response',m.type === 'search-part');}
+      try {if(read(m,steps.again)){finished=true;cleanup();resolve();}} catch(e) {
+        const reason = e instanceof Error ? e.message : 'invalid_response';
+        if (m.type === 'search-part') steps.leave(reason); else fail(reason);
+      }
     };
     const steps=follow(win,envelope,timeout,fail,guide);
     win.addEventListener('message',receive);signal.addEventListener('abort',cancel,{once:true});

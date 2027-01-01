@@ -135,6 +135,12 @@ describe('the products of an item', () => {
     const [{ references: [kept] }] = choose(first, 'id-0', [reference('ean:1', [seen(u, 1, today), seen(inter, 4, today)]), reference('ean:1', [seen(u, 9, today)])]) as [Item];
     expect(kept).toMatchObject({ holds: { g: 470 }, prices: [{ price: 2, at: later }, { price: 4, at: today }] });
   });
+  it('are not mixed with another product that the retailer gives the same number', () => {
+    const id = 'coursesu:02000000000008', kept = setHolds(choose(two, 'id-0', [reference(id, [seen(u, 9)], { name: 'Rôti' })]), 'id-0', id, 'g', 800), tart = reference(id, [seen(inter, 1)], { name: 'Tarte' });
+    expect(choose(kept, 'id-0', [tart])[0]!.references).toEqual([tart]);
+    expect(propose(propose(two, 'id-0', [reference(id, [seen(u, 9)], { name: 'Rôti' })]), 'id-0', [tart])[0]!.references).toEqual([tart]);
+    expect(choose(kept, 'id-0', [reference(id, [seen(inter, 8)], { name: 'RÔTI' })])[0]!.references).toMatchObject([{ holds: { g: 800 }, prices: [{ price: 9 }, { price: 8 }] }]);
+  });
   it('are fifty at most', () => {
     const many = Array.from({ length: MAX_REFERENCES + 5 }, (_, at) => reference(`ean:${at}`));
     expect(choose(two, 'id-0', many)[0]!.references).toHaveLength(MAX_REFERENCES);

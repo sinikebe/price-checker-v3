@@ -112,10 +112,17 @@ main { width: 100%; max-width: 46rem; margin: 0 auto; flex: 1; display: flex; fl
 }
 .view-bar:not(:has(> :not([hidden]))) { display: none; }
 .view-bar > * { width: 100%; }
-/* With large text or a low window, they would cover what is read. */
-@media (max-height: 26rem) { .view-bar { position: static; } }
+/* Above them, what a store waits for while the list, which says it in full, is not on screen. */
+.view-note { position: sticky; bottom: calc(var(--tabs-h) + var(--bar-h, 0px)); z-index: 4; }
+.view-note:has(> :not([hidden], p)) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem;
+  padding: 0.5rem 1rem; background: var(--warn-soft); border-top: 1.5px solid var(--warn);
+}
+.view-note p { flex: 1 1 10rem; font-weight: 600; overflow-wrap: anywhere; }
+/* With large text or a low window, the main actions would cover what is read. */
+@media (max-height: 26rem) { .view-bar { position: static; } .view-note { bottom: var(--tabs-h); } }
 /* What takes the focus is never left behind the header or the main actions. */
-.view :is(a, button, input, select, summary) { scroll-margin: calc(var(--header-h) + 0.5rem) 0 calc(var(--tabs-h) + var(--bar-h, 0px) + 0.5rem); }
+.view :is(a, button, input, select, summary) { scroll-margin: calc(var(--header-h) + 0.5rem) 0 calc(var(--tabs-h) + var(--bar-h, 0px) + var(--note-h, 0px) + 0.5rem); }
 
 /* On a wide window the list, the article and the answer stand side by side. */
 @media (min-width: 70rem) {

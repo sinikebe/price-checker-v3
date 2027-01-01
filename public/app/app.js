@@ -76,6 +76,21 @@ const middle = () => {
   return items.find(({ id }) => id === last) ?? items.find(item => !item.references.length && found.get(item.id)?.doubt) ?? items[0];
 };
 
+/* A search goes on while the visitor is in another view: what a shop waits for stands in the list, and the view shown says so, above
+ * its main actions. The sentence is in the page while empty, so that it is read out when it comes. */
+const call = el('p', {}), see = el('button', { type: 'button', className: 'secondary', textContent: 'Voir quoi faire', hidden: true }), note = el('div', { className: 'view-note' }, call, see);
+call.setAttribute('role', 'alert');
+see.addEventListener('click', () => { go(''); session.steps.seek(); });
+new ResizeObserver(() => { document.documentElement.style.setProperty('--note-h', `${note.offsetHeight}px`); }).observe(note);
+const notify = () => {
+  const { waiting } = session.steps, here = shown.some(({ name }) => name === ''), says = waiting && !here ? `${waiting}\u00a0: à vous d’agir.` : '', { node, view } = shown[0].one;
+  if (note.parentNode !== node) node.insertBefore(note, view.bar);
+  if (see.hidden === !says && call.textContent === says) return;
+  // The focus does not stay on what goes away.
+  if (!says && note.contains(document.activeElement)) node.querySelector('h1')?.focus({ preventScroll: true });
+  call.textContent = says; see.hidden = !says;
+};
+
 /** The last tap. When it opened a view, the second one of a double tap would fall on whatever comes under it, a link to another page
  * included. @type {MouseEvent | null} */
 let tapped = null;
@@ -119,6 +134,7 @@ function show(moved = true) {
   // The list marks the article that stands beside it, and says what a former view did.
   main.dataset.article = columns ? next.find(({ name: which }) => which === 'article')?.param ?? '' : '';
   shown.forEach(({ one }, at) => { one.node.querySelector('h1')?.setAttribute('aria-level', at ? '2' : '1'); one.view.update(); });
+  notify();
 }
 
 const told = () => {
@@ -126,6 +142,7 @@ const told = () => {
   const columns = wide.matches && !ALONE.includes(route().name) && (session.items.length > 0 || route().name === 'prix');
   if (columns !== main.hasAttribute('data-columns')) show(false);
   for (const { one } of shown) one.view.update();
+  notify();
   document.title = `${shown[0].one.view.title()} — Price Checker`;
 };
 session.on(told); sharing.on(told);

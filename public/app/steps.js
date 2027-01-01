@@ -13,7 +13,7 @@ import { text } from './stores.js';
 
 /** The extension waits 10 minutes for the visitor. This is a little more, in case it stops answering. */
 export const WAITING_LIMIT = 11 * 60_000;
-/** How long the extension has to leave a shop before the next one is searched. */
+/** How long the extension has to leave a shop, once asked to, before the next one is searched. */
 export const LEAVING_LIMIT = 3000;
 
 export const WHY = { chosen: 'mode manuel', challenge: 'vérification demandée', cookies: 'cookies', dialog: 'fenêtre ouverte',
@@ -23,7 +23,7 @@ const STOPS = { ...WHY, cancelled: 'recherche annulée', skipped: 'magasin pass�
   address_changed: 'adresse non retrouvée', no_location: 'ville non proposée', store_cards_not_ready: 'liste des magasins non confirmée',
   extension_stopped: 'extension arrêtée', site_error: 'erreur du site', interaction_required: 'action nécessaire sur le site', not_ready: 'page non prête',
   cookies_required: 'bandeau de cookies', wrong_store: 'autre magasin sur le site', carrefour_selection: 'magasin à choisir sur le site', busy: 'extension occupée',
-  unsupported: 'magasin ou mode non pris en charge', invalid_response: 'réponse inexploitable', invalid_job: 'demande refusée par l’extension' };
+  unsupported: 'magasin ou mode non pris en charge', invalid_response: 'réponse inexploitable', unreadable: 'aucun prix utilisable', invalid_job: 'demande refusée par l’extension' };
 
 /** Why a request ended without an answer, in the detail of the search. An unknown reason is only kept if it is a plain code.
  * @param {string} reason */
@@ -41,30 +41,36 @@ export function parseStep(m, last) {
     why: m.state === 'waiting' && typeof m.why === 'string' && Object.hasOwn(WHY, m.why) ? m.why : '' };
 }
 
+/** The last word of the extension on a request. It is free again by then: it closed the tab of the shop first. */
+const LAST = ['aborted', 'search-results', 'search-done', 'store-locations'];
+
 /** Follows one request: its steps and its time limit. The limit is set aside while the extension waits for the visitor,
- * and starts again in full when the extension goes on.
+ * and starts again in full when the extension goes on. A request that ends before the extension is done with it cancels it, then
+ * waits for its last word, `LEAVING_LIMIT` at most: the extension refuses the next store as long as it is busy with this one.
  * @param {import('./extension-probe.js').ProbeHost} win @param {Record<string, unknown>} envelope @param {number} timeout
- * @param {(reason: string, notify?: boolean) => void} fail Ends the request. @param {Guide} [guide] */
+ * @param {(reason: string) => void} fail Ends the request. @param {Guide} [guide] */
 export function follow(win, envelope, timeout, fail, guide) {
-  let seq = 0, waiting = false, leaving = false;
-  const expire = () => { if (leaving) fail('skipped'); else fail('timeout', true); };
+  let seq = 0, waiting = false;
+  /** Why the shop is being left, once it is. */
+  let leaving = '';
+  const expire = () => { if (leaving) fail(leaving); else leave('timeout'); };
   let timer = win.setTimeout(expire, timeout);
   /** @param {number} delay */
   const limit = delay => { win.clearTimeout(timer); timer = win.setTimeout(expire, delay); };
   /** @param {string} type */
   const send = type => { try { win.postMessage({ ...envelope, type }, win.location.origin); } catch { /* Already stopped. */ } };
-  const actions = {
-    showTab: () => send('show-tab'),
-    leave: () => { leaving = true; send('cancel'); limit(LEAVING_LIMIT); },
-  };
+  /** @param {string} reason */
+  const leave = reason => { if (!leaving) { leaving = reason; send('cancel'); limit(LEAVING_LIMIT); } };
+  const actions = { showTab: () => send('show-tab'), leave: () => leave('skipped') };
   return {
+    leave,
     stop: () => win.clearTimeout(timer),
     /** A part of the answer came: the rest has the whole time again. */
     again: () => { if (!waiting && !leaving) limit(timeout); },
     /** @param {Record<string, unknown>} m @returns {boolean} Whether there is nothing else to do with this message. */
     receive(m) {
-      // The visitor left this shop: its last word only says that the extension is free again.
-      if (leaving) { if (m.type !== 'step') fail('skipped'); return true; }
+      // Whatever it holds, what comes now is too late.
+      if (leaving) { if (LAST.includes(String(m.type))) fail(leaving); return true; }
       if (m.type !== 'step') return false;
       const step = guide ? parseStep(m, seq) : null;
       if (!guide || !step) return true;

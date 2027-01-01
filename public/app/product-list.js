@@ -55,11 +55,11 @@ export function progress(session) {
   return `Recherche en cours\u00a0: magasin ${running.shop} sur ${running.shops}, ${storeNames(stores).get(storeId(running.store)) ?? running.store.name}.`;
 }
 
-/** The stores that did not answer at the last search, in one sentence. @param {Session} session */
+/** The stores that did not give all their prices at the last search, in one sentence. @param {Session} session */
 export function unanswered(session) {
   const names = storeNames(session.stores), failed = session.running ? [] : session.stores.filter(store => session.reasons.has(storeId(store))).map(store => names.get(storeId(store)) ?? store.name);
-  return !failed.length ? '' : failed.length > 3 ? `${failed.length} magasins n’ont pas répondu.`
-    : `${new Intl.ListFormat('fr', { type: 'conjunction' }).format(failed)} ${failed.length > 1 ? 'n’ont' : 'n’a'} pas répondu.`;
+  return !failed.length ? '' : failed.length > 3 ? `${failed.length} magasins n’ont pas donné tous leurs prix.`
+    : `${new Intl.ListFormat('fr', { type: 'conjunction' }).format(failed)} ${failed.length > 1 ? 'n’ont pas donné tous leurs' : 'n’a pas donné tous ses'} prix.`;
 }
 
 /**

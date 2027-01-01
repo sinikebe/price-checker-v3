@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { locateStores, locatorError } from '../public/app/store-locator.js';
 import type { ProbeHost, ProbeMessage, ExtensionInfo } from '../public/app/extension-probe.js';
+import { LEAVING_LIMIT } from '../public/app/steps.js';
 const target = {adapter:'auchan',channel:'drive' as const,city:true};
 const extension: ExtensionInfo = {version:'0.13.0',revision:'a'.repeat(40),search:[],stores:[],targets:[target]};
 function host() {
@@ -59,7 +60,7 @@ describe('store discovery protocol',()=>{
       const h=host();
       const p=locateStores(h.win,extension,target,'75001 Paris',undefined,new AbortController().signal,100);
       const assertion=expect(p).rejects.toThrow('timeout');
-      await vi.advanceTimersByTimeAsync(100); await assertion;
+      await vi.advanceTimersByTimeAsync(100 + LEAVING_LIMIT); await assertion;
       expect(h.sent.at(-1)?.type).toBe('cancel'); expect(h.listeners.size).toBe(0);
     } finally {vi.useRealTimers();}
   });
