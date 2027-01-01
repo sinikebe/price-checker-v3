@@ -94,7 +94,9 @@ const ARTICLE = /^(?:le |la |les |l'|une? )/;
  * @param {string} raw @returns {{unit: Unit, milli: number, about: boolean} | null} */
 export function readAmount(raw) {
   let about = false;
-  const text = fold(raw).replace(/(?<![a-z])(?:environ|env\.?)(?![a-z])|[~≈]/g, () => { about = true; return ' '; })
+  // « 1 000 g » is a thousand grams, where « 1 500 g » may be one package of 500 g: no number begins with a zero.
+  const text = fold(raw).replace(/^(\d{1,3}) (?=0\d\d ?[a-z]+$)/, '$1')
+    .replace(/(?<![a-z])(?:environ|env\.?)(?![a-z])|[~≈]/g, () => { about = true; return ' '; })
     .replace(/\s+/g, ' ').trim().replace(ARTICLE, '');
   const one = text.match(SINGLE), many = text.match(MULTIPLIED) ?? text.match(PACKS_OF), after = text.match(TIMES_AFTER);
   const found = one ? amount(one[1] ?? '', one[2] ?? '') : many ? times(amount(many[2] ?? '', many[3] ?? ''), many[1] ?? '')

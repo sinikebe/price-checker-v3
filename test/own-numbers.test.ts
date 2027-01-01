@@ -4,7 +4,7 @@ import { choose, correctItems, type Item } from '../public/app/items.js';
 import { proposal } from '../public/app/match.js';
 import { asReferences } from '../public/app/product-line.js';
 import type { Offer, Results } from '../public/app/products.js';
-import { lastNumbered, type Shown } from '../public/app/selection.js';
+import type { Shown } from '../public/app/selection.js';
 import { storeId, type Store } from '../public/app/stores.js';
 import { basketTotals } from '../public/app/totals.js';
 
@@ -37,6 +37,16 @@ describe('packages that do not hold the same', () => {
       expect(all(shown).map(product => product.sales.length), quantity).toEqual([2]);
       expect(asReferences(all(shown), shown)[0]?.prices).toHaveLength(2);
     }
+  });
+  it('count the same whichever store comes first, once they are one product', () => {
+    for (const shown of both(kilo, show(b, offer('Pommes-Golden', 3, { quantity: '1 000 g', unit_price_label: '3,00 €/kg' })))) {
+      const item: Item = { id: 'i', name: 'pommes', words: [], need: { amount: 2000, unit: 'g' }, references: [...asReferences(all(shown), shown)], chosen: true };
+      expect(basketTotals([item], [a, b]).map(({ store, cents }) => [store.key, cents]).sort()).toEqual([['a', 800], ['b', 600]]);
+    }
+  });
+  it('are two products when what they say cannot be read but differs', () => {
+    for (const [one, other] of [['500 g + 100 g offerts', '1 kg + 200 g offerts'], ['1.000 g', '1.500 g'], ['2 à 3 pièces', '5 à 6 pièces'], ['1 500 g', '500 g']] as const)
+      expect(all([show(a, offer('Pommes', 4, { quantity: one })), show(b, offer('Pommes', 4, { quantity: other }))]), one).toHaveLength(2);
   });
   it('are not taken for one when only one of them says what it holds', () => {
     expect(all([kilo, show(b, offer('Pommes Golden', 2))])).toHaveLength(2);
@@ -85,19 +95,29 @@ describe('two products that one store shows under one number at the same date', 
   });
 });
 
-describe('what the results keep of a number', () => {
-  const now = Date.parse('2026-12-25T15:00:00.000Z'), roast = (at: string) => show(b, offer('Rôti', 5), at), tart = (at: string) => show(b, offer('Tarte', 1), at);
-  const names = (...shown: Shown[]) => lastNumbered(shown, now).map(({ result }) => result.items.map(({ name }) => name));
-  it('is the last product of each store, and both of two at the same date', () => {
-    expect(names(roast(T[1]), tart(T[2]))).toEqual([[], ['Tarte']]);
-    expect(names(tart(T[2]), roast(T[1]))).toEqual([['Tarte'], []]);
-    expect(names(roast(T[1]), tart(T[1]))).toEqual([['Rôti'], ['Tarte']]);
-    expect(names(show(a, offer('Rôti', 5), T[1]), tart(T[2]))).toEqual([['Rôti'], ['Tarte']]);
+describe('what the kept results say of a number', () => {
+  const now = Date.parse('2026-12-25T15:00:00.000Z'), from = show(a, offer('Rôti de porc', 9));
+  const list = choose([{ id: 'i', name: 'rôti', words: [], references: [], chosen: false }], 'i', [...asReferences(all([from]), [from])]);
+  const then = show(b, offer('Rôti de porc', 5), T[1]), had = correctItems(list, [then], now);
+  const at = (items: readonly Item[], store = b) => items[0]?.references[0]?.prices.find(seen => seen.store === storeId(store))?.price;
+  it('is not read when it is not sure, nor when its date is still to come', () => {
+    expect(at(had)).toBe(5);
+    for (const doubt of [show(b, offer('ROTI DE PORC', 7), T[2]), show(b, offer('Rôti de porc', 7, { quantity: '1 kg' }), T[2]), show(b, offer('Tarte', 1), '2027-12-25T10:00:00.000Z')]) {
+      expect(correctItems(had, [then, doubt], now)).toBe(had);
+      // What is sure and older than the doubt still counts.
+      expect(at(correctItems(list, [doubt, then], now))).toBe(5);
+    }
   });
-  it('does not follow a date to come, and leaves alone what nothing contradicts', () => {
-    expect(names(roast(T[1]), tart('2027-12-25T10:00:00.000Z'))).toEqual([['Rôti'], []]);
-    const same = [roast(T[1]), roast(T[2]), show(b, offer('Lait', 1, { ean: '3560070937059' }), T[1]), show(b, offer('Beurre', 1, { ean: '3560070937059' }), T[2])];
-    lastNumbered(same, now).forEach((one, at) => expect(one).toBe(same[at]));
+  it('is the same product when only a space or a case differs', () => {
+    const packs = show(a, offer('Yaourts 1kg x6', 3)), again = show(b, offer('YAOURTS 1 kg x 6', 2));
+    for (const shown of both(packs, again)) expect(all(shown)).toHaveLength(1);
+  });
+  it('concerns one destination when the store delivers', () => {
+    const to = (postcode: string, city: string): Store => ({ ...b, channel: 'delivery', delivery_area: { postcode, city } });
+    const paris = to('75001', 'Paris'), lyon = to('69001', 'Lyon'), kept = correctItems(list, [show(paris, offer('Rôti de porc', 5), T[1])], now);
+    expect(at(kept, paris)).toBe(5);
+    expect(correctItems(kept, [show(lyon, offer('Tarte', 1), T[2])], now)).toBe(kept);
+    expect(at(correctItems(kept, [show(paris, offer('Tarte', 1), T[2])], now), paris)).toBeNull();
   });
 });
 
@@ -110,6 +130,16 @@ describe('what the site proposes among products of one number', () => {
   it('is the one that costs the least to pay when the unit costs the same', () => {
     const big = show(a, offer('Pommes Gala', 4, { unit_price_label: '2,00 €/kg' })), small = show(b, offer('Pommes Golden', 2, { unit_price_label: '2,00 €/kg' }));
     for (const shown of both(big, small)) expect(proposal(words, shown).references.map(({ name }) => name)).toEqual(['Pommes Golden']);
+  });
+  it('is then, in the other store, its next product', () => {
+    const next = offer('Pommes Golden', 3.1, { ean: '3560070937059', unit_price_label: '3,10 €/kg' }), { store, result } = show(b, offer('Pommes Gala', 3, { unit_price_label: '3,00 €/kg' }));
+    for (const shown of both(show(a, offer('Pommes Golden', 2, { unit_price_label: '2,00 €/kg' })), { store, result: { ...result, items: [...result.items, next] } }))
+      expect(proposal(words, shown).references.map(({ id, prices }) => [id, prices.map(seen => seen.price)]).sort()).toEqual([['coursesu:02000000000008', [2]], ['ean:03560070937059', [3.1]]]);
+  });
+  it('does not follow the order of the stores when all costs the same', () => {
+    const one = offer('Pommes Golden', 2, { ean: '3560070937059', unit_price_label: '2,00 €/kg' }), two = { ...one, name: 'Pommes Gala', ean: '3560070937066' };
+    const at = (store: Store, items: Offer[]): Shown => ({ store, result: { items, partial: false, skipped: 0, catalogue: false, observedAt: T[0] } });
+    expect(new Set(both(at(a, [one, two]), at(b, [two, one])).map(shown => proposal(words, shown).references.map(({ id }) => id).join())).size).toBe(1);
   });
   it('is none when nothing compares them: the visitor chooses', () => {
     for (const shown of both(golden(''), gala(''))) expect(proposal(words, shown)).toMatchObject({ references: [], doubt: true });

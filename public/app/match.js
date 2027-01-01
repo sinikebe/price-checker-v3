@@ -6,7 +6,7 @@
 import { byProduct, byUnitPrice } from './by-product.js';
 import { eanOf } from './off.js';
 import { unitPrice } from './quantity.js';
-import { addReference, keyOf, observe, referenceId } from './selection.js';
+import { addReference, observe } from './selection.js';
 import { normalize } from './text.js';
 
 /** @typedef {import('./by-product.js').Product} Product */
@@ -251,7 +251,8 @@ function worth({ offer }, unit) {
  * by the same unit, among those on sale that are evident and safe: no price rather than a doubtful price. They come as
  * references, each with the prices of all the stores that show it. A product without such a price is only proposed when no
  * evident product has one and it is the only evident one of its store. A store without a safe product has no proposal.
- * An article keeps one product of each number: of two that two stores of one retailer number alike, the one that costs the least.
+ * An article keeps one product of each number: of two that two stores of one retailer number alike, the one that costs the least; the other
+ * store then proposes its next one.
  * `doubt`: nothing is proposed, and the visitor has to choose. No name begins with what is asked as it is asked, the records tell
  * more of the products they compare apart than together, no product is safe, or a store has several products that cannot be
  * compared. `count` is how many products are evident.
@@ -261,32 +262,40 @@ function worth({ offer }, unit) {
 export function proposal(item, shown, facts, now = Date.now()) {
   const { main, unit, safe, split } = sort(item, shown, facts), count = main.length;
   if (!safe.size || split) return { references: [], doubt: true, count };
-  /** What each store would have proposed. `by` is null without a price to compare. @type {{sale: Sale, by: number | null, id: string, key: string}[]} */
-  const lowest = [];
+  /** `by` is null without a price to compare. @typedef {{sale: Sale, by: number | null, id: string, key: string}} Candidate */
+  /** The one that costs the least for a unit, then to pay, then a fixed rule: the order of the stores never decides.
+   * @param {Candidate} a @param {Candidate} b */
+  const cheaper = (a, b) => (a.by ?? 0) - (b.by ?? 0) || (a.sale.offer.price ?? 0) - (b.sale.offer.price ?? 0) || (a.key < b.key ? -1 : Number(a.key > b.key));
   let unsettled = false;
-  for (const { store } of shown) {
+  const stores = shown.map(({ store }) => {
     const all = main.flatMap(product => product.sales.filter(sale => sale.store === store).slice(-1).map(sale => ({ sale, product })));
-    const here = all.filter(({ product }) => safe.has(product)).map(({ sale }) => sale);
-    /** @type {Sale | undefined} */
-    let low;
-    if (unit) {
-      const each = here.flatMap(sale => { const by = worth(sale, unit); return by === null ? [] : [{ sale, by }]; });
-      low = each.sort((a, b) => a.by - b.by || (a.sale.offer.price ?? 0) - (b.sale.offer.price ?? 0))[0]?.sale;
-    } else if (all.length === 1) [low] = here.filter(({ offer }) => offer.available && offer.price !== null);
-    else unsettled ||= all.some(({ sale }) => sale.offer.available);
-    if (!low) continue;
-    const id = referenceId(store.brand, low.offer);
-    lowest.push({ sale: low, by: unit && worth(low, unit), id, key: keyOf({ ...low.offer, id }) });
-  }
+    /** @type {Candidate[]} */
+    const here = all.filter(({ product, sale }) => safe.has(product) && sale.offer.available && sale.offer.price !== null)
+      .map(({ product: { id, key }, sale }) => ({ sale, by: unit && worth(sale, unit), id, key }));
+    if (unit) return here.filter(({ by }) => by !== null).sort(cheaper);
+    if (all.length === 1) return here;
+    unsettled ||= all.some(({ sale }) => sale.offer.available);
+    return [];
+  });
+  // Of two products that two stores number alike, one goes, and its store proposes its next one.
+  /** @type {Set<string>} */
+  const out = new Set();
+  /** @type {Candidate[]} */
+  let lowest, before;
+  do {
+    before = out.size;
+    lowest = stores.flatMap(here => here.find(({ key }) => !out.has(key)) ?? []);
+    const inOrder = [...lowest].sort(cheaper);
+    for (const { id, key } of lowest) {
+      const first = inOrder.find(one => one.id === id)?.key;
+      if (lowest.every(one => one.id !== id || one.key === first)) continue;
+      if (!unit) unsettled = true;
+      if (!unit || key !== first) out.add(key);
+    }
+  } while (out.size > before);
   /** @type {readonly Reference[]} */
   let references = [];
-  for (const one of lowest) {
-    const twins = lowest.filter(({ id, key }) => id === one.id && key !== one.key);
-    if (twins.some(({ by }) => by === null || one.by === null)) { unsettled = true; continue; }
-    // For the same unit price, the one that costs the least to pay, then a fixed rule: the order of the stores never decides.
-    const beaten = twins.some(({ by, sale, key }) => ((by ?? 0) - (one.by ?? 0) || (sale.offer.price ?? 0) - (one.sale.offer.price ?? 0) || (key < one.key ? -1 : 1)) < 0);
-    if (!beaten) references = addReference(references, one.sale.store.brand, one.sale.offer);
-  }
+  for (const { sale } of lowest) references = addReference(references, sale.store.brand, sale.offer);
   for (const { store, result } of shown) references = observe(references, store, result, now);
   return { references: [...references], doubt: !references.length && unsettled, count };
 }

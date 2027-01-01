@@ -55,13 +55,16 @@ export function referenceId(brand, offer) {
 /** Whether a product is named by a number that a shop gives itself. @param {string} id From `referenceId`. */
 export const shopOwn = id => /^(?!ean:)[^:]+:\d+$/.test(id);
 
-/** A name as two stores of one retailer may both write it: neither case nor punctuation count. Accents do: « pâté » is not « pâte ».
- * @param {string} name */
-const written = name => name.normalize('NFC').slice(0, COMPARED_NAME).toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** A text as two stores of one retailer may both write it: neither case, punctuation nor the space of « 1 kg » count. Accents do:
+ * « pâté » is not « pâte ». @param {string} text */
+const written = text => text.normalize('NFC').toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').replace(/[^\p{L}\p{N}]+/gu, ' ')
+  .replace(/(\d) (?=\p{L})/gu, '$1').replace(/(\p{L}) (?=\d)/gu, '$1').trim();
+/** @param {{name: string}} product */
+const nameOf = ({ name }) => written(name.slice(0, COMPARED_NAME));
 
-/** What a package holds as its text states it, so that « 1 kg » is « 1 000 g ». Empty when it does not say. @param {string} quantity */
-function packed(quantity) {
-  const text = quantity.slice(0, COMPARED_QUANTITY).replace(/(?<=(?<!\d)\d{1,3})\s(?=\d{3}(?!\d))/g, ''), amount = readAmount(text), pieces = amount ? null : readPieces(text);
+/** What a package holds, so that « 1 kg » is « 1 000 g ». Empty when its text does not say it for certain. @param {{quantity: string}} product */
+function packed({ quantity }) {
+  const text = quantity.slice(0, COMPARED_QUANTITY), amount = readAmount(text), pieces = amount ? null : readPieces(text);
   return amount ? `${amount.milli / 1000} ${amount.unit}` : pieces ? `${pieces} piece` : '';
 }
 
@@ -69,41 +72,42 @@ function packed(quantity) {
  * retailer: the name and what a package holds have to be the same too, or a price would be counted for another product. What is not
  * sure, such as a content that one of them does not state, keeps them apart. Every other number is enough.
  * @param {{id: string, name: string, quantity: string}} product `id` is from `referenceId`. */
-export const keyOf = ({ id, name, quantity }) => (shopOwn(id) ? [id, written(name), packed(quantity)].join(' | ') : id);
+export const keyOf = product => (!shopOwn(product.id) ? product.id
+  : [product.id, nameOf(product), packed(product) || written(product.quantity.slice(0, COMPARED_QUANTITY))].join(' | '));
 
 /** Whether two products of one number, whose keys differ, may still be one: an accent or a content that only one of them writes.
  * @param {{name: string, quantity: string}} a @param {{name: string, quantity: string}} b */
 function alike(a, b) {
-  const one = packed(a.quantity), other = packed(b.quantity), words = written(a.name).split(' '), others = written(b.name).split(' ');
+  const one = packed(a), other = packed(b), words = nameOf(a).split(' '), others = nameOf(b).split(' ');
   /** @param {string} word @param {string} next */
   const same = (word, next) => word === next || (normalize(word) === normalize(next) && (word === normalize(word) || next === normalize(next)));
   return (!one || !other || one === other) && words.length === others.length && words.every((word, at) => same(word, others[at]));
 }
 
-/** The results without the products of a number that the store gave to another one since: a store sells one product under each at
- * a time. Two at the same date both stay, each under its name. The results that do not change are the same ones.
- * @param {readonly Shown[]} shown @param {number} [now] @returns {Shown[]} */
-export function lastNumbered(shown, now = Date.now()) {
-  /** By store and number, what was shown last. @type {Map<string, {keys: Set<string>, at: string}>} */
-  const last = new Map();
-  /** @param {Shown} one @param {Offer} offer @returns {{place: string, key: string, at: string} | null} */
-  const numbered = ({ store, result }, offer) => {
-    if (offer.reference || !offer.ean || !ownNumber(offer.ean)) return null;
-    const id = referenceId(store.brand, offer);
-    return { place: `${storeId(store)} ${id}`, key: keyOf({ ...offer, id }), at: offer.at ?? result.observedAt };
-  };
-  const all = shown.map(one => one.result.items.map(offer => numbered(one, offer)));
-  for (const one of all.flat()) {
-    // A date to come is a clock that was wrong.
-    if (!one || Date.parse(one.at) > now) continue;
-    const known = last.get(one.place);
-    if (!known || one.at > known.at) last.set(one.place, { keys: new Set([one.key]), at: one.at });
-    else if (one.at === known.at) known.keys.add(one.key);
+/** The references with what the kept results say last of one that a shop numbers itself, in each store: its price, or that the
+ * number names another product there. What is not sure says nothing, nor does a date to come: that clock was wrong. The order of the
+ * results changes nothing, nor does doing it again. The same references when nothing changes.
+ * @param {readonly Reference[]} references @param {Reference} reference One of them.
+ * @param {readonly {store: Store, results: Results, offer: Offer}[]} seen What the stores showed under its number.
+ * @param {number} now @returns {readonly Reference[]} */
+export function correct(references, reference, seen, now) {
+  const key = keyOf(reference);
+  /** @type {Map<string, {store: Store, results: Results, area: string, same: boolean, at: string, price: number}[]>} */
+  const stores = new Map();
+  for (const { store, results, offer } of seen) {
+    const same = keyOf({ ...offer, id: reference.id }) === key, at = offer.at ?? results.observedAt, id = storeId(store);
+    if (Date.parse(at) > now || (!same && alike(reference, offer))) continue;
+    const one = { store, results: { ...results, items: [offer] }, area: areaOf(store), same, at, price: offer.price ?? 0 };
+    stores.set(id, [...stores.get(id) ?? [], one]);
   }
-  return shown.map((one, at) => {
-    const items = one.result.items.filter((_, place) => { const offer = all[at]?.[place]; return !offer || (last.get(offer.place)?.keys.has(offer.key) ?? true); });
-    return items.length === one.result.items.length ? one : { ...one, result: { ...one.result, items } };
-  });
+  let next = references;
+  for (const [id, all] of stores) {
+    all.sort((a, b) => (a.at === b.at ? Number(b.same) - Number(a.same) || a.price - b.price : a.at < b.at ? 1 : -1));
+    // A store that delivers shows what it has for one destination: another one says nothing of this price.
+    const area = reference.prices.find(seen => seen.store === id)?.area ?? all.find(one => one.same)?.area, last = all.find(one => one.area === area);
+    if (last) next = observe(next, last.store, last.results, now);
+  }
+  return next;
 }
 
 /** The EAN that names each number of a retailer, by all that was read and is kept: the same product is shown with its EAN by one
