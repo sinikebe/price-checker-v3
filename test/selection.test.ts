@@ -124,7 +124,7 @@ describe('the prices seen while searching', () => {
       expect(observe(wrong, other, results([tart], '2026-12-21T10:00:00.000Z'), now)).toBe(wrong);
     });
     it('needs neither a name nor a content for the number of a product sheet or for an EAN', () => {
-      const key = (id: string, name: string, quantity = '') => keyOf({ id, name, quantity });
+      const key = (id: string, name: string, quantity = '') => keyOf({ id, name, brand: '', quantity });
       expect(key('ean:03560070937059', 'Lait', '1 l')).toBe('ean:03560070937059');
       expect(key('auchan:C123', 'Lait', '1 l')).toBe('auchan:C123');
       expect(new Set([key('auchan:02000000000008', 'Lait', '1 l'), key('auchan:02000000000008', 'LAIT.', '100 cl'), key('auchan:02000000000008', 'Lait', '2 l'), key('auchan:02000000000008', 'Lait')]).size).toBe(3);

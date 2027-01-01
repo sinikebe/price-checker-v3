@@ -70,6 +70,32 @@ describe('packages that do not hold the same', () => {
   });
 });
 
+describe('two brands under one number', () => {
+  const now = Date.parse('2026-12-25T15:00:00.000Z'), yogurt = (brand: string, price: number) => offer('Yaourt nature', price, { brand, quantity: '4 x 125 g', unit_price_label: `${price * 2},00 €/kg` });
+  const alpha = show(a, yogurt('Alpha', 4)), beta = show(b, yogurt('Bêta', 2));
+  const brands = (shown: Shown[]) => all(shown).map(({ sales }) => sales.map(({ store, offer }) => [store.key, offer.brand, offer.price]));
+  it('are two products on screen, in what is proposed and in what a tick keeps, now and at the next opening', () => {
+    for (const shown of both(alpha, beta)) {
+      expect(brands(shown).sort()).toEqual([[['a', 'Alpha', 4]], [['b', 'Bêta', 2]]]);
+      expect(proposal({ name: 'yaourt nature', words: [] }, shown, undefined, now).references.map(({ brand, prices }) => [brand, prices.map(seen => seen.price)])).toEqual([['Bêta', [2]]]);
+      const ticked = choose([{ id: 'i', name: 'yaourt', words: [], references: [], chosen: false }], 'i', asReferences(all(shown).filter(({ sales }) => sales[0].offer.brand === 'Alpha'), shown));
+      expect(prices(ticked[0])).toEqual([['Yaourt nature', [['a', 4]]]]);
+      expect(correctItems(ticked, shown, now)).toBe(ticked);
+    }
+  });
+  it('take the number from each other in one store, unless one of them may be the other', () => {
+    const kept = (brand: string) => choose([{ id: 'i', name: 'yaourt', words: [], references: [], chosen: false }], 'i', asReferences(all([show(b, yogurt(brand, 5))]), [show(b, yogurt(brand, 5))]));
+    const after = (brand: string, next: string) => correctItems(kept(brand), [show(b, yogurt(next, 2), T[1])], now)[0]?.references[0]?.prices.map(seen => seen.price);
+    expect(after('Alpha', 'Bêta')).toEqual([null]);
+    for (const [one, next] of [['Alpha', ''], ['', 'Alpha'], ['Alpha', 'Alpha Bio'], ['Alpha, Groupe', 'Alpha']] as const) expect(after(one, next), `${one} > ${next}`).toEqual([5]);
+    for (const next of ['ALPHA', 'Alpha.']) expect(after('Alpha', next), next).toEqual([2]);
+    expect(after('Bêta, Groupe', 'groupe, BETA')).toEqual([2]);
+  });
+  it('are one product under a barcode', () => {
+    for (const shown of both(show(a, { ...yogurt('Alpha', 4), ean: '3560070937059' }), show(b, { ...yogurt('Bêta', 2), ean: '3560070937059' }))) expect(all(shown)).toHaveLength(1);
+  });
+});
+
 describe('names that only their accents tell apart', () => {
   const pie = show(a, offer('Pâté', 4, { unit_price_label: '4,00 €/kg' })), dough = show(b, offer('Pâte', 2, { unit_price_label: '2,00 €/kg' }));
   it('are two products, on screen and in what is proposed', () => {

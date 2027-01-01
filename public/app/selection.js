@@ -24,7 +24,7 @@ export const MAX_REFERENCES = 50;
 const MAX_PRICES = MAX_SELECTED;
 const MAX_NUMBERS = 10;
 /** A list that is shared cuts them there. */
-const COMPARED_NAME = 200, COMPARED_QUANTITY = 100;
+const COMPARED_NAME = 200, COMPARED_BRAND = 100, COMPARED_QUANTITY = 100;
 
 /**
  * GS1 keeps these prefixes for numbers a shop gives itself (counter, fruit, variable weight): two shops may
@@ -62,6 +62,10 @@ const written = text => text.normalize('NFC').toLowerCase().replace(/œ/g, 'oe')
 /** @param {{name: string}} product */
 const nameOf = ({ name }) => written(name.slice(0, COMPARED_NAME));
 
+/** The brands of a product, in an order of their own. Neither case nor accents count: a brand is often written both ways.
+ * @param {{brand: string}} product */
+const brandsOf = ({ brand }) => [...new Set(normalize(brand.slice(0, COMPARED_BRAND)).split(/[,;]/).map(written).filter(Boolean))].sort();
+
 /** What a package holds, by weight or volume and by pieces: each is null when its text does not say it for certain.
  * @param {{quantity: string}} product */
 function packed({ quantity }) {
@@ -70,25 +74,28 @@ function packed({ quantity }) {
 }
 
 /** What tells a product from all the others. A number that a shop gives itself may name two products in two stores of one
- * retailer: the name and what a package holds have to be the same too, or a price would be counted for another product. « 1 kg »
- * is « 1 000 g », but « 4 x 125 g » is not « 2 x 250 g »: pieces may be wanted. What is not sure, such as a content that one of
- * them does not state, keeps them apart. Every other number is enough.
- * @param {{id: string, name: string, quantity: string}} product `id` is from `referenceId`. */
+ * retailer: the name, the brand and what a package holds have to be the same too, or a price would be counted for another product. « 1 kg »
+ * is « 1 000 g », but « 4 x 125 g » is not « 2 x 250 g »: pieces may be wanted. What is not sure, such as a brand or a content that
+ * one of them does not state, keeps them apart. Every other number is enough.
+ * @param {{id: string, name: string, brand: string, quantity: string}} product `id` is from `referenceId`. */
 export function keyOf(product) {
   if (!shopOwn(product.id)) return product.id;
   const { amount, pieces } = packed(product), text = product.quantity.slice(0, COMPARED_QUANTITY);
   // « 6 tranches 180 g » says more than its pieces: the whole text is then compared.
   const counted = pieces && (text.match(/\d+/g)?.length ?? 0) < 2;
-  return [product.id, nameOf(product), amount ? `${amount} ${pieces ?? ''}` : counted ? `${pieces} piece` : written(text)].join(' | ');
+  return [product.id, nameOf(product), brandsOf(product).join(', '), amount ? `${amount} ${pieces ?? ''}` : counted ? `${pieces} piece` : written(text)].join(' | ');
 }
 
-/** Whether two products of one number, whose keys differ, may still be one: an accent or a content that only one of them writes.
- * @param {{name: string, quantity: string}} a @param {{name: string, quantity: string}} b */
+/** Whether two products of one number, whose keys differ, may still be one: an accent, a brand or a content that only one of them
+ * writes, or a brand that the other one says in more words.
+ * @param {{name: string, brand: string, quantity: string}} a @param {{name: string, brand: string, quantity: string}} b */
 function alike(a, b) {
   const one = packed(a), other = packed(b), words = nameOf(a).split(' '), others = nameOf(b).split(' ');
   /** @param {string} word @param {string} next */
   const same = (word, next) => word === next || (normalize(word) === normalize(next) && (word === normalize(word) || next === normalize(next)));
-  return (!one.amount || !other.amount || one.amount === other.amount) && (!one.pieces || !other.pieces || one.pieces === other.pieces)
+  const brands = brandsOf(a).map(brand => brand.split(' ')), theirs = brandsOf(b).map(brand => brand.split(' '));
+  const branded = !brands.length || !theirs.length || brands.some(one => theirs.some(other => one.every(word => other.includes(word)) || other.every(word => one.includes(word))));
+  return branded && (!one.amount || !other.amount || one.amount === other.amount) && (!one.pieces || !other.pieces || one.pieces === other.pieces)
     && words.length === others.length && words.every((word, at) => same(word, others[at]));
 }
 
