@@ -244,11 +244,14 @@ export function observeItems(items, store, results, now = Date.now(), links = un
 export function correctItems(items, shown, now = Date.now()) {
   const ids = new Set(items.flatMap(item => item.references.flatMap(({ id }) => (shopOwn(id) ? [id] : []))));
   if (!ids.size) return items;
-  /** @type {Map<string, {store: import('./stores.js').Store, results: import('./products.js').Results, offer: import('./products.js').Offer}[]>} */
+  /** @type {Map<string, {store: import('./stores.js').Store, results: import('./products.js').Results, offer: import('./products.js').Offer, key: string}[]>} */
   const seen = new Map();
   for (const { store, result: results } of shown) for (const offer of results.items) {
     const id = offer.reference ? '' : referenceId(store.brand, offer);
-    if (ids.has(id)) seen.set(id, [...seen.get(id) ?? [], { store, results, offer }]);
+    if (!ids.has(id)) continue;
+    const all = seen.get(id) ?? [];
+    all.push({ store, results, offer, key: keyOf({ ...offer, id }) });
+    seen.set(id, all);
   }
   let corrected = false;
   const next = items.map(item => {

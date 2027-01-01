@@ -270,7 +270,9 @@ export function proposal(item, shown, facts, now = Date.now()) {
   const stores = shown.map(({ store }) => {
     const all = main.flatMap(product => product.sales.filter(sale => sale.store === store).slice(-1).map(sale => ({ sale, product })));
     /** @type {Candidate[]} */
-    const here = all.filter(({ product, sale }) => safe.has(product) && sale.offer.available && sale.offer.price !== null)
+    const here = all.filter(({ product, sale }) => safe.has(product) && sale.offer.available && sale.offer.price !== null
+      // Its number names another product there since.
+      && !all.some(other => other.product.id === product.id && other.sale.at > sale.at))
       .map(({ product: { id, key }, sale }) => ({ sale, by: unit && worth(sale, unit), id, key }));
     if (unit) return here.filter(({ by }) => by !== null).sort(cheaper);
     if (all.length === 1) return here;

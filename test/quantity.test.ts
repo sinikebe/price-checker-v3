@@ -14,9 +14,10 @@ describe('reading a packaging text', () => {
       '125 g x 4': [500, 'g'], '75 cl': [750, 'ml'], '2 dl': [200, 'ml'], '500 mg': [0.5, 'g'], '2 sacs de 5 kg': [10_000, 'g'], 'lot de 2 sacs de 2,5 kg': [5000, 'g'], 'sac de 5 kg': [5000, 'g'], '6 × 1 L': [6000, 'ml'], 'pack de 6 bouteilles de 1,5 litre': [9000, 'ml'], 'environ 500 g': [500, 'g', 'about'] });
   });
   it('reads thousands that can only be thousands', () => {
-    for (const text of ['1 000 g', '1\u00a0000\u00a0g', '1\u202f000 g']) expect(readAmount(text), text).toEqual({ unit: 'g', milli: 1_000_000, about: false });
+    for (const text of ['1 000 g', '1\u00a0000\u00a0g', '1\u202f000 g', 'le sachet de 1 000 g']) expect(readAmount(text), text).toEqual({ unit: 'g', milli: 1_000_000, about: false });
+    expect(readAmount('environ 1 000 g')).toEqual({ unit: 'g', milli: 1_000_000, about: true });
     expect(readAmount('2 050 g')?.milli).toBe(2_050_000);
-    expect(readAmount('lot de 2 000 g')).toBeNull();
+    expect(readAmount('lot de 2 125 g')).toBeNull();
   });
   it('refuses a text that can be understood in two ways, or says more than an amount', () => {
     for (const text of ['', 'le kg', '75 lavages 1,5l', '4 fruits 500 g', '2x3x100g', '1 500 g', '1.500 g', '500 g + 20% offert', '800 g (440 g égoutté)', '0 g', '6 tranches 180 g', 'barquette de 400 - 500 g', '20 sacs de 30 l', '50 sachets de 1 l', 'lot de 2 sacs de 30 l', 'sacs 30 l x20', '30 L x 20', '1 l x 6']) expect(readAmount(text), text).toBeNull();

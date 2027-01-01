@@ -136,6 +136,10 @@ describe('what the site proposes among products of one number', () => {
     for (const shown of both(show(a, offer('Pommes Golden', 2, { unit_price_label: '2,00 €/kg' })), { store, result: { ...result, items: [...result.items, next] } }))
       expect(proposal(words, shown).references.map(({ id, prices }) => [id, prices.map(seen => seen.price)]).sort()).toEqual([['coursesu:02000000000008', [2]], ['ean:03560070937059', [3.1]]]);
   });
+  it('is not what another product took the number of since, in the same store', () => {
+    const old = { ...offer('Pommes Golden', 2, { unit_price_label: '2,00 €/kg' }), at: T[0] }, since = { ...offer('Pommes Gala', 3, { unit_price_label: '3,00 €/kg' }), at: T[1] };
+    for (const items of [[old, since], [since, old]]) expect(proposal(words, [{ store: b, result: { items, partial: false, skipped: 0, catalogue: false, observedAt: T[1] } }]).references.map(({ name }) => name)).toEqual(['Pommes Gala']);
+  });
   it('does not follow the order of the stores when all costs the same', () => {
     const one = offer('Pommes Golden', 2, { ean: '3560070937059', unit_price_label: '2,00 €/kg' }), two = { ...one, name: 'Pommes Gala', ean: '3560070937066' };
     const at = (store: Store, items: Offer[]): Shown => ({ store, result: { items, partial: false, skipped: 0, catalogue: false, observedAt: T[0] } });

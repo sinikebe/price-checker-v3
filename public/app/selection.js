@@ -88,21 +88,24 @@ function alike(a, b) {
  * number names another product there. What is not sure says nothing, nor does a date to come: that clock was wrong. The order of the
  * results changes nothing, nor does doing it again. The same references when nothing changes.
  * @param {readonly Reference[]} references @param {Reference} reference One of them.
- * @param {readonly {store: Store, results: Results, offer: Offer}[]} seen What the stores showed under its number.
+ * @param {readonly {store: Store, results: Results, offer: Offer, key: string}[]} seen What the stores showed under its number,
+ * each with its own key.
  * @param {number} now @returns {readonly Reference[]} */
 export function correct(references, reference, seen, now) {
-  const key = keyOf(reference);
-  /** @type {Map<string, {store: Store, results: Results, area: string, same: boolean, at: string, price: number}[]>} */
+  const wanted = keyOf(reference);
+  /** @type {Map<string, {store: Store, results: Results, area: string, same: boolean, at: string, offer: Offer}[]>} */
   const stores = new Map();
-  for (const { store, results, offer } of seen) {
-    const same = keyOf({ ...offer, id: reference.id }) === key, at = offer.at ?? results.observedAt, id = storeId(store);
+  for (const { store, results, offer, key } of seen) {
+    const same = key === wanted, at = offer.at ?? results.observedAt, id = storeId(store);
     if (Date.parse(at) > now || (!same && alike(reference, offer))) continue;
-    const one = { store, results: { ...results, items: [offer] }, area: areaOf(store), same, at, price: offer.price ?? 0 };
-    stores.set(id, [...stores.get(id) ?? [], one]);
+    const all = stores.get(id) ?? [];
+    all.push({ store, results: { ...results, items: [offer] }, area: areaOf(store), same, at, offer });
+    stores.set(id, all);
   }
   let next = references;
   for (const [id, all] of stores) {
-    all.sort((a, b) => (a.at === b.at ? Number(b.same) - Number(a.same) || a.price - b.price : a.at < b.at ? 1 : -1));
+    all.sort((a, b) => (a.at !== b.at ? (a.at < b.at ? 1 : -1) : Number(b.same) - Number(a.same) || Number(b.offer.available) - Number(a.offer.available)
+      || (a.offer.price ?? 0) - (b.offer.price ?? 0) || (a.offer.unit_price_label < b.offer.unit_price_label ? 1 : -1)));
     // A store that delivers shows what it has for one destination: another one says nothing of this price.
     const area = reference.prices.find(seen => seen.store === id)?.area ?? all.find(one => one.same)?.area, last = all.find(one => one.area === area);
     if (last) next = observe(next, last.store, last.results, now);
