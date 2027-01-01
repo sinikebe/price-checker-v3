@@ -123,6 +123,13 @@ export function makeSession() {
 
   /** Changes the saved list. @param {(items: readonly Item[]) => readonly Item[]} change */
   const save = change => { const done = changeItems(change); items = done.items; saved = done.saved; if (!saved) refused = true; };
+  /** The list where these articles follow all that is kept, as they do when the page opens: what was remembered of a product, or what
+   * the searches of one article say, may be older. @param {readonly Item[]} list @param {ReadonlySet<string>} ids @returns {readonly Item[]} */
+  const followed = (list, ids) => {
+    if (!ids.size) return list;
+    const done = new Map(correctItems(list.filter(({ id }) => ids.has(id)), everything()).map(item => [item.id, item]));
+    return list.some(item => (done.get(item.id) ?? item) !== item) ? list.map(item => done.get(item.id) ?? item) : list;
+  };
   /**
    * What the site proposes for these articles, put in the list. Only after something that this page did itself: an answer it got, records
    * it looked up, a change the visitor made here. What another tab saved is never worked out again, or two tabs that do not know
@@ -134,7 +141,8 @@ export function makeSession() {
       const { shown } = resultsOf(item);
       return shown.length ? [/** @type {const} */ ([item.id, proposal(item, shown, facts).references])] : [];
     });
-    save(all => proposed.reduce((list, [id, references]) => propose(list, id, references), first(all)));
+    const ids = new Set(proposed.filter(([, references]) => references.length).map(([id]) => id));
+    save(all => followed(proposed.reduce((list, [id, references]) => propose(list, id, references), first(all)), ids));
   };
   /** @param {string} key @returns {(item: Item) => boolean} Whether an article makes this search. */
   const making = key => item => itemSearches(item).some(query => searchKey(query) === key);
@@ -202,10 +210,12 @@ export function makeSession() {
     for (const { ean, name } of shown.result.items) codes?.add(ean || ` ${name}`);
     const now = links();
     // An article whose product shares a number with what came may have to be proposed another one.
-    const numbers = new Set(shown.result.items.map(offer => referenceId(shown.store.brand, offer))), searched = making(key), turn = goneTurn;
+    const numbers = new Set(shown.result.items.map(offer => referenceId(shown.store.brand, offer)).filter(shopOwn)), searched = making(key), turn = goneTurn;
     pastPrices();
     const moved = goneTurn !== turn;
-    settle(item => searched(item) || (moved && !item.references.length) || item.references.some(({ id }) => shopOwn(id) && numbers.has(id)), all => observeItems(all, shown.store, shown.result, undefined, now)); enrich([shown], key); tell();
+    /** @param {Item} item Whether its searches showed one of these numbers. */
+    const sharing = item => itemSearches(item).some(query => kept.get(searchKey(query))?.some(({ store, result }) => result.items.some(offer => numbers.has(referenceId(store.brand, offer)))));
+    settle(item => searched(item) || (numbers.size > 0 && (item.references.length ? item.references.some(({ id }) => numbers.has(id)) : moved && sharing(item))), all => observeItems(all, shown.store, shown.result, undefined, now)); enrich([shown], key); tell();
   };
 
   const steps = stepsView(() => { /** @type {HTMLElement | null} */ (document.querySelector('main h1:not([hidden])'))?.focus({ preventScroll: true }); });
@@ -346,16 +356,9 @@ export function makeSession() {
     change(change) {
       const before = new Map(items.map(item => [item.id, item]));
       save(change);
-      // What was remembered of a product may be older than what is kept: its price is the same now as when the page opens again.
       // The list is read again from the device each time: products are compared by what they say.
       const touched = new Set(items.filter(({ id, references }) => references.length && JSON.stringify(references) !== JSON.stringify(before.get(id)?.references)).map(({ id }) => id));
-      const all = touched.size ? everything() : [];
-      /** @param {readonly Item[]} list */
-      const corrected = list => {
-        const done = new Map(correctItems(list.filter(({ id }) => touched.has(id)), all).map(item => [item.id, item]));
-        return list.map(item => done.get(item.id) ?? item);
-      };
-      if (touched.size && corrected(items).some((item, at) => item !== items[at])) save(corrected);
+      if (followed(items, touched) !== items) save(list => followed(list, touched));
       refusal = '';
       // What is searched for an article changed, or the visitor has no choice of their own any more: it is proposed something.
       const ids = new Set(items.filter(item => { const old = before.get(item.id); return !old || JSON.stringify([old.name, old.words]) !== JSON.stringify([item.name, item.words]) || (old.chosen && !item.chosen); }).map(({ id }) => id));
