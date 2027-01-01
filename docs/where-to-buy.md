@@ -90,7 +90,7 @@ Un total ne vaut que pour les articles qu’il compte. Il n’est jamais montré
 - **« 4 articles sur 6 »** accompagne chaque total. La réponse nomme ce qui manque : « sans « œufs » ni « lait » ».
 - **Ce qui manque vient avant le reste.** Jusqu’à trois articles sans prix ont chacun leur ligne, avec leur raison et un lien
   vers l’article. Au-delà, une ligne les compte et mène à la liste.
-- **Un magasin qui n’a pas répondu** à la dernière recherche a sa ligne, avec « Réessayer ».
+- **Un magasin qui n’a pas donné tous ses prix** à la dernière recherche a sa ligne, avec « Réessayer ».
 - **Pendant une recherche**, la réponse est dite « provisoire ».
 
 ## Le meilleur magasin

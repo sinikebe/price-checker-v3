@@ -6,7 +6,7 @@ import { MAX_NAME, MAX_WORDS, addWord, choose, itemName, itemWord, named, remove
 import { CHOICES, CHOICE_NAME, PER, arrange, asReferences, following, needFields, referenceLine, renamed, typedNeed } from './product-line.js';
 import { WHY, columnsOf, credit, found, onWidth, productList, progress, roomy, searching, steady, unanswered, write } from './product-list.js';
 import { amountLabel, contentOf, toAsk, typedAmount } from './quantity.js';
-import { MAX_REFERENCES } from './selection.js';
+import { MAX_REFERENCES, keyOf } from './selection.js';
 import { ignoreSecondTap } from './steps-view.js';
 import { pricesGiven } from './view-share.js';
 import { some } from './words.js';
@@ -19,6 +19,9 @@ import { some } from './words.js';
 const ASKED = { g: 'Combien de grammes dans un paquet\u00a0?', ml: 'Combien de millilitres dans un paquet\u00a0?', piece: 'Combien de pièces dans un paquet\u00a0?' };
 const COUNTED = { g: 'grammes', ml: 'millilitres', piece: 'pièces' };
 let questions = 0;
+
+/** What the box of a product is known by. */
+const tickOf = keyOf;
 
 /** @param {HTMLElement} node @param {string} role */
 const role = (node, role) => { node.setAttribute('role', role); return node; };
@@ -77,7 +80,7 @@ export function make(session, go, sharing) {
   /** The unit the visitor typed the quantity in, and what the field was last filled with. @type {Choice | undefined} */
   let chosen;
   let filled = '';
-  /** The products ticked during this visit: unticked, one that no store shows any more stays on screen. @type {Map<string, Reference>} */
+  /** The products ticked during this visit, by `tickOf`: unticked, one that no store shows any more stays on screen. @type {Map<string, Reference>} */
   const remembered = new Map();
   /** What is on screen. @type {ReturnType<typeof found> | null} */
   let now = null;
@@ -182,17 +185,20 @@ export function make(session, go, sharing) {
     const item = current();
     if (!item || !now) return;
     // What the site proposes is not ticked: the first tick makes a choice of its own.
-    const own = item.chosen ? item.references : [], ids = new Set(own.map(reference => reference.id));
+    const own = item.chosen ? item.references : [], ids = new Set(own.map(tickOf));
+    // Two products that a retailer gives one number: only one of them can be kept.
+    const number = now.products.get(product)?.id ?? remembered.get(product)?.id, twin = box.checked ? own.find(reference => reference.id === number && tickOf(reference) !== product) : undefined;
+    if (twin) ids.delete(tickOf(twin));
     if (!box.checked) ids.delete(product);
     else if (ids.size >= MAX_REFERENCES) { box.checked = false; say(`${MAX_REFERENCES} produits cochés\u00a0: c’est le plus possible.`); update(); return; }
     else ids.add(product);
     // What the stores show now is kept with its prices of today; what they do not show any more, as it was.
-    const fresh = new Map(asReferences([...now.products.values()].filter(shown => ids.has(shown.id)), now.shown).map(reference => [reference.id, reference]));
-    const before = new Set(own.map(reference => reference.id)), back = remembered.get(product);
-    const references = [...own.filter(reference => ids.has(reference.id)).map(reference => fresh.get(reference.id) ?? reference),
-      ...[...fresh.values()].filter(reference => !before.has(reference.id)), ...(back && ids.has(product) && !before.has(product) && !fresh.has(product) ? [back] : [])];
+    const fresh = new Map(asReferences([...now.products.values()].filter(shown => ids.has(shown.key)), now.shown).map(reference => [tickOf(reference), reference]));
+    const before = new Set(own.map(tickOf)), back = remembered.get(product);
+    const references = [...own.filter(reference => ids.has(tickOf(reference))).map(reference => fresh.get(tickOf(reference)) ?? reference),
+      ...[...fresh.values()].filter(reference => !before.has(tickOf(reference))), ...(back && ids.has(product) && !before.has(product) && !fresh.has(product) ? [back] : [])];
     session.change(items => choose(items, item.id, references));
-    say(!references.length ? 'Plus rien de coché\u00a0: le site propose de nouveau.' : !item.chosen ? 'C’est noté\u00a0: seuls vos choix comptent.' : '');
+    say(twin ? `«\u00a0${twin.name}\u00a0» n’est plus coché\u00a0: les magasins donnent le même numéro aux deux produits.` : !references.length ? 'Plus rien de coché\u00a0: le site propose de nouveau.' : !item.chosen ? 'C’est noté\u00a0: seuls vos choix comptent.' : '');
   };
   accept.addEventListener('click', event => {
     const item = current();
@@ -279,7 +285,7 @@ export function make(session, go, sharing) {
     if (!wanted || wanted.unit === 'pack') { questions = kept; return under; }
     const by = wanted.unit;
     for (const line of lines.values()) {
-      const reference = item.references.find(other => other.id === line.id);
+      const reference = item.references.find(other => tickOf(other) === line.id);
       if (!reference || !ids.has(line.id)) continue;
       const content = contentOf(reference, by), key = `${by} ${line.key}`, known = questions.get(key);
       if (!known && !toAsk(content) && !content.said && !content.other) continue;
@@ -305,14 +311,14 @@ export function make(session, go, sharing) {
     now = found(session, item);
     const { shown, unit: by, names, lines, keys } = now, busy = searching(session, item), products = lines.size;
     // What the visitor ticked and no store shows now is still theirs: it stays, as it was last seen.
-    for (const reference of item.references) remembered.set(reference.id, reference);
-    const on = new Set([...now.products.values()].map(product => product.id)), ids = new Set(item.references.map(reference => reference.id));
+    for (const reference of item.references) remembered.set(tickOf(reference), reference);
+    const on = new Set([...now.products.values()].map(product => product.key)), ids = new Set(item.references.map(tickOf));
     // On screen under the number of a retailer, and named by its EAN since then: it is the same product, in the same place.
     /** @type {Map<string, string>} */
     const coded = new Map([...now.products.values()].flatMap(({ key, id, sales }) => (id.startsWith('ean:') ? sales.flatMap(({ store, offer }) => (offer.reference ? [/** @type {const} */ ([`${store.brand}:${offer.reference}`, key])] : [])) : [])));
     for (const number of [...coded.keys(), ...item.references.flatMap(({ numbers = [] }) => numbers)]) if (on.has(number) || ids.has(number)) coded.delete(number); else remembered.delete(number);
     if (placed && coded.size) placed = renamed(placed, coded);
-    const kept = [...remembered.values()].filter(reference => !on.has(reference.id)).map(reference => referenceLine(reference, names, by));
+    const kept = [...remembered.values()].filter(reference => !on.has(tickOf(reference))).map(reference => referenceLine(reference, names, by));
     const all = new Map([...lines, ...kept.map(line => /** @type {const} */ ([line.key, line]))]);
     const frozen = busy && !!placed && placed.top.length + placed.rest.length + placed.away.length > 0;
     const order = JSON.stringify([keys, kept.map(line => line.key), frozen]);

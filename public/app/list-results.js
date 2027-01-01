@@ -6,7 +6,8 @@ import { freshness } from './freshness.js';
 import { itemSearches, listSearches } from './items.js';
 import { searchKey, shopKey } from './price-cache.js';
 import { shopLook } from './product-search.js';
-import { codeLinks, withCodes } from './selection.js';
+import { unreadable } from './products.js';
+import { codeLinks, referenceId, shopOwn, superseded, withCodes } from './selection.js';
 
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./selection.js').Shown} Shown */
@@ -17,8 +18,8 @@ import { codeLinks, withCodes } from './selection.js';
 /** What one store showed for an item. `read` counts the searches of the item that were read there.
  * @typedef {Shown & {read: number}} ItemShown */
 
-/** @param {Kept} kept @param {string} query @param {Store} store */
-const readIn = (kept, query, store) => kept.get(searchKey(query))?.find(shown => shopKey(shown.store) === shopKey(store))?.result;
+/** An answer without a product that can be used is no answer: a former version of the site kept some. @param {Kept} kept @param {string} query @param {Store} store */
+const readIn = (kept, query, store) => kept.get(searchKey(query))?.find(shown => shopKey(shown.store) === shopKey(store) && !unreadable(shown.result))?.result;
 
 /** Whether a search was read today in a store: it is not asked for again. A date to come is a clock that was wrong.
  * @param {Kept} kept @param {string} query @param {Store} store @param {number} [now] */
@@ -58,24 +59,40 @@ export function toSearch(list, stores, kept, max, now = Date.now()) {
 /** @param {readonly ToSearch[]} plan */
 export const searchCount = plan => plan.reduce((sum, { groups }) => sum + groups.reduce((n, group) => n + group.length, 0), 0);
 
+/** Tells the articles that may have to be proposed something else after an answer, for the numbers that a shop gives itself. One
+ * with a product: its number is in the answer, or in the one that the answer replaces. One without: its searches showed such a
+ * number, and the answer changed what is past (`moved`).
+ * @param {Kept} kept @param {readonly (Shown | undefined)[]} answers @param {boolean} moved
+ * @returns {(item: Pick<Item, 'name' | 'words' | 'references'>) => boolean} */
+export function touchedBy(kept, answers, moved) {
+  /** @param {Shown} shown */
+  const own = ({ store, result }) => result.items.map(offer => referenceId(store.brand, offer)).filter(shopOwn);
+  const numbers = new Set(answers.flatMap(shown => (shown ? own(shown) : [])));
+  return ({ references, ...item }) => numbers.size > 0 && (references.length ? references.some(({ id }) => numbers.has(id))
+    : moved && itemSearches(item).some(query => kept.get(searchKey(query))?.some(shown => own(shown).some(id => numbers.has(id)))));
+}
+
 /**
  * What the searches of one item showed, as one result for each store: each product once, as it was last read, in the order
  * of the searches then of the site. It goes to `byProduct` and to the results view as the results of one search do.
  * A store is there once one search of the item was read in it, at any date; `read` is under `searches` when some were not.
  * A product that a store shows without its EAN has it when `links` knows it: by default, from these searches and the item itself.
  * @param {Pick<Item, 'name' | 'words'> & Partial<Pick<Item, 'references'>>} item @param {readonly Store[]} stores @param {Kept} kept
- * @param {ReadonlyMap<string, string>} [known] From `codeLinks`.
+ * What a store numbers itself and gave to another product since is not there.
+ * @param {ReadonlyMap<string, string>} [known] From `codeLinks`. @param {ReadonlySet<import('./products.js').Offer>} [past] From
+ * `superseded`: by default, from these searches.
  * @returns {{searches: number, shown: ItemShown[]}}
  */
-export function itemResults(item, stores, kept, known) {
+export function itemResults(item, stores, kept, known, past) {
   const queries = itemSearches(item), read = stores.map(store => ({ store, results: queries.flatMap(query => readIn(kept, query, store) ?? []) }));
-  const links = known ?? codeLinks(read.flatMap(({ store, results }) => results.map(result => ({ store, result }))), item.references);
+  const all = () => read.flatMap(({ store, results }) => results.map(result => ({ store, result })));
+  const links = known ?? codeLinks(all(), item.references), gone = past ?? superseded(all());
   return { searches: queries.length, shown: read.flatMap(({ store, results }) => {
     if (!results.length) return [];
     const observedAt = results.map(result => result.observedAt).sort().at(-1) ?? '';
     /** @type {Map<string, {offer: import('./products.js').Offer, at: string}>} */
     const products = new Map();
-    for (const result of results) for (const { at = result.observedAt, ...offer } of withCodes(store.brand, result.items, links)) {
+    for (const result of results) for (const { at = result.observedAt, ...offer } of withCodes(store.brand, result.items.filter(offer => !gone.has(offer)), links)) {
       const key = productKey(store.brand, offer), known = products.get(key);
       // The place stays the one of the search that showed it first.
       if (!known) products.set(key, { offer, at }); else if (at > known.at) Object.assign(known, { offer, at });

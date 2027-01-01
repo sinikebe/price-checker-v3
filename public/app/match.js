@@ -147,8 +147,12 @@ function sureness(name, { words: wanted, whole }) {
  * @typedef {{sure: number, tied: boolean, next: string, turned: boolean, loose: boolean, elsewhere: boolean, said: string}} Found */
 /** @type {Found} */
 const NOT = { sure: 0, tied: false, next: '', turned: false, loose: false, elsewhere: false, said: '' };
-/** @param {Found} a @param {Found} b */
-const surest = (a, b) => (b.sure - a.sure || Number(a.tied) - Number(b.tied)) > 0 ? b : a;
+/** The clearest of two, by a rule that leaves nothing to their order. @param {Found} a @param {Found} b */
+function surest(a, b) {
+  const clearer = b.sure - a.sure || Number(a.tied) - Number(b.tied) || Number(a.loose) - Number(b.loose) || Number(a.elsewhere) - Number(b.elsewhere)
+    || Number(a.turned) - Number(b.turned) || Number(!!a.next) - Number(!!b.next);
+  return clearer > 0 || (!clearer && `${b.next}|${b.said}` < `${a.next}|${a.said}`) ? b : a;
+}
 
 /** @param {Pick<import('./products.js').Offer, 'name' | 'brand'>} offer @param {readonly Asked[]} alternatives
  * @param {ReadonlySet<string>} written Every word that the visitor wrote. @returns {Found} */
@@ -251,6 +255,8 @@ function worth({ offer }, unit) {
  * by the same unit, among those on sale that are evident and safe: no price rather than a doubtful price. They come as
  * references, each with the prices of all the stores that show it. A product without such a price is only proposed when no
  * evident product has one and it is the only evident one of its store. A store without a safe product has no proposal.
+ * An article keeps one product of each number: of two that two stores of one retailer number alike, the one that costs the least; the other
+ * store then proposes its next one.
  * `doubt`: nothing is proposed, and the visitor has to choose. No name begins with what is asked as it is asked, the records tell
  * more of the products they compare apart than together, no product is safe, or a store has several products that cannot be
  * compared. `count` is how many products are evident.
@@ -260,21 +266,40 @@ function worth({ offer }, unit) {
 export function proposal(item, shown, facts, now = Date.now()) {
   const { main, unit, safe, split } = sort(item, shown, facts), count = main.length;
   if (!safe.size || split) return { references: [], doubt: true, count };
+  /** `by` is null without a price to compare. @typedef {{sale: Sale, by: number | null, id: string, key: string}} Candidate */
+  /** The one that costs the least for a unit, then to pay, then a fixed rule: the order of the stores never decides.
+   * @param {Candidate} a @param {Candidate} b */
+  const cheaper = (a, b) => (a.by ?? 0) - (b.by ?? 0) || (a.sale.offer.price ?? 0) - (b.sale.offer.price ?? 0) || (a.key < b.key ? -1 : Number(a.key > b.key));
+  let unsettled = false;
+  const stores = shown.map(({ store }) => {
+    const all = main.flatMap(product => product.sales.filter(sale => sale.store === store).slice(-1).map(sale => ({ sale, product })));
+    /** @type {Candidate[]} */
+    const here = all.filter(({ product, sale }) => safe.has(product) && sale.offer.available && sale.offer.price !== null)
+      .map(({ product: { id, key }, sale }) => ({ sale, by: unit && worth(sale, unit), id, key }));
+    if (unit) return here.filter(({ by }) => by !== null).sort(cheaper);
+    if (all.length === 1) return here;
+    unsettled ||= all.some(({ sale }) => sale.offer.available);
+    return [];
+  });
+  // Of two products that two stores number alike, one goes, and its store proposes its next one.
+  /** @type {Set<string>} */
+  const out = new Set();
+  /** @type {Candidate[]} */
+  let lowest, before;
+  do {
+    before = out.size;
+    lowest = stores.flatMap(here => here.find(({ key }) => !out.has(key)) ?? []);
+    const inOrder = [...lowest].sort(cheaper);
+    for (const { id, key } of lowest) {
+      const first = inOrder.find(one => one.id === id)?.key;
+      if (lowest.every(one => one.id !== id || one.key === first)) continue;
+      if (!unit) unsettled = true;
+      if (!unit || key !== first) out.add(key);
+    }
+  } while (out.size > before);
   /** @type {readonly Reference[]} */
   let references = [];
-  let unsettled = false;
-  for (const { store } of shown) {
-    const all = main.flatMap(product => product.sales.filter(sale => sale.store === store).slice(-1).map(sale => ({ sale, product })));
-    const here = all.filter(({ product }) => safe.has(product)).map(({ sale }) => sale);
-    /** @type {Sale | undefined} */
-    let low;
-    if (unit) {
-      const each = here.flatMap(sale => { const by = worth(sale, unit); return by === null ? [] : [{ sale, by }]; });
-      low = each.sort((a, b) => a.by - b.by || (a.sale.offer.price ?? 0) - (b.sale.offer.price ?? 0))[0]?.sale;
-    } else if (all.length === 1) [low] = here.filter(({ offer }) => offer.available && offer.price !== null);
-    else unsettled ||= all.some(({ sale }) => sale.offer.available);
-    if (low) references = addReference(references, store.brand, low.offer);
-  }
+  for (const { sale } of lowest) references = addReference(references, sale.store.brand, sale.offer);
   for (const { store, result } of shown) references = observe(references, store, result, now);
   return { references: [...references], doubt: !references.length && unsettled, count };
 }

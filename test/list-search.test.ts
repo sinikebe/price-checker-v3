@@ -5,6 +5,7 @@ import { searchList, stepText } from '../public/app/list-search.js';
 import type { Outcome, Progress } from '../public/app/list-search.js';
 import { findBatch, findProducts } from '../public/app/product-search.js';
 import type { Results } from '../public/app/products.js';
+import { LEAVING_LIMIT } from '../public/app/steps.js';
 import type { Store } from '../public/app/stores.js';
 
 const shop = (key: string): Store => ({ brand: 'auchan', key, name: `Auchan ${key}`, address: '1 rue Exemple 75001 Paris', channel: 'drive', identification: 'store_id', services: [], distance_km: 1, searched_from: '75001 Paris' });
@@ -13,15 +14,28 @@ const single: ExtensionInfo = { version: '0.16.2', revision: 'a'.repeat(40), tar
 const batch: ExtensionInfo = { ...single, version: '0.17.0', batch: 10 };
 type Sent = Record<string, unknown> & { queries?: string[], query?: string, storeHint?: string };
 
-/** A stand-in for the page and the extension. `reply` is called for each search sent. */
-function host(reply?: (m: Sent, say: (type: string, more?: Record<string, unknown>) => void) => void) {
+/** A stand-in for the page and the extension. `reply` is called for each search sent. Like the real one, it takes one request at a
+ * time, refuses the others as `busy`, and is free again `closing` ms after it was told to cancel, which it says last. */
+function host(reply?: (m: Sent, say: (type: string, more?: Record<string, unknown>) => void) => void, closing = 0) {
+  let busy: unknown = null;
   const listeners = new Set<(e: ProbeMessage) => void>(), sent: Sent[] = [];
   const emit = (data: Record<string, unknown>) => [...listeners].forEach(fn => fn({ data, source: win, origin: win.location.origin }));
   const context = (m: Sent) => ({ name: 'Auchan', store_key: m.storeHint, channel: 'drive', verified: true, channel_verified: true, identification: 'store_id' });
   const part = (m: Sent, type: string, more: Record<string, unknown> = {}) => ({ source: 'pc-ext', id: m.id, connector_id: m.connector_id, revision: m.revision, type,
     ...(type === 'search-part' || type === 'search-results' ? { context: context(m), items: [], partial: false, skipped: 0 } : {}), ...more });
   const win: ProbeHost = { location: { origin: 'https://client.example' }, setTimeout, clearTimeout, addEventListener: (_, fn) => { listeners.add(fn); }, removeEventListener: (_, fn) => { listeners.delete(fn); },
-    postMessage: m => { const message = m as Sent; sent.push(message); if (message.type === 'search') queueMicrotask(() => reply?.(message, (type, more) => emit(part(message, type, more)))); } };
+    postMessage: m => {
+      const message = m as Sent, say = (type: string, more?: Record<string, unknown>) => {
+        if (message.type === 'search' && busy === message.id && ['aborted', 'search-done', 'search-results'].includes(type)) busy = null;
+        emit(part(message, type, more));
+      };
+      sent.push(message);
+      if (message.type === 'cancel' && busy === message.id) setTimeout(() => { if (busy === message.id) { busy = null; say('aborted', { reason: 'cancelled' }); } }, closing);
+      if (message.type !== 'search') return;
+      if (busy) { queueMicrotask(() => say('aborted', { reason: 'busy' })); return; }
+      busy = message.id;
+      queueMicrotask(() => reply?.(message, say));
+    } };
   return { win, sent, listeners, emit, part, searches: () => sent.filter(m => m.type === 'search') };
 }
 /** Answers every search asked. */
@@ -87,9 +101,11 @@ describe('several searches in one request', () => {
       await vi.advanceTimersByTimeAsync(80); h.emit(h.part(h.sent[0]!, 'search-part', { index: 0 }));
       await vi.advanceTimersByTimeAsync(80); h.emit(h.part(h.sent[0]!, 'search-part', { index: 1 }));
       await vi.advanceTimersByTimeAsync(80); expect(h.listeners.size).toBe(1);
-      await vi.advanceTimersByTimeAsync(20); await failed;
+      await vi.advanceTimersByTimeAsync(20); expect(h.sent.at(-1)?.type).toBe('cancel');
+      // Too late: what comes while the extension leaves the shop is not taken, nor is it its last word.
+      h.emit(h.part(h.sent[0]!, 'search-part', { index: 2 }));
+      await vi.advanceTimersByTimeAsync(1); await failed;
       expect(got).toEqual([0, 1]);
-      expect(h.sent.at(-1)?.type).toBe('cancel');
     } finally { vi.useRealTimers(); }
   });
   it('does not trust an end that comes before every answer, nor an answer for another store', async () => {
@@ -179,14 +195,48 @@ describe('the search of a list', () => {
     expect(brief((await run(one, single, plan)).outcomes)).toEqual([['a1', 3, 1, 'store_unavailable'], ['b2', 3, 3, '']]);
     expect(one.searches().map(m => [m.storeHint, m.query])).toEqual([['a1', 'lait'], ['a1', 'beurre'], ['b2', 'lait'], ['b2', 'beurre'], ['b2', 'café']]);
   });
-  it('leaves a store that never answers after its time, and goes on', async () => {
+  it('leaves a store that never answers after its time, and goes on once the extension is free', async () => {
     vi.useFakeTimers();
     try {
-      const h = host((m, say) => { if (m.storeHint !== 'a1') all(m, say); }), done = run(h, batch, plan);
-      await vi.advanceTimersByTimeAsync(1000);
-      expect(brief((await done).outcomes)).toEqual([['a1', 3, 0, 'timeout'], ['b2', 3, 3, '']]);
-      expect(h.sent.map(m => m.type)).toEqual(['search', 'cancel', 'search', 'search']);
+      for (const extension of [batch, single]) {
+        const h = host((m, say) => { if (m.storeHint !== 'a1') all(m, say); }, 1200), done = run(h, extension, plan);
+        await vi.advanceTimersByTimeAsync(1000); expect(h.sent.map(m => m.type)).toEqual(['search', 'cancel']);
+        await vi.advanceTimersByTimeAsync(1199); expect(h.searches()).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(brief((await done).outcomes)).toEqual([['a1', 3, 0, 'timeout'], ['b2', 3, 3, '']]);
+      }
     } finally { vi.useRealTimers(); }
+  });
+  it('does not wait for ever for the last word of the extension', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = host(undefined, Infinity), done = run(h, batch, [plan[0]!]);
+      await vi.advanceTimersByTimeAsync(1000 + LEAVING_LIMIT);
+      expect(brief((await done).outcomes)).toEqual([['a1', 3, 0, 'timeout']]);
+      expect(h.listeners.size).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+  it('goes on after a part that cannot be trusted, once the extension is free', async () => {
+    const elsewhere = { name: 'Auchan', store_key: 'elsewhere', channel: 'drive', verified: true, channel_verified: true, identification: 'store_id' };
+    const h = host((m, say) => { if (m.storeHint === 'a1') say('search-part', { index: 0, context: elsewhere }); else all(m, say); }, 20);
+    expect(brief((await run(h, batch, plan)).outcomes)).toEqual([['a1', 3, 0, 'wrong_store'], ['b2', 3, 3, '']]);
+  });
+  it('does not take products that cannot be used for an answer, and asks the rest all the same', async () => {
+    for (const extension of [batch, single]) {
+      const h = host((m, say) => {
+        const answer = (query: string) => (m.storeHint === 'a1' && query === 'beurre' ? { skipped: 12 } : {});
+        if (m.queries) { m.queries.forEach((query, index) => say('search-part', { index, ...answer(query) })); say('search-done'); } else say('search-results', answer(m.query!));
+      });
+      const { outcomes, read, progress, ends } = await run(h, extension, plan);
+      expect(read).toEqual([['a1', 'lait'], ['a1', 'café'], ['b2', 'lait'], ['b2', 'beurre'], ['b2', 'café']]);
+      expect(brief(outcomes)).toEqual([['a1', 3, 2, 'unreadable'], ['b2', 3, 3, '']]);
+      expect(ends).toEqual(outcomes);
+      expect(progress.slice(0, 4).map(at => [at.search, at.query])).toEqual([[1, 'lait'], [2, 'beurre'], [3, 'café'], [3, 'café']]);
+    }
+  });
+  it('keeps the reason of a store that fails after products that cannot be used', async () => {
+    const h = host((_, say) => { say('search-part', { index: 0, skipped: 3 }); say('aborted', { reason: 'challenge' }); });
+    expect(brief((await run(h, batch, [plan[0]!])).outcomes)).toEqual([['a1', 3, 0, 'challenge']]);
   });
   it('stops when the visitor says so: what was read stays, nothing more is asked', async () => {
     const stop = new AbortController();

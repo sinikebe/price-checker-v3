@@ -91,7 +91,8 @@ nouvelle clé écrite, elles ne sont plus relues. Rien d’autre n’est repris.
 - **Magasin après magasin.** Toutes les recherches de la liste sont faites dans un magasin avant de passer au suivant, pour que
   son onglet serve à toutes.
 - **Seulement ce qui manque.** Une recherche déjà faite aujourd’hui dans un magasin n’y est pas refaite (`toSearch`, dans
-  `public/app/list-results.js`). Une recherche arrêtée reprend donc où elle en était.
+  `public/app/list-results.js`). Une recherche arrêtée reprend donc où elle en était. Une réponse dont aucun produit n’est
+  utilisable ne compte pas : elle reste à faire, et le magasin a sa carte.
 - **Chaque réponse sert dès qu’elle arrive.** Elle est gardée, renouvelle les prix des produits de la liste, et le site refait
   sa proposition pour les articles concernés. Leur ligne change aussitôt.
 - **Un magasin qui échoue** garde sa raison, et le suivant continue. Rien n’est relancé tout seul. Seuls un arrêt demandé par
@@ -116,7 +117,8 @@ Une extension dont le `pong` contient `search.batch = { max: 10 }` reçoit les r
 - chaque recherche donne un message `search-part` avec son `index` et les champs d’un `search-results`, contrôlés de la même
   façon ; `search-done` termine la demande ;
 - un refus est l’`aborted` habituel : les parties déjà reçues restent valables ;
-- le délai de 120 secondes repart à chaque partie ;
+- le délai de 120 secondes repart à chaque partie ; une fois dépassé, la demande est annulée et la suivante attend que
+  l’extension ait fini, 3 secondes au plus ;
 - un `index` hors de la demande ou déjà reçu, une autre forme et un message tardif sont ignorés. Une fin reçue avant toutes
   les parties vaut `invalid_response`.
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { byProduct } from '../public/app/by-product.js';
-import { ITEMS_KEY, MAX_ITEMS, MAX_NAME, MAX_WORDS, addItem, addWord, choose, itemName, itemSearches, itemWord, listSearches, migrate, named, observeItems, pastedLines, propose, putBackItem, recodeItems, readItems, removeItem, removeWord, renameItem, setHolds, setNeed, wanted, writeItems, TAKEN_MS, readTaken, setTaken } from '../public/app/items.js';
+import { ITEMS_KEY, MAX_ITEMS, MAX_NAME, MAX_WORDS, addItem, addWord, choose, correctItems, itemName, itemSearches, itemWord, listSearches, migrate, named, observeItems, pastedLines, propose, putBackItem, recodeItems, readItems, removeItem, removeWord, renameItem, setHolds, setNeed, wanted, writeItems, TAKEN_MS, readTaken, setTaken } from '../public/app/items.js';
 import type { Item } from '../public/app/items.js';
 import { changeItems, savedItems } from '../public/app/items-store.js';
 import { grouped, itemResults, readToday, searchCount, toSearch } from '../public/app/list-results.js';
@@ -134,6 +134,23 @@ describe('the products of an item', () => {
     const first = setHolds(choose(two, 'id-0', [reference('ean:1', [seen(u, 2, later), seen(inter, 3, yesterday)])]), 'id-0', 'ean:1', 'g', 470);
     const [{ references: [kept] }] = choose(first, 'id-0', [reference('ean:1', [seen(u, 1, today), seen(inter, 4, today)]), reference('ean:1', [seen(u, 9, today)])]) as [Item];
     expect(kept).toMatchObject({ holds: { g: 470 }, prices: [{ price: 2, at: later }, { price: 4, at: today }] });
+  });
+  it('are not mixed with another product that the retailer gives the same number', () => {
+    const id = 'coursesu:02000000000008', kept = setHolds(choose(two, 'id-0', [reference(id, [seen(u, 9)], { name: 'Rôti' })]), 'id-0', id, 'g', 800), tart = reference(id, [seen(inter, 1)], { name: 'Tarte' });
+    expect(choose(kept, 'id-0', [tart])[0]!.references).toEqual([tart]);
+    expect(propose(propose(two, 'id-0', [reference(id, [seen(u, 9)], { name: 'Rôti' })]), 'id-0', [tart])[0]!.references).toEqual([tart]);
+    expect(choose(kept, 'id-0', [reference(id, [seen(inter, 8)], { name: 'RÔTI' })])[0]!.references).toMatchObject([{ holds: { g: 800 }, prices: [{ price: 9 }, { price: 8 }] }]);
+  });
+  it('lose, by the results kept on the device, a price that was the one of that other product', () => {
+    const id = 'coursesu:02000000000008', number = { ean: '2000000000008' }, far = shop('coursesu', 'u2');
+    const wrong = choose(two, 'id-0', [reference(id, [seen(u, 9), seen(far, 1)], { name: 'Rôti' }), reference('ean:03560070937059', [seen(u, 2, yesterday)])]);
+    const shown = [{ store: u, result: results([offer('', 9, { ...number, name: 'Rôti' }), offer(A, 3)]) }, { store: far, result: results([offer('', 1, { ...number, name: 'Tarte' })]) }];
+    const right = correctItems(wrong, shown);
+    expect(right[0]!.references.map(({ prices }) => prices.map(({ price }) => price))).toEqual([[9, null], [2]]);
+    expect(right[1]).toBe(two[1]);
+    expect(correctItems(right, shown)).toBe(right);
+    const coded = choose(two, 'id-0', [reference(`ean:0${A}`, [seen(u, 2, yesterday)])]);
+    expect(correctItems(coded, shown)).toBe(coded);
   });
   it('are fifty at most', () => {
     const many = Array.from({ length: MAX_REFERENCES + 5 }, (_, at) => reference(`ean:${at}`));
@@ -444,8 +461,13 @@ describe('what the searches of one item showed', () => {
     expect(older.items.map(o => o.at)).toEqual([yesterday, undefined]);
   });
   it('says what is partial, set aside or of a mode that was not confirmed in any of them', () => {
-    const read = kept(['mayonnaise', [{ store: u, result: results([], today, { skipped: 2 }) }]], ['mayo', [{ store: u, result: results([], today, { partial: true, skipped: 1, catalogue: true }) }]]);
-    expect(itemResults(item, [u], read).shown[0]!.result).toEqual(results([], today, { partial: true, skipped: 3, catalogue: true }));
+    const read = kept(['mayonnaise', [{ store: u, result: results([offer(A)], today, { skipped: 2 }) }]], ['mayo', [{ store: u, result: results([offer(A)], today, { partial: true, skipped: 1, catalogue: true }) }]]);
+    expect(itemResults(item, [u], read).shown[0]!.result).toEqual(results([offer(A)], today, { partial: true, skipped: 3, catalogue: true }));
+  });
+  it('leaves out an answer without a product that can be used, which is asked for again the same day', () => {
+    const read = kept(['mayonnaise', [{ store: u, result: results([], today, { skipped: 12 }) }, { store: inter, result: results([]) }]]), one = { name: 'mayonnaise', words: [] };
+    expect(itemResults(one, [u, inter], read).shown.map(s => s.store)).toEqual([inter]);
+    expect(toSearch([one], [u, inter], read, 10, now)).toEqual([{ store: u, groups: [['mayonnaise']] }]);
   });
   it('leaves out a store where nothing was read, and the stores that are not chosen', () => {
     const read = kept(['mayonnaise', [{ store: u, result: results([offer(A)]) }]]);

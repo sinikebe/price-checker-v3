@@ -12,8 +12,10 @@ Ce que disent les magasins n’est jamais complété ni corrigé. À côté, les
 Le `ping` annonce les capacités `search`. Le site envoie `pc-app/search`, un ID, `basket_browser`, la révision, le texte et le
 magasin/mode demandé (`findProducts`, dans `public/app/product-search.js`). La réponse `pc-ext/search-results` n’est acceptée
 que pour la même fenêtre, origine, révision, demande et connecteur. Délai de 120 secondes, suspendu pendant une
-[étape en attente](#étapes-et-mode-manuel), annulation explicite et aucune réponse tardive admise. Les champs sont bornés et
-recopiés explicitement. Plusieurs recherches peuvent partir en une demande : voir
+[étape en attente](#étapes-et-mode-manuel), annulation explicite et aucune réponse tardive admise. Passé ce délai, ou après
+une réponse inutilisable au milieu d’un groupe, le site envoie `cancel` et attend le dernier mot de l’extension, 3 secondes au
+plus, avant de passer au magasin suivant : tant qu’elle ferme l’onglet du précédent, elle refuserait la demande (`busy`). Les
+champs sont bornés et recopiés explicitement. Plusieurs recherches peuvent partir en une demande : voir
 [le contrat](shopping-list.md#contrat-avec-lextension).
 
 Le contexte doit correspondre à la clé et au mode choisis ; une destination de livraison conserve aussi sa commune et son code
@@ -57,8 +59,8 @@ Rien n’est demandé à un magasin à l’ouverture d’un article.
   magasins du même mode.
 - **Pendant une recherche**, ce qui est à l’écran reste où il est ; ce qui arrive se met à la suite. L’ordre est refait à la
   fin. La page se recale sur ce que le visiteur touche, sur ce qui a le focus, sinon sur ce qu’il lit en haut.
-- **Au-dessus des produits** : où en est la recherche, les magasins qui n’ont pas répondu, et « Chercher les prix manquants »
-  ou « Mettre à jour les prix » quand il reste quelque chose à chercher aujourd’hui.
+- **Au-dessus des produits** : où en est la recherche, les magasins qui n’ont pas donné tous leurs prix, et « Chercher les prix
+  manquants » ou « Mettre à jour les prix » quand il reste quelque chose à chercher aujourd’hui.
 - **Dessous** : « Autres mots », pour ajouter une recherche à l’article ; « Renommer » ; « Retirer de ma liste ».
 - **Rien trouvé.** L’écran propose d’essayer un autre mot, ou de garder l’article sans prix.
 
@@ -112,16 +114,19 @@ contient `guidance: { version: 1, modes: ['auto', 'manual'] }`. Avec une autre, 
 - **`waiting`.** Un encadré « … : à vous d’agir », amené en vue et annoncé une fois. « Ouvrir l’onglet du magasin » envoie
   `pc-app/show-tab` avec l’identifiant de la demande. L’autre bouton envoie `cancel`, attend que l’extension confirme
   (3 secondes au plus), puis passe au suivant : « Continuer sans ce magasin ». S’il n’y a qu’un magasin à chercher, il dit
-  « Arrêter » et arrête la recherche.
+  « Arrêter » et arrête la recherche. Quand la liste n’est pas à l’écran, la vue affichée le dit au-dessus de ses actions, avec
+  « Voir quoi faire », qui mène à l’encadré (`public/app/app.js`).
 - **Boutons qui disparaissent.** Le focus va au titre de l’écran, ou à l’état de la recherche dans « Magasins » : un second appui sur Entrée ne déclenche
   rien. Un second toucher au même endroit est ignoré pendant une demi-seconde.
 - **Page quittée.** Quitter ou recharger la page annule la demande.
 - **Délai.** Il est suspendu pendant une attente, bornée à 11 minutes par étape côté site, 10 côté extension. Il repart en
   entier quand l’extension reprend.
 - **Fins possibles.** `cancelled` (« Arrêter », ici ou dans l’onglet du magasin), `busy` et `extension_stopped` arrêtent toute
-  la recherche de la liste. Toute autre fin ne concerne que son magasin : la recherche passe au suivant. Chaque raison connue a
-  sa phrase (`searchError`, `locatorError`) et son libellé dans le détail (`stopLabel`) ; une raison inconnue donne une phrase
-  générale.
+  la recherche de la liste. Toute autre fin ne concerne que son magasin : la recherche passe au suivant. `unreadable` vient du
+  site : le magasin a montré des produits, mais aucun d’utilisable. Ce n’est pas « Rien trouvé » : rien n’est gardé, ses autres
+  recherches continuent, et celle-là peut être refaite le jour même. Une telle réponse gardée par une version précédente ne
+  compte pas. Chaque raison connue a sa phrase (`searchError`, `locatorError`) et son libellé dans le détail (`stopLabel`) ; une
+  raison inconnue donne une phrase générale.
 - **Détail.** « Détail de la recherche » garde les étapes de la dernière recherche, repliées, avec leur heure ; « Copier »
   donne le même texte. Il contient la version de l’extension, l’enseigne et le mode, jamais le nom ni l’adresse du magasin. Le
   texte des étapes vient de l’extension, qui n’y met pas d’adresse. Après une recherche de prix, il compte aussi les
@@ -139,11 +144,20 @@ magasin, leur mode, leur destination de livraison, la réserve sur le mode chez 
 (`public/app/selection.js`). Quand une recherche suivante le retrouve, son prix et sa date sont renouvelés sans demande
 supplémentaire. Limites : 50 produits par article, un prix par magasin.
 
-Décision du 28 décembre 2026 : **l’EAN est la clé de tous les produits.** Il passe avant le numéro propre au magasin (Auchan), qui
-ne sert que tant que l’EAN n’est pas connu. La même mayonnaise est donc un seul produit chez Auchan et ailleurs dès que
-l’extension donne son EAN. Les EAN à usage interne (préfixes 02, 04 et 2) ne valent que chez l’enseigne qui les donne ; comme un
-même numéro peut y désigner deux produits dans deux magasins, il faut alors aussi le même nom. Les « EAN possibles », le nom et
-le prix ne rapprochent jamais deux produits.
+Décision du 28 décembre 2026 : **l’EAN est la clé de tous les produits.** Il passe avant le numéro propre au magasin (Auchan),
+qui ne sert que tant que l’EAN n’est pas connu. La même mayonnaise est donc un seul produit chez Auchan et ailleurs dès que
+l’extension donne son EAN. Les EAN à usage interne (préfixes 02, 04 et 2) ne valent que chez l’enseigne qui les donne ; comme
+un même numéro peut y désigner deux produits dans deux magasins, il faut alors aussi le même nom, à la casse, à la ponctuation
+et à l’espace de « 1 kg » près, la même marque (casse et accents n’y comptent pas) et le même contenu : « 1 kg » vaut « 1 000
+g », pas « 500 g », et « 4 x 125 g » n’est pas « 2 x 250 g », même à « environ » près (`keyOf`), à l’écran comme pour
+renouveler un prix. Les accents comptent : « pâté » n’est pas « pâte ». Dans le doute (marque, contenu, « environ » ou accents
+écrits d’un seul côté), les deux restent séparés, et un prix déjà gardé ne change pas. Un magasin qui montre ce numéro pour un
+autre produit ne vend pas le produit gardé : un prix gardé pour lui dans ce magasin devient « indisponible », dès que
+l’appareil relit ses résultats. Seul compte ce que ce magasin a montré de sûr en dernier sous ce numéro, pour la même
+destination, quel que soit l’ordre de lecture (`correct`). Une offre plus ancienne du numéro, pour un produit qui est sûrement
+un autre et qui n’a pas été remontré depuis, n’est plus montrée, proposée ni gardée en cochant, même si c’est un autre article
+qui a montré le nouveau (`superseded`). Un article ne garde qu’un des deux produits. Les « EAN possibles », le nom et le prix
+ne rapprochent jamais deux produits.
 
 Un EAN peut arriver après le choix : l’extension le retient quand la fiche du produit est ouverte. Le produit passe alors sous
 son EAN (`recode`) et garde le numéro de l’enseigne dans `numbers` ; il reste choisi, avec ses prix, son contenu saisi et sa

@@ -8,6 +8,7 @@ import { MAX_ITEMS, MAX_NAME, itemName, ownWords, readTaken } from './items.js';
 import { searchKey } from './price-cache.js';
 import { readHolds, readNeed } from './quantity.js';
 import { BRANDS, productPage } from './retailers.js';
+import { keyOf } from './selection.js';
 import { areaOf, brandOf, record, storeId, text } from './stores.js';
 
 /** @typedef {import('./items.js').Item} Item */
@@ -262,7 +263,7 @@ function localItem(now, stores, item, was) {
     const known = byId(references);
     references = (now.picks?.list ?? []).map(one => {
       const mine = known.get(one.id);
-      if (!mine) return { ...product(one), prices: [] };
+      if (!mine || keyOf(mine) !== keyOf(one)) return { ...product(one), prices: [] };
       if (same(product(pick(mine, new Map(), 0)), product(one))) return mine;
       const { holds: _, ...rest } = mine;
       return { ...rest, ...product(one) };
@@ -323,8 +324,9 @@ export function received(items, { base, sent, remote, mine, stores = [], now: to
     // A device that searches proposes while somebody chooses: the choice stays.
     const proposed = !was.picks?.chosen && !old?.picks?.chosen && !!now.picks?.chosen;
     const kept = own(each => products(each.picks)) && !proposed ? full.picks : now.picks;
-    const mineOf = byId(full.picks?.list ?? []), theirs = byId(now.picks?.list ?? []);
-    one.picks = kept && { chosen: kept.chosen, list: kept.list.map(each => ({ ...each, prices: joined(mineOf.get(each.id)?.prices ?? [], theirs.get(each.id)?.prices ?? [], areas) })) };
+    /** The prices that one side has for a product, and not for another one of the same number. @param {SharedItem} side @param {Pick} each */
+    const pricesOf = (side, each) => side.picks?.list.find(other => other.id === each.id && keyOf(other) === keyOf(each))?.prices ?? [];
+    one.picks = kept && { chosen: kept.chosen, list: kept.list.map(each => ({ ...each, prices: joined(pricesOf(full, each), pricesOf(now, each), areas) })) };
     all.push({ now: one, item, was: full, known: true });
   });
   // An article that this device does not have: new from the others, unless it was removed here.

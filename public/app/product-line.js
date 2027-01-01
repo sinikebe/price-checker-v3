@@ -5,7 +5,7 @@
 import { compare, shopNames } from './by-product.js';
 import { eanOf, nutriScore } from './off.js';
 import { MOST, unitPrice } from './quantity.js';
-import { addReference, observe, sortedPrices } from './selection.js';
+import { addReference, keyOf, observe, sortedPrices } from './selection.js';
 import { storeId } from './stores.js';
 import { modeName, price } from './words.js';
 
@@ -18,7 +18,7 @@ import { modeName, price } from './words.js';
 /** What one store asks. `cents` is null when the product is unavailable there, `url` empty when its page is not known, `low` true
  * for the lowest price when the stores do not all ask the same. @typedef {{store: string, name: string, url: string, cents: number | null,
  *   at: string, catalogue: boolean, low: boolean}} Price */
-/** `key` tells the line from the others on screen, `id` is what a tick keeps. `score` is what a record of Open Food Facts adds.
+/** `key` tells the line from the others on screen, `id`, from `keyOf`, is the product that a tick keeps. `score` is what a record of Open Food Facts adds.
  * @typedef {{key: string, id: string, name: string, note: string, score: string, prices: Price[]}} Line */
 /** The lines that are always there, those behind « Voir N autres produits », and those that do not look like the article.
  * @typedef {{top: string[], rest: string[], away: string[]}} Placed */
@@ -68,7 +68,7 @@ const note = parts => parts.filter(Boolean).join(' · ');
  */
 export function productLine(product, names, loose, unit, facts) {
   const sales = compare(product), { offer } = product.sales[0];
-  return { key: product.key, id: product.id, name: offer.name, score: nutriScore(facts?.(eanOf(product))),
+  return { key: product.key, id: product.key, name: offer.name, score: nutriScore(facts?.(eanOf(product))),
     note: note([offer.brand, offer.quantity, forOne(sales.filter(sale => sale.cents !== null).map(sale => sale.offer.unit_price_label), unit)]),
     prices: ranked(sales.map(({ store, offer: { url }, cents, at }) => ({ store: storeId(store), name: names.get(storeId(store)) ?? store.name, url, cents, at, catalogue: loose.has(storeId(store)), low: false }))) };
 }
@@ -77,7 +77,7 @@ export function productLine(product, names, loose, unit, facts) {
  * @param {Reference} reference @param {ReadonlyMap<string, string>} names @param {Unit | null} unit @returns {Line} */
 export function referenceLine(reference, names, unit) {
   const prices = sortedPrices(reference);
-  return { key: `kept ${reference.id}`, id: reference.id, name: reference.name, score: '',
+  return { key: `kept ${keyOf(reference)}`, id: keyOf(reference), name: reference.name, score: '',
     note: note([reference.brand, reference.quantity, forOne(prices.filter(seen => seen.price !== null).map(seen => seen.unit), unit)]),
     prices: ranked(prices.map(seen => ({ store: seen.store, name: names.get(seen.store) ?? seen.name, url: seen.url ?? '', cents: seen.price === null ? null : Math.round(seen.price * 100), at: seen.at,
       catalogue: seen.catalogue, low: false }))) };

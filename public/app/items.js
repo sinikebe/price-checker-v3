@@ -4,7 +4,7 @@
  * be tested on its own. */
 import { searchKey } from './price-cache.js';
 import { readNeed } from './quantity.js';
-import { MAX_REFERENCES, bothNumbers, observe, readReferences, recode } from './selection.js';
+import { MAX_REFERENCES, bothNumbers, correct, keyOf, observe, readReferences, recode, referenceId, shopOwn } from './selection.js';
 import { record, text } from './stores.js';
 
 /** @typedef {import('./selection.js').Reference} Reference */
@@ -191,7 +191,9 @@ function taken(known, references, latest) {
   const all = new Map();
   for (const reference of references) {
     if (all.size >= MAX_REFERENCES) break;
-    const before = all.get(reference.id) ?? known.find(r => r.id === reference.id);
+    const key = keyOf(reference), same = all.get(reference.id) ?? known.find(r => r.id === reference.id);
+    // Two products that a retailer gives one number: the last one takes the place, with nothing of the other.
+    const before = same && keyOf(same) === key ? same : undefined;
     if (!before) { all.set(reference.id, reference); continue; }
     const numbers = bothNumbers(before, reference);
     if (!latest) { all.set(reference.id, { ...reference, ...numbers, ...(before.holds && { holds: before.holds }) }); continue; }
@@ -232,6 +234,33 @@ export function observeItems(items, store, results, now = Date.now(), links = un
     return { ...item, references };
   });
   return renewed ? next : items;
+}
+
+/** The list with the prices put right that a former version of the site took from another product of the same number, by the results
+ * that the device keeps. Only the products that such a number names are looked at: this is done each time the page opens, and the
+ * results may be many. The same list when it changes nothing.
+ * @param {readonly Item[]} items @param {readonly import('./selection.js').Shown[]} shown @param {number} [now]
+ * @returns {readonly Item[]} */
+export function correctItems(items, shown, now = Date.now()) {
+  const ids = new Set(items.flatMap(item => item.references.flatMap(({ id }) => (shopOwn(id) ? [id] : []))));
+  if (!ids.size) return items;
+  /** @type {Map<string, {store: import('./stores.js').Store, results: import('./products.js').Results, offer: import('./products.js').Offer, key: string}[]>} */
+  const seen = new Map();
+  for (const { store, result: results } of shown) for (const offer of results.items) {
+    const id = offer.reference ? '' : referenceId(store.brand, offer);
+    if (!ids.has(id)) continue;
+    const all = seen.get(id) ?? [];
+    all.push({ store, results, offer, key: keyOf({ ...offer, id }) });
+    seen.set(id, all);
+  }
+  let corrected = false;
+  const next = items.map(item => {
+    const references = item.references.reduce((all, one) => correct(all, one, seen.get(one.id) ?? [], now), item.references);
+    if (references === item.references) return item;
+    corrected = true;
+    return { ...item, references };
+  });
+  return corrected ? next : items;
 }
 
 /** The list with the EANs that are known now: a product kept under the number of a retailer goes under its EAN, and stays chosen.

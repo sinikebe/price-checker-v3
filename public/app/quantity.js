@@ -69,9 +69,10 @@ const NAMED = new RegExp(`${COUNT} ?(?:[+)]|${TIMES}|(?!${OTHERS})(?:[a-z'-]+ )?
  * priced by the box. */
 const PIECES_SAID = /^\d+ ?(?:oeufs|rouleaux|tranches|steaks)(?![a-z])/;
 
-/** @param {string} raw */
+/** « 1 000 g » is a thousand grams, where « 1 500 g » may be one package of 500 g: no number begins with a zero. @param {string} raw */
 const fold = raw => normalize(raw).replace(/\s+/g, ' ')
-  .replace(/(?<![a-z])(?:kilogrammes?|kilos?)(?![a-z])/g, 'kg').replace(/(?<![a-z])(?:grammes?|gr)(?![a-z])/g, 'g').replace(/(?<![a-z])litres?(?![a-z])/g, 'l');
+  .replace(/(?<![a-z])(?:kilogrammes?|kilos?)(?![a-z])/g, 'kg').replace(/(?<![a-z])(?:grammes?|gr)(?![a-z])/g, 'g').replace(/(?<![a-z])litres?(?![a-z])/g, 'l')
+  .replace(/(?<![\d.,])(\d{1,3}) (?=0\d\d ?(?:g|ml)(?![a-z]))/g, '$1');
 
 /** @param {string} number @param {string} unit @returns {{unit: Unit, milli: number} | null} */
 function amount(number, unit) {
@@ -90,17 +91,25 @@ function times(one, count) {
 
 const ARTICLE = /^(?:le |la |les |l'|une? )/;
 
-/** The weight or the volume a packaging text states, when the whole text says only that.
- * @param {string} raw @returns {{unit: Unit, milli: number, about: boolean} | null} */
-export function readAmount(raw) {
+/** The weight or the volume a packaging text states, when the whole text says only that. `count` is the number of packages it
+ * multiplies, to tell two packs apart and not to count pieces: « 4 x 125 g environ » has 4, which `readPieces` does not take.
+ * @param {string} raw @returns {{unit: Unit, milli: number, about: boolean, count: number} | null} */
+export function readPacks(raw) {
   let about = false;
   const text = fold(raw).replace(/(?<![a-z])(?:environ|env\.?)(?![a-z])|[~≈]/g, () => { about = true; return ' '; })
     .replace(/\s+/g, ' ').trim().replace(ARTICLE, '');
   const one = text.match(SINGLE), many = text.match(MULTIPLIED) ?? text.match(PACKS_OF), after = text.match(TIMES_AFTER);
   const found = one ? amount(one[1] ?? '', one[2] ?? '') : many ? times(amount(many[2] ?? '', many[3] ?? ''), many[1] ?? '')
     : after ? times(amount(after[1] ?? '', after[2] ?? ''), after[3] ?? '') : null;
+  const count = one ? 1 : Number(many ? many[1] : after?.[3]);
   // Bags to fill: "50 sachets de 1 l", and "30 l x 20" may be some too.
-  return found && !(found.unit === 'ml' && !one && (after || BAG.test(text))) ? { ...found, about } : null;
+  return found && !(found.unit === 'ml' && !one && (after || BAG.test(text))) ? { ...found, about, count } : null;
+}
+
+/** What `readPacks` says, whatever the packages. @param {string} raw @returns {{unit: Unit, milli: number, about: boolean} | null} */
+export function readAmount(raw) {
+  const read = readPacks(raw);
+  return read && { unit: read.unit, milli: read.milli, about: read.about };
 }
 
 /** A text with each weight or volume replaced by "#", so that only other numbers are left. @param {string} raw */

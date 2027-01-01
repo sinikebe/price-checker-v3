@@ -67,7 +67,8 @@ Chaque colonne défile seule. Les colonnes de côté font de 18 à 24 rem.
 
 1. Écrire `public/app/view-<nom>.js`. Il exporte `make(session, go)` et rend `{ element, bar, title, open, update }`.
    - `element` commence par son `h1`, avec `tabIndex: -1`.
-   - `bar` reçoit les actions principales. Elle tient en bas de la vue ; vide, elle disparaît.
+   - `bar` reçoit les actions principales. Elle tient en bas de la vue ; vide, elle disparaît. Quand un magasin attend le
+     visiteur et que la liste n’est pas à l’écran, `app.js` place juste au-dessus un bandeau commun, `.view-note`.
    - `open(param, from)` est appelé quand la vue s’ouvre, ou s’ouvre pour autre chose. Elle peut rendre l’élément qui prend le focus.
    - `update()` est appelé après chaque changement. Il coûte peu, ne remplace pas un nœud qui n’a pas changé (`place()` de
      `public/app/dom.js`) et ne déplace pas le focus.

@@ -3,24 +3,20 @@
  * with what each of them asks for it. No DOM here, so it can be tested on its own. */
 import { UNITS, unitPrice } from './quantity.js';
 import { BRANDS } from './retailers.js';
-import { referenceId } from './selection.js';
+import { keyOf, referenceId } from './selection.js';
 import { areaOf, storeId } from './stores.js';
 
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./products.js').Offer} Offer */
 /** What one store shows of a product, and when it was read. @typedef {{store: Store, offer: Offer, at: string}} Sale */
-/** `id` is what a tick keeps, `key` what tells the product from the others on screen, `sales` follows the order of the stores.
+/** `id` names the product that a tick keeps, `key` tells it from all the others, `sales` follows the order of the stores.
  * @typedef {{id: string, key: string, sales: Sale[]}} Product */
 /** `cents` is null when it is unavailable. `rank` says how the price compares, and is empty when there is nothing to
  * compare it with; `more` is what it costs above the lowest price, in cents.
  * @typedef {Sale & {cents: number | null, rank: '' | 'same' | 'best' | 'more', more: number}} Compared */
 
-/** What tells a product from the others of a retailer. A number that a shop gives itself may name two products in two stores
- * of one retailer: the name has to be the same too. @param {string} brand The retailer. @param {Offer} offer */
-export function productKey(brand, offer) {
-  const id = referenceId(brand, offer);
-  return offer.reference || id.startsWith('ean:') ? id : `${id} ${offer.name.toLowerCase()}`;
-}
+/** What tells a product from all the others. @param {string} brand The retailer. @param {Offer} offer */
+export const productKey = (brand, offer) => keyOf({ ...offer, id: referenceId(brand, offer) });
 
 /**
  * `shared` holds the products of several stores: those of the most stores first, then in the order of the sites.

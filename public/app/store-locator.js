@@ -12,7 +12,7 @@ export function locatorError(reason) {
   if (reason === 'cancelled') return 'Recherche arrêtée.';
   if (reason === 'skipped') return 'Vous avez continué sans ce magasin.';
   if (reason === 'busy') return 'L’extension est occupée. Attendez qu’elle ait fini.';
-  if (reason === 'timeout') return 'Le site n’a pas répondu à temps. Regardez son onglet.';
+  if (reason === 'timeout') return 'Le site n’a pas répondu à temps. Réessayez plus tard.';
   if (reason === 'manual_timeout') return 'L’étape n’a pas été faite en 10 minutes dans l’onglet du magasin.';
   if (reason === 'tab_closed') return 'L’onglet du magasin a été fermé.';
   if (reason === 'invalid_response') return 'La réponse du site n’a pas été comprise. Aucun magasin ajouté.';
