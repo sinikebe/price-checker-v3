@@ -73,7 +73,10 @@ describe('packages that do not hold the same', () => {
   it('count the same whichever store comes first when one of them only says about how much', () => {
     const exact = show(a, offer('Rôti', 4, { quantity: '500 g', unit_price_label: '8,00 €/kg' })), about = show(b, offer('Rôti', 4.32, { quantity: '500 g environ', unit_price_label: '8,00 €/kg' }));
     for (const shown of both(exact, about)) {
-      const totals = all(shown).map(product => basketTotals([{ id: 'i', name: 'rôti', words: [], need: { amount: 500, unit: 'g' }, references: [...asReferences([product], shown)], chosen: true }], [product.sales[0].store])[0]?.cents);
+      const totals = all(shown).map(product => {
+        const item: Item = { id: 'i', name: 'rôti', words: [], need: { amount: 500, unit: 'g' }, references: [...asReferences([product], shown)], chosen: true };
+        return basketTotals([item], [product.sales[0].store])[0]?.cents;
+      });
       expect(totals.sort()).toEqual([400, 432]);
     }
     // The same store may write it both ways: what was kept stays.
