@@ -77,13 +77,17 @@ const middle = () => {
 };
 
 /* A search goes on while the visitor is in another view: what a shop waits for stands in the list, and the view shown says so, above
- * its main actions. The sentence is in the page while empty, so that it is read out when it comes. */
-const call = el('p', {}), see = el('button', { type: 'button', className: 'secondary', textContent: 'Voir quoi faire', hidden: true }), note = el('div', { className: 'view-note' }, call, see);
-call.setAttribute('role', 'alert');
+ * its main actions. It goes from view to view, and is read out once from a place that stays, in the page while empty. */
+const aloud = el('p', { className: 'unseen' }), call = el('p', {}), see = el('button', { type: 'button', className: 'secondary', textContent: 'Voir quoi faire', hidden: true }), note = el('div', { className: 'view-note' }, call, see);
+aloud.setAttribute('role', 'alert'); document.body.append(aloud);
+/** The store already announced, here or by the list. */
+let heard = '';
 see.addEventListener('click', () => { go(''); session.steps.seek(); });
 new ResizeObserver(() => { document.documentElement.style.setProperty('--note-h', `${note.offsetHeight}px`); }).observe(note);
 const notify = () => {
   const { waiting } = session.steps, here = shown.some(({ name }) => name === ''), says = waiting && !here ? `${waiting}\u00a0: à vous d’agir.` : '', { node, view } = shown[0].one;
+  if (!says) aloud.textContent = ''; else if (heard !== waiting) aloud.textContent = says;
+  heard = waiting;
   if (note.parentNode !== node) node.insertBefore(note, view.bar);
   if (see.hidden === !says && call.textContent === says) return;
   // The focus does not stay on what goes away.

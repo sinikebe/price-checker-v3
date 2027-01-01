@@ -6,6 +6,7 @@ import { freshness } from './freshness.js';
 import { itemSearches, listSearches } from './items.js';
 import { searchKey, shopKey } from './price-cache.js';
 import { shopLook } from './product-search.js';
+import { unreadable } from './products.js';
 import { codeLinks, withCodes } from './selection.js';
 
 /** @typedef {import('./stores.js').Store} Store */
@@ -17,8 +18,8 @@ import { codeLinks, withCodes } from './selection.js';
 /** What one store showed for an item. `read` counts the searches of the item that were read there.
  * @typedef {Shown & {read: number}} ItemShown */
 
-/** @param {Kept} kept @param {string} query @param {Store} store */
-const readIn = (kept, query, store) => kept.get(searchKey(query))?.find(shown => shopKey(shown.store) === shopKey(store))?.result;
+/** An answer without a product that can be used is no answer: a former version of the site kept some. @param {Kept} kept @param {string} query @param {Store} store */
+const readIn = (kept, query, store) => kept.get(searchKey(query))?.find(shown => shopKey(shown.store) === shopKey(store) && !unreadable(shown.result))?.result;
 
 /** Whether a search was read today in a store: it is not asked for again. A date to come is a clock that was wrong.
  * @param {Kept} kept @param {string} query @param {Store} store @param {number} [now] */

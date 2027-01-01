@@ -65,7 +65,8 @@ offerte, puisqu’elle ne pourrait pas être renvoyée. Chaque message est corr�
 et à sa révision. Les champs sont bornés et recopiés explicitement ; les champs supplémentaires ne sont pas stockés.
 
 Les cartes invalides ou d’identité contradictoire sont écartées. Les distances absentes ne deviennent pas zéro. Aucune relance
-automatique : le délai de 90 secondes annule la demande, les réponses tardives sont ignorées. Les étapes de l’extension, le mode manuel
+automatique : le délai de 90 secondes annule la demande, puis le site attend que l’extension ait fini, 3 secondes au plus. Les
+réponses tardives sont ignorées. Les étapes de l’extension, le mode manuel
 et la suspension de ce délai sont décrits avec la [recherche de produits](product-search.md#étapes-et-mode-manuel).
 
 Le site public ne contient ni sélecteurs ni automatisation propres aux enseignes. Les tests utilisent des données inventées. Un test

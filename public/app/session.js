@@ -153,6 +153,8 @@ export function makeSession() {
    * several readings at once do no harm. @param {readonly Item[]} [list] @param {readonly Store[]} [where] */
   const recall = async (list = items, where = stores) => {
     const saved = await keptSearches([...listSearches(list).values()], where);
+    /** @type {Shown[]} */
+    const late = [];
     for (const [key, read] of saved ?? []) {
       const known = kept.get(key) ?? [];
       /** @param {Shown} one @param {readonly Shown[]} others Whether another answer of the same store is later, or as late. */
@@ -160,12 +162,17 @@ export function makeSession() {
       const news = read.filter(shown => !older(shown, known));
       if (!news.length && kept.has(key)) continue;
       kept.set(key, [...known.filter(shown => !older(shown, news)), ...news]);
+      late.push(...news);
       answered(key);
     }
     // An answer can name by its EAN a product that was kept under the number of its retailer. It only ever goes that way: two tabs
     // that do not know the same things do not undo each other's change.
     const now = links();
     if (recodeItems(items, now) !== items) save(all => recodeItems(all, now));
+    // So does a price: the later one stays. It puts right those that a former version of the site took from another product.
+    /** @param {readonly Item[]} all */
+    const renewed = all => late.reduce((list, { store, result }) => observeItems(list, store, result, undefined, now), all);
+    if (renewed(items) !== items) save(renewed);
   };
   /** After a reading, proposes something for these articles, then again with what the records say. @param {(item: Item) => boolean} which */
   const offer = which => {

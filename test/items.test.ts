@@ -450,8 +450,13 @@ describe('what the searches of one item showed', () => {
     expect(older.items.map(o => o.at)).toEqual([yesterday, undefined]);
   });
   it('says what is partial, set aside or of a mode that was not confirmed in any of them', () => {
-    const read = kept(['mayonnaise', [{ store: u, result: results([], today, { skipped: 2 }) }]], ['mayo', [{ store: u, result: results([], today, { partial: true, skipped: 1, catalogue: true }) }]]);
-    expect(itemResults(item, [u], read).shown[0]!.result).toEqual(results([], today, { partial: true, skipped: 3, catalogue: true }));
+    const read = kept(['mayonnaise', [{ store: u, result: results([offer(A)], today, { skipped: 2 }) }]], ['mayo', [{ store: u, result: results([offer(A)], today, { partial: true, skipped: 1, catalogue: true }) }]]);
+    expect(itemResults(item, [u], read).shown[0]!.result).toEqual(results([offer(A)], today, { partial: true, skipped: 3, catalogue: true }));
+  });
+  it('leaves out an answer without a product that can be used, which is asked for again the same day', () => {
+    const read = kept(['mayonnaise', [{ store: u, result: results([], today, { skipped: 12 }) }, { store: inter, result: results([]) }]]), one = { name: 'mayonnaise', words: [] };
+    expect(itemResults(one, [u, inter], read).shown.map(s => s.store)).toEqual([inter]);
+    expect(toSearch([one], [u, inter], read, 10, now)).toEqual([{ store: u, groups: [['mayonnaise']] }]);
   });
   it('leaves out a store where nothing was read, and the stores that are not chosen', () => {
     const read = kept(['mayonnaise', [{ store: u, result: results([offer(A)]) }]]);

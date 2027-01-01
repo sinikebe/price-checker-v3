@@ -104,7 +104,7 @@ describe('the prices seen while searching', () => {
     const other = store('intermarche', 'i2'), kept = observe(addReference([], 'intermarche', roast), inter, results([roast]));
     it('takes the price of the product of the same name only', () => {
       expect(observe(kept, other, results([tart]))).toBe(kept);
-      expect(observe(kept, other, results([offer({ ...roast, name: 'RÔTI DE PORC', price: 8 })]))[0]?.prices.map(p => p.price)).toEqual([9, 8]);
+      expect(observe(kept, other, results([offer({ ...roast, name: 'ROTI  de porc.', price: 8 })]))[0]?.prices.map(p => p.price)).toEqual([9, 8]);
     });
     it('puts right a price taken from the other product before, unless it is later than the results', () => {
       const now = Date.parse('2026-12-25T00:00:00.000Z'), later = '2026-12-24T10:00:00.000Z';
@@ -122,6 +122,9 @@ describe('the prices seen while searching', () => {
       expect(keyOf('ean:03560070937059', 'Lait')).toBe('ean:03560070937059');
       expect(keyOf('auchan:C123', 'Lait')).toBe('auchan:C123');
       expect(keyOf('auchan:02000000000008', 'Lait')).toBe('auchan:02000000000008 lait');
+      // As a shared list cuts it.
+      const long = 'Rôti de porc '.repeat(18);
+      expect(keyOf('auchan:02000000000008', long)).toBe(keyOf('auchan:02000000000008', long.slice(0, 200)));
       const coded = addReference([], 'auchan', offer({ ean: '', reference: 'C1' }));
       expect(observe(coded, auchan, results([offer({ ean: '', reference: 'C1', name: 'Autre libellé' })]))[0]?.prices).toHaveLength(1);
     });

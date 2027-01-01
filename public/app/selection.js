@@ -2,6 +2,7 @@
 /* The references ticked in the search results, kept from one search to the next with the prices those
  * searches showed. Prices are only ever read while searching: nothing here asks a shop for anything.
  * No DOM and no storage here, so it can be tested on its own. */
+import { shopLook } from './product-search.js';
 import { readHolds } from './quantity.js';
 import { productPage } from './retailers.js';
 import { MAX_SELECTED, areaOf, brandOf, record, storeId, text } from './stores.js';
@@ -22,6 +23,8 @@ export const MAX_REFERENCES = 50;
 /** One per store that can be chosen, so that no price of a chosen store is ever left out. */
 const MAX_PRICES = MAX_SELECTED;
 const MAX_NUMBERS = 10;
+/** A list that is shared cuts the names there. */
+const COMPARED = 200;
 
 /**
  * GS1 keeps these prefixes for numbers a shop gives itself (counter, fruit, variable weight): two shops may
@@ -50,9 +53,9 @@ export function referenceId(brand, offer) {
 }
 
 /** What tells a product from all the others. A number that a shop gives itself may name two products in two stores of one
- * retailer: the name has to be the same too. Every other number is enough, with a space in none.
+ * retailer: the name has to be the same too, whatever its accents, case and punctuation. Every other number is enough.
  * @param {string} id From `referenceId`. @param {string} name */
-export const keyOf = (id, name) => (/^(?!ean:)[^:]+:\d+$/.test(id) ? `${id} ${name.toLowerCase()}` : id);
+export const keyOf = (id, name) => (/^(?!ean:)[^:]+:\d+$/.test(id) ? `${id} ${shopLook(name.slice(0, COMPARED))}` : id);
 
 /** The EAN that names each number of a retailer, by all that was read and is kept: the same product is shown with its EAN by one
  * search and without it by another. A doubt names nothing (an empty string): a number with two EANs, or an EAN with two numbers
