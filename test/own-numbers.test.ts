@@ -89,7 +89,8 @@ describe('two brands under one number', () => {
     expect(after('Alpha', 'Bêta')).toEqual([null]);
     for (const [one, next] of [['Alpha', ''], ['', 'Alpha'], ['Alpha', 'Alpha Bio'], ['Alpha, Groupe', 'Alpha']] as const) expect(after(one, next), `${one} > ${next}`).toEqual([5]);
     for (const next of ['ALPHA', 'Alpha.']) expect(after('Alpha', next), next).toEqual([2]);
-    expect(after('Bêta, Groupe', 'groupe, BETA')).toEqual([2]);
+    for (const [one, next] of [['Bêta, Groupe', 'groupe, BETA'], ['Coca-Cola', 'CocaCola'], ['D’Aucy', 'Daucy']] as const) expect(after(one, next), `${one} > ${next}`).toEqual([2]);
+    expect(after('Coca-Cola, Groupe', 'CocaCola')).toEqual([5]);
   });
   it('are one product under a barcode', () => {
     for (const shown of both(show(a, { ...yogurt('Alpha', 4), ean: '3560070937059' }), show(b, { ...yogurt('Bêta', 2), ean: '3560070937059' }))) expect(all(shown)).toHaveLength(1);

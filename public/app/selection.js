@@ -62,9 +62,11 @@ const written = text => text.normalize('NFC').toLowerCase().replace(/œ/g, 'oe')
 /** @param {{name: string}} product */
 const nameOf = ({ name }) => written(name.slice(0, COMPARED_NAME));
 
-/** The brands of a product, in an order of their own. Neither case nor accents count: a brand is often written both ways.
+/** The brands of a product. Neither case nor accents count: a brand is often written both ways.
  * @param {{brand: string}} product */
-const brandsOf = ({ brand }) => [...new Set(normalize(brand.slice(0, COMPARED_BRAND)).split(/[,;]/).map(written).filter(Boolean))].sort();
+const brandsOf = ({ brand }) => [...new Set(normalize(brand.slice(0, COMPARED_BRAND)).split(/[,;]/).map(written).filter(Boolean))];
+/** « Coca-Cola » is « CocaCola ». @param {string} brand */
+const solid = brand => brand.replace(/ /g, '');
 
 /** What a package holds, by weight or volume and by pieces: each is null when its text does not say it for certain.
  * @param {{quantity: string}} product */
@@ -83,7 +85,7 @@ export function keyOf(product) {
   const { amount, pieces } = packed(product), text = product.quantity.slice(0, COMPARED_QUANTITY);
   // « 6 tranches 180 g » says more than its pieces: the whole text is then compared.
   const counted = pieces && (text.match(/\d+/g)?.length ?? 0) < 2;
-  return [product.id, nameOf(product), brandsOf(product).join(', '), amount ? `${amount} ${pieces ?? ''}` : counted ? `${pieces} piece` : written(text)].join(' | ');
+  return [product.id, nameOf(product), brandsOf(product).map(solid).sort().join(', '), amount ? `${amount} ${pieces ?? ''}` : counted ? `${pieces} piece` : written(text)].join(' | ');
 }
 
 /** Whether two products of one number, whose keys differ, may still be one: an accent, a brand or a content that only one of them
@@ -93,8 +95,10 @@ function alike(a, b) {
   const one = packed(a), other = packed(b), words = nameOf(a).split(' '), others = nameOf(b).split(' ');
   /** @param {string} word @param {string} next */
   const same = (word, next) => word === next || (normalize(word) === normalize(next) && (word === normalize(word) || next === normalize(next)));
-  const brands = brandsOf(a).map(brand => brand.split(' ')), theirs = brandsOf(b).map(brand => brand.split(' '));
-  const branded = !brands.length || !theirs.length || brands.some(one => theirs.some(other => one.every(word => other.includes(word)) || other.every(word => one.includes(word))));
+  /** Whether one brand has every word of the other. @param {string} one @param {string} other */
+  const within = (one, other) => one.split(' ').every(word => other.split(' ').includes(word));
+  const brands = brandsOf(a), theirs = brandsOf(b);
+  const branded = !brands.length || !theirs.length || brands.some(one => theirs.some(other => solid(one) === solid(other) || within(one, other) || within(other, one)));
   return branded && (!one.amount || !other.amount || one.amount === other.amount) && (!one.pieces || !other.pieces || one.pieces === other.pieces)
     && words.length === others.length && words.every((word, at) => same(word, others[at]));
 }
