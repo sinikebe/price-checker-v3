@@ -204,13 +204,14 @@ export function makeSession() {
   /** @param {string} query @param {Shown} shown */
   const got = (query, shown) => {
     const key = searchKey(query);
-    kept.set(key, [...(kept.get(key) ?? []).filter(other => shopKey(other.store) !== shopKey(shown.store)), shown]);
+    const before = kept.get(key) ?? [], former = before.find(other => shopKey(other.store) === shopKey(shown.store));
+    kept.set(key, [...before.filter(other => other !== former), shown]);
     answered(key); fresh.add(key);
     void keepResults(query, [shown]);
     for (const { ean, name } of shown.result.items) codes?.add(ean || ` ${name}`);
     const now = links();
-    // An article whose product shares a number with what came may have to be proposed another one.
-    const numbers = new Set(shown.result.items.map(offer => referenceId(shown.store.brand, offer)).filter(shopOwn)), searched = making(key), turn = goneTurn;
+    // An article whose product shares a number with what came, or with what it replaces, may have to be proposed another one.
+    const numbers = new Set([...former?.result.items ?? [], ...shown.result.items].map(offer => referenceId(shown.store.brand, offer)).filter(shopOwn)), searched = making(key), turn = goneTurn;
     pastPrices();
     const moved = goneTurn !== turn;
     /** @param {Item} item Whether its searches showed one of these numbers. */
