@@ -150,7 +150,7 @@ const NOT = { sure: 0, tied: false, next: '', turned: false, loose: false, elsew
 /** The clearest of two, by a rule that leaves nothing to their order. @param {Found} a @param {Found} b */
 function surest(a, b) {
   const clearer = b.sure - a.sure || Number(a.tied) - Number(b.tied) || Number(a.loose) - Number(b.loose) || Number(a.elsewhere) - Number(b.elsewhere)
-    || Number(a.turned) - Number(b.turned);
+    || Number(a.turned) - Number(b.turned) || Number(!!a.next) - Number(!!b.next);
   return clearer > 0 || (!clearer && `${b.next}|${b.said}` < `${a.next}|${a.said}`) ? b : a;
 }
 

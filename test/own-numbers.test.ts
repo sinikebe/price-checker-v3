@@ -145,6 +145,10 @@ describe('what the site proposes among products of one number', () => {
     expect(seen([old, tart])).toEqual([[4]]);
     expect(seen([old, { ...tart, at: '2999-12-25T10:00:00.000Z' }])).toEqual([[4, 2]]);
   });
+  it('stays when the visitor adds a wider word', () => {
+    const milk = [show(a, offer('Lait demi-écrémé', 1, { ean: '3560070937059', unit_price_label: '1,00 €/l' }))];
+    for (const others of [[], ['Lait']]) expect(proposal({ name: 'Lait demi-écrémé', words: others }, milk).references.map(({ name }) => name)).toEqual(['Lait demi-écrémé']);
+  });
   it('reads one barcode written in two ways by its clearest name', () => {
     const ean = { ean: '3560070937059' };
     for (const shown of both(show(a, offer('ROTI', 4, { ...ean, unit_price_label: '4,00 €/kg' })), show(b, offer('Rôti', 3, { ...ean, unit_price_label: '3,00 €/kg' }))))
