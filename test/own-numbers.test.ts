@@ -4,7 +4,9 @@ import { choose, correctItems, type Item } from '../public/app/items.js';
 import { proposal } from '../public/app/match.js';
 import { asReferences } from '../public/app/product-line.js';
 import type { Offer, Results } from '../public/app/products.js';
-import type { Shown } from '../public/app/selection.js';
+import { searchKey } from '../public/app/price-cache.js';
+import { itemResults } from '../public/app/list-results.js';
+import { superseded, type Shown } from '../public/app/selection.js';
 import { storeId, type Store } from '../public/app/stores.js';
 import { basketTotals } from '../public/app/totals.js';
 
@@ -43,6 +45,16 @@ describe('packages that do not hold the same', () => {
       const item: Item = { id: 'i', name: 'pommes', words: [], need: { amount: 2000, unit: 'g' }, references: [...asReferences(all(shown), shown)], chosen: true };
       expect(basketTotals([item], [a, b]).map(({ store, cents }) => [store.key, cents]).sort()).toEqual([['a', 800], ['b', 600]]);
     }
+  });
+  it('are two products when they hold as much in another number of pieces', () => {
+    const four = show(a, offer('Yaourts', 4, { quantity: '4 x 125 g', unit_price_label: '8,00 €/kg' })), two = show(b, offer('Yaourts', 2, { quantity: '2 x 250 g', unit_price_label: '4,00 €/kg' }));
+    for (const shown of both(four, two)) for (const product of all(shown)) {
+      const item: Item = { id: 'i', name: 'yaourts', words: [], need: { amount: 4, unit: 'piece' }, references: [...asReferences([product], shown)], chosen: true };
+      expect(product.sales).toHaveLength(1);
+      expect(basketTotals([item], [product.sales[0].store])[0]?.cents).toBe(400);
+    }
+    // The same content, whatever the order it is written in.
+    expect(all([four, show(b, offer('Yaourts', 4, { quantity: '125 g x 4' }))])).toHaveLength(1);
   });
   it('are two products when what they say cannot be read but differs', () => {
     for (const [one, other] of [['500 g + 100 g offerts', '1 kg + 200 g offerts'], ['1.000 g', '1.500 g'], ['2 à 3 pièces', '5 à 6 pièces'], ['1 500 g', '500 g']] as const)
@@ -121,6 +133,35 @@ describe('what the kept results say of a number', () => {
   });
 });
 
+describe('a price whose number the store gave to another product since', () => {
+  const golden = (store: Store, price: number, at: string) => show(store, offer('Pommes Golden', price, { quantity: '1 kg', unit_price_label: `${price},00 €/kg` }), at);
+  const gala = show(b, offer('Pommes Gala', 2, { quantity: '1 kg', unit_price_label: '2,00 €/kg' }), T[1]);
+  const article: Item = { id: 'i', name: 'Pommes Golden', words: ['Pommes Gala'], references: [], chosen: false };
+  const key = ({ name, words }: Item, at: number) => searchKey([name, ...words][at] ?? '');
+  const now = Date.parse('2026-12-25T15:00:00.000Z');
+  it('is neither shown, proposed nor ticked', () => {
+    const kept = new Map([[key(article, 0), [golden(a, 4, T[0]), golden(b, 1, T[0])]], [key(article, 1), [gala]]]), { shown } = itemResults(article, [a, b], kept);
+    expect(all(shown).map(({ sales }) => sales.map(({ store, offer }) => [store.key, offer.name, offer.price]))).toEqual([[['a', 'Pommes Golden', 4]], [['b', 'Pommes Gala', 2]]]);
+    expect(proposal(article, shown, undefined, now).references.map(({ name }) => name)).toEqual(['Pommes Gala']);
+    // The total after a tick is the one of the next opening.
+    const ticked = choose([{ ...article, need: { amount: 1000, unit: 'g' } }], 'i', asReferences(all(shown).filter(({ sales }) => sales[0].offer.name === 'Pommes Golden'), shown));
+    expect(prices(ticked[0])).toEqual([['Pommes Golden', [['a', 4]]]]);
+    expect(correctItems(ticked, [...kept.values()].flat(), now)).toBe(ticked);
+  });
+  it('is left out when another article showed it, whatever it is', () => {
+    const kept = new Map([[key(article, 0), [golden(b, 1, T[0])]]]), tart = show(b, offer('Tarte', 8), T[1]);
+    expect(itemResults(article, [b], kept).shown[0]?.result.items).toHaveLength(1);
+    expect(itemResults(article, [b], kept, undefined, superseded([...kept.values()].flat().concat(tart), now)).shown[0]?.result.items).toEqual([]);
+  });
+  it('stays on a doubt, for another destination, on a date to come, or when it was shown again', () => {
+    const to = (postcode: string): Store => ({ ...b, channel: 'delivery', delivery_area: { postcode, city: 'X' } }), one = golden(b, 1, T[0]);
+    const safe = [[one, show(b, offer('POMMES GOLDEN', 2), T[1])], [golden(to('75001'), 1, T[0]), { ...gala, store: to('69001') }], [one, { ...gala, result: { ...gala.result, observedAt: '2999-12-25T10:00:00.000Z' } }]];
+    for (const shown of safe) expect(superseded(shown, now).size).toBe(0);
+    const again = golden(b, 1, T[2]);
+    for (const shown of [[one, gala, again], [again, gala, one]]) expect(superseded(shown, now)).toEqual(new Set([one.result.items[0], gala.result.items[0]]));
+  });
+});
+
 describe('what the site proposes among products of one number', () => {
   const words = { name: 'Pommes Golden', words: ['Pommes Gala'] };
   const golden = (unit: string) => show(a, offer('Pommes Golden', 4, { unit_price_label: unit })), gala = (unit: string) => show(b, offer('Pommes Gala', 2, { unit_price_label: unit }));
@@ -135,15 +176,6 @@ describe('what the site proposes among products of one number', () => {
     const next = offer('Pommes Golden', 3.1, { ean: '3560070937059', unit_price_label: '3,10 €/kg' }), { store, result } = show(b, offer('Pommes Gala', 3, { unit_price_label: '3,00 €/kg' }));
     for (const shown of both(show(a, offer('Pommes Golden', 2, { unit_price_label: '2,00 €/kg' })), { store, result: { ...result, items: [...result.items, next] } }))
       expect(proposal(words, shown).references.map(({ id, prices }) => [id, prices.map(seen => seen.price)]).sort()).toEqual([['coursesu:02000000000008', [2]], ['ean:03560070937059', [3.1]]]);
-  });
-  it('is not what another product took the number of since, in the same store', () => {
-    const old = { ...offer('Pommes Golden', 2, { unit_price_label: '2,00 €/kg' }), at: T[0] }, since = { ...offer('Pommes Gala', 3, { unit_price_label: '3,00 €/kg' }), at: T[1] };
-    for (const items of [[old, since], [since, old]]) expect(proposal(words, [{ store: b, result: { items, partial: false, skipped: 0, catalogue: false, observedAt: T[1] } }]).references.map(({ name }) => name)).toEqual(['Pommes Gala']);
-    // Whatever that other product is, in what another store proposes too, and not by a date to come.
-    const tart = { ...offer('Tarte', 8), at: T[1] }, at = (items: Offer[]): Shown => ({ store: b, result: { items, partial: false, skipped: 0, catalogue: false, observedAt: T[1] } });
-    const seen = (items: Offer[]) => proposal(words, [show(a, offer('Pommes Golden', 4, { unit_price_label: '4,00 €/kg' })), at(items)]).references.map(({ prices }) => prices.map(({ price }) => price));
-    expect(seen([old, tart])).toEqual([[4]]);
-    expect(seen([old, { ...tart, at: '2999-12-25T10:00:00.000Z' }])).toEqual([[4, 2]]);
   });
   it('stays when the visitor adds a wider word', () => {
     const milk = [show(a, offer('Lait demi-écrémé', 1, { ean: '3560070937059', unit_price_label: '1,00 €/l' }))];

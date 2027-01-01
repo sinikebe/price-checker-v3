@@ -6,7 +6,7 @@
 import { byProduct, byUnitPrice } from './by-product.js';
 import { eanOf } from './off.js';
 import { unitPrice } from './quantity.js';
-import { addReference, observe, superseded } from './selection.js';
+import { addReference, observe } from './selection.js';
 import { normalize } from './text.js';
 
 /** @typedef {import('./by-product.js').Product} Product */
@@ -270,13 +270,11 @@ export function proposal(item, shown, facts, now = Date.now()) {
   /** The one that costs the least for a unit, then to pay, then a fixed rule: the order of the stores never decides.
    * @param {Candidate} a @param {Candidate} b */
   const cheaper = (a, b) => (a.by ?? 0) - (b.by ?? 0) || (a.sale.offer.price ?? 0) - (b.sale.offer.price ?? 0) || (a.key < b.key ? -1 : Number(a.key > b.key));
-  const gone = superseded(shown, now);
   let unsettled = false;
   const stores = shown.map(({ store }) => {
     const all = main.flatMap(product => product.sales.filter(sale => sale.store === store).slice(-1).map(sale => ({ sale, product })));
     /** @type {Candidate[]} */
-    const here = all.filter(({ product, sale }) => safe.has(product) && sale.offer.available && sale.offer.price !== null
-      && !gone.has(sale.offer))
+    const here = all.filter(({ product, sale }) => safe.has(product) && sale.offer.available && sale.offer.price !== null)
       .map(({ product: { id, key }, sale }) => ({ sale, by: unit && worth(sale, unit), id, key }));
     if (unit) return here.filter(({ by }) => by !== null).sort(cheaper);
     if (all.length === 1) return here;
@@ -302,6 +300,6 @@ export function proposal(item, shown, facts, now = Date.now()) {
   /** @type {readonly Reference[]} */
   let references = [];
   for (const { sale } of lowest) references = addReference(references, sale.store.brand, sale.offer);
-  for (const { store, result } of shown) references = observe(references, store, { ...result, items: result.items.filter(offer => !gone.has(offer)) }, now);
+  for (const { store, result } of shown) references = observe(references, store, result, now);
   return { references: [...references], doubt: !references.length && unsettled, count };
 }

@@ -69,9 +69,10 @@ const NAMED = new RegExp(`${COUNT} ?(?:[+)]|${TIMES}|(?!${OTHERS})(?:[a-z'-]+ )?
  * priced by the box. */
 const PIECES_SAID = /^\d+ ?(?:oeufs|rouleaux|tranches|steaks)(?![a-z])/;
 
-/** @param {string} raw */
+/** « 1 000 g » is a thousand grams, where « 1 500 g » may be one package of 500 g: no number begins with a zero. @param {string} raw */
 const fold = raw => normalize(raw).replace(/\s+/g, ' ')
-  .replace(/(?<![a-z])(?:kilogrammes?|kilos?)(?![a-z])/g, 'kg').replace(/(?<![a-z])(?:grammes?|gr)(?![a-z])/g, 'g').replace(/(?<![a-z])litres?(?![a-z])/g, 'l');
+  .replace(/(?<![a-z])(?:kilogrammes?|kilos?)(?![a-z])/g, 'kg').replace(/(?<![a-z])(?:grammes?|gr)(?![a-z])/g, 'g').replace(/(?<![a-z])litres?(?![a-z])/g, 'l')
+  .replace(/(?<![\d.,])(\d{1,3}) (?=0\d\d ?(?:g|ml)(?![a-z]))/g, '$1');
 
 /** @param {string} number @param {string} unit @returns {{unit: Unit, milli: number} | null} */
 function amount(number, unit) {
@@ -94,9 +95,7 @@ const ARTICLE = /^(?:le |la |les |l'|une? )/;
  * @param {string} raw @returns {{unit: Unit, milli: number, about: boolean} | null} */
 export function readAmount(raw) {
   let about = false;
-  // « 1 000 g » is a thousand grams, where « 1 500 g » may be one package of 500 g: no number begins with a zero.
-  const text = fold(raw).replace(/(?<![\d.,])(\d{1,3}) (?=0\d\d ?(?:g|ml)(?![a-z]))/g, '$1')
-    .replace(/(?<![a-z])(?:environ|env\.?)(?![a-z])|[~≈]/g, () => { about = true; return ' '; })
+  const text = fold(raw).replace(/(?<![a-z])(?:environ|env\.?)(?![a-z])|[~≈]/g, () => { about = true; return ' '; })
     .replace(/\s+/g, ' ').trim().replace(ARTICLE, '');
   const one = text.match(SINGLE), many = text.match(MULTIPLIED) ?? text.match(PACKS_OF), after = text.match(TIMES_AFTER);
   const found = one ? amount(one[1] ?? '', one[2] ?? '') : many ? times(amount(many[2] ?? '', many[3] ?? ''), many[1] ?? '')

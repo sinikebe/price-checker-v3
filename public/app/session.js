@@ -10,7 +10,7 @@ import { leftToRead, readLabel, searchList, stepText } from './list-search.js';
 import { proposal } from './match.js';
 import { offCounts, offReader, offSummary } from './off.js';
 import { searchKey, shopKey } from './price-cache.js';
-import { codeLinks } from './selection.js';
+import { codeLinks, referenceId, shopOwn, superseded } from './selection.js';
 import { stopLabel } from './steps.js';
 import { guidanceMode, stepsView } from './steps-view.js';
 import { STORAGE_KEY, parseSelection, storeId } from './stores.js';
@@ -86,22 +86,36 @@ export function makeSession() {
   const turns = new Map();
   let lookups = 0;
   /** @param {string} key */
-  const answered = key => { turns.set(key, (turns.get(key) ?? 0) + 1); linked = null; };
+  const answered = key => { turns.set(key, (turns.get(key) ?? 0) + 1); linked = null; past = null; };
   /** What is known of the EANs, by all that is kept: the one table that everything here uses. @type {{items: readonly Item[], links: Map<string, string>} | null} */
   let linked = null;
   const links = () => {
-    if (linked?.items !== items) linked = { items, links: codeLinks([...kept.values()].flat(), items.flatMap(item => item.references)) };
+    if (linked?.items !== items) linked = { items, links: codeLinks(everything(), items.flatMap(item => item.references)) };
     return linked.links;
   };
+  /** Everything that is kept. @returns {Shown[]} */
+  const everything = () => [...kept.values()].flat();
+  /** The prices that a later answer of any search took the number of. `goneTurn` grows when they change. @type {Set<import('./products.js').Offer> | null} */
+  let past = null;
+  let gone = new Set(), goneTurn = 0;
+  const pastPrices = () => {
+    if (past) return past;
+    past = superseded(everything());
+    if (past.size !== gone.size || [...past].some(offer => !gone.has(offer))) goneTurn++;
+    return gone = past;
+  };
+  /** @param {Item} item */
+  const resultsOf = item => itemResults(item, stores, kept, links(), pastPrices());
   /** What was found for each article, worked out when a view asks for it. @type {Map<string, {stamp: string, found: Found | undefined}>} */
   const known = new Map();
   /** @param {string} id @returns {Found | undefined} Nothing when no store answered for this article. */
   const foundOf = id => {
     const item = items.find(other => other.id === id);
     if (!item) return undefined;
-    const stamp = JSON.stringify([item.name, item.words, stores.map(storeId), itemSearches(item).map(query => turns.get(searchKey(query))), item.references.map(({ numbers }) => numbers), lookups]), before = known.get(id);
+    pastPrices();
+    const stamp = JSON.stringify([goneTurn, item.name, item.words, stores.map(storeId), itemSearches(item).map(query => turns.get(searchKey(query))), item.references.map(({ numbers }) => numbers), lookups]), before = known.get(id);
     if (before?.stamp === stamp) return before.found;
-    const { searches, shown } = itemResults(item, stores, kept, links()), { doubt, count } = proposal(item, shown, facts);
+    const { searches, shown } = resultsOf(item), { doubt, count } = proposal(item, shown, facts);
     const found = shown.length ? { count, doubt, products: shown.reduce((sum, { result }) => sum + result.items.length, 0), answered: shown.filter(({ read }) => read === searches).length } : undefined;
     known.set(id, { stamp, found });
     return found;
@@ -117,7 +131,7 @@ export function makeSession() {
    */
   const settle = (which, first = all => all) => {
     const proposed = items.filter(item => !item.chosen && which(item)).flatMap(item => {
-      const { shown } = itemResults(item, stores, kept, links());
+      const { shown } = resultsOf(item);
       return shown.length ? [/** @type {const} */ ([item.id, proposal(item, shown, facts).references])] : [];
     });
     save(all => proposed.reduce((list, [id, references]) => propose(list, id, references), first(all)));
@@ -169,7 +183,7 @@ export function makeSession() {
     const now = links();
     if (recodeItems(items, now) !== items) save(all => recodeItems(all, now));
     // So does a price: the later one stays.
-    const all = late ? [...kept.values()].flat() : [];
+    const all = late ? everything() : [];
     if (correctItems(items, all) !== items) save(list => correctItems(list, all));
   };
   /** After a reading, proposes something for these articles, then again with what the records say. @param {(item: Item) => boolean} which */
@@ -187,7 +201,9 @@ export function makeSession() {
     void keepResults(query, [shown]);
     for (const { ean, name } of shown.result.items) codes?.add(ean || ` ${name}`);
     const now = links();
-    settle(making(key), all => observeItems(all, shown.store, shown.result, undefined, now)); enrich([shown], key); tell();
+    // An article whose product shares a number with what came may have to be proposed another one.
+    const numbers = new Set(shown.result.items.map(offer => referenceId(shown.store.brand, offer))), searched = making(key);
+    settle(item => searched(item) || item.references.some(({ id }) => shopOwn(id) && numbers.has(id)), all => observeItems(all, shown.store, shown.result, undefined, now)); enrich([shown], key); tell();
   };
 
   const steps = stepsView(() => { /** @type {HTMLElement | null} */ (document.querySelector('main h1:not([hidden])'))?.focus({ preventScroll: true }); });
@@ -328,6 +344,11 @@ export function makeSession() {
     change(change) {
       const before = new Map(items.map(item => [item.id, item]));
       save(change);
+      // What was remembered of a product may be older than what is kept: its price is the same now as when the page opens again.
+      const touched = new Set(items.filter(item => item.references !== before.get(item.id)?.references).map(({ id }) => id)), all = everything();
+      /** @param {readonly Item[]} list */
+      const corrected = list => list.map(item => (touched.has(item.id) ? correctItems([item], all)[0] ?? item : item));
+      if (corrected(items).some((item, at) => item !== items[at])) save(corrected);
       refusal = '';
       // What is searched for an article changed, or the visitor has no choice of their own any more: it is proposed something.
       const ids = new Set(items.filter(item => { const old = before.get(item.id); return !old || JSON.stringify([old.name, old.words]) !== JSON.stringify([item.name, item.words]) || (old.chosen && !item.chosen); }).map(({ id }) => id));
@@ -358,14 +379,14 @@ export function makeSession() {
         tell();
         // A store that was read before counts at once.
         void recall().then(() => {
-          offer(item => itemResults(item, stores, kept, links()).shown.some(({ store }) => !former.has(storeId(store))));
+          offer(item => resultsOf(item).shown.some(({ store }) => !former.has(storeId(store))));
           tell();
         });
       }
       return saved;
     },
     /** What the stores showed for an article, or for a look at some words. @param {Item} item */
-    results: item => itemResults(item, stores, kept, links()),
+    results: item => resultsOf(item),
     /** How many searches are still to make today. @param {readonly Item[]} [list] */
     todo: (list = items) => searchCount(toSearch(list, stores, kept, 10)),
     /** Asks the stores for the prices of these articles, all by default. Nothing is asked twice in a day.

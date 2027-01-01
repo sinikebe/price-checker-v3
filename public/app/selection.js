@@ -62,18 +62,23 @@ const written = text => text.normalize('NFC').toLowerCase().replace(/œ/g, 'oe')
 /** @param {{name: string}} product */
 const nameOf = ({ name }) => written(name.slice(0, COMPARED_NAME));
 
-/** What a package holds, so that « 1 kg » is « 1 000 g ». Empty when its text does not say it for certain. @param {{quantity: string}} product */
+/** What a package holds, by weight or volume and by pieces: each is null when its text does not say it for certain.
+ * @param {{quantity: string}} product */
 function packed({ quantity }) {
-  const text = quantity.slice(0, COMPARED_QUANTITY), amount = readAmount(text), pieces = amount ? null : readPieces(text);
-  return amount ? `${amount.milli / 1000} ${amount.unit}` : pieces ? `${pieces} piece` : '';
+  const text = quantity.slice(0, COMPARED_QUANTITY), amount = readAmount(text);
+  return { amount: amount && `${amount.milli / 1000} ${amount.unit}`, pieces: readPieces(text) };
 }
 
 /** What tells a product from all the others. A number that a shop gives itself may name two products in two stores of one
- * retailer: the name and what a package holds have to be the same too, or a price would be counted for another product. What is not
- * sure, such as a content that one of them does not state, keeps them apart. Every other number is enough.
+ * retailer: the name and what a package holds have to be the same too, or a price would be counted for another product. « 1 kg »
+ * is « 1 000 g », but « 4 x 125 g » is not « 2 x 250 g »: pieces may be wanted. What is not sure, such as a content that one of
+ * them does not state, keeps them apart. Every other number is enough.
  * @param {{id: string, name: string, quantity: string}} product `id` is from `referenceId`. */
-export const keyOf = product => (!shopOwn(product.id) ? product.id
-  : [product.id, nameOf(product), packed(product) || written(product.quantity.slice(0, COMPARED_QUANTITY))].join(' | '));
+export function keyOf(product) {
+  if (!shopOwn(product.id)) return product.id;
+  const { amount, pieces } = packed(product);
+  return [product.id, nameOf(product), amount ? `${amount} ${pieces ?? ''}` : written(product.quantity.slice(0, COMPARED_QUANTITY))].join(' | ');
+}
 
 /** Whether two products of one number, whose keys differ, may still be one: an accent or a content that only one of them writes.
  * @param {{name: string, quantity: string}} a @param {{name: string, quantity: string}} b */
@@ -81,25 +86,37 @@ function alike(a, b) {
   const one = packed(a), other = packed(b), words = nameOf(a).split(' '), others = nameOf(b).split(' ');
   /** @param {string} word @param {string} next */
   const same = (word, next) => word === next || (normalize(word) === normalize(next) && (word === normalize(word) || next === normalize(next)));
-  return (!one || !other || one === other) && words.length === others.length && words.every((word, at) => same(word, others[at]));
+  return (!one.amount || !other.amount || one.amount === other.amount) && (!one.pieces || !other.pieces || one.pieces === other.pieces)
+    && words.length === others.length && words.every((word, at) => same(word, others[at]));
 }
 
-/** The offers of a number that the same store gave for certain to another product since: a price of the past. A date to come is a
- * clock that was wrong. @param {readonly Shown[]} shown One entry for each store. @param {number} now @returns {Set<Offer>} */
-export function superseded(shown, now) {
+/** The keys of the offers, which never change: they are asked for again with each answer of a store. @type {WeakMap<Offer, string>} */
+const keys = new WeakMap();
+
+/** The offers of a number that the same store gave for certain to another product since: prices of the past. They are neither shown,
+ * proposed nor ticked. A date to come is a clock that was wrong.
+ * @param {readonly Shown[]} shown All the results to look at, several for a store. @param {number} [now] @returns {Set<Offer>} */
+export function superseded(shown, now = Date.now()) {
+  /** By store, destination and number. @type {Map<string, {offer: Offer, key: string, at: string}[]>} */
+  const numbers = new Map();
+  for (const { store, result } of shown) {
+    const place = `${storeId(store)} ${areaOf(store)} `;
+    for (const offer of result.items) {
+      if (offer.reference || !offer.ean || !ownNumber(offer.ean)) continue;
+      const id = referenceId(store.brand, offer), key = keys.get(offer) ?? keyOf({ ...offer, id }), all = numbers.get(place + id) ?? [];
+      keys.set(offer, key);
+      all.push({ offer, key, at: offer.at ?? result.observedAt });
+      numbers.set(place + id, all);
+    }
+  }
   /** @type {Set<Offer>} */
   const gone = new Set();
-  for (const { store, result } of shown) {
-    /** @type {Map<string, {offer: Offer, key: string, at: string}[]>} */
-    const numbers = new Map();
-    for (const offer of result.items) {
-      const id = referenceId(store.brand, offer), all = numbers.get(id) ?? [];
-      if (!shopOwn(id) || offer.reference) continue;
-      all.push({ offer, key: keyOf({ ...offer, id }), at: offer.at ?? result.observedAt });
-      numbers.set(id, all);
-    }
-    for (const all of numbers.values()) for (const one of all)
-      if (all.some(other => other.at > one.at && Date.parse(other.at) <= now && other.key !== one.key && !alike(one.offer, other.offer))) gone.add(one.offer);
+  for (const all of numbers.values()) {
+    /** Each product of the number, when it was shown last. @type {Map<string, {offer: Offer, at: string}>} */
+    const last = new Map();
+    for (const { offer, key, at } of all) if (Date.parse(at) <= now && !(at <= (last.get(key)?.at ?? ''))) last.set(key, { offer, at });
+    if (last.size > 1) for (const { offer, key, at } of all)
+      if ([...last].some(([other, known]) => other !== key && known.at > at && !alike(offer, known.offer))) gone.add(offer);
   }
   return gone;
 }
