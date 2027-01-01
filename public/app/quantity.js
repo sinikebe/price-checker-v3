@@ -101,8 +101,9 @@ export function readPacks(raw) {
   const one = text.match(SINGLE), many = text.match(MULTIPLIED) ?? text.match(PACKS_OF), after = text.match(TIMES_AFTER);
   const found = one ? amount(one[1] ?? '', one[2] ?? '') : many ? times(amount(many[2] ?? '', many[3] ?? ''), many[1] ?? '')
     : after ? times(amount(after[1] ?? '', after[2] ?? ''), after[3] ?? '') : null;
+  const count = one ? 1 : Number(many ? many[1] : after?.[3]);
   // Bags to fill: "50 sachets de 1 l", and "30 l x 20" may be some too.
-  return found && !(found.unit === 'ml' && !one && (after || BAG.test(text))) ? { ...found, about, count: one ? 1 : Number((many ?? after)?.[many ? 1 : 3]) } : null;
+  return found && !(found.unit === 'ml' && !one && (after || BAG.test(text))) ? { ...found, about, count } : null;
 }
 
 /** What `readPacks` says, whatever the packages. @param {string} raw @returns {{unit: Unit, milli: number, about: boolean} | null} */
