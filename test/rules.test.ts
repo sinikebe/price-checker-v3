@@ -24,6 +24,7 @@ describe('a banned word', () => {
     // « sans » counts for what it stands before, not for what follows.
     for (const [word, name] of [['porc', 'Saucisson sans nitrite de porc'], ['canard', 'Terrine sans conservateur de canard'], ['poulet', 'Bouillon sans gluten de poulet']] as const) expect(out(word, name), `${word}: ${name}`).toBe(true);
     expect(out('sucre', 'Biscuit sans huile de palme ni sucre')).toBe(false);
+    expect(out('Pellegrino', 'San Pellegrino eau gazeuse')).toBe(true);
     expect(out('sans sucre', 'Yaourt sans sucre')).toBe(true);
     expect(out('sucre', 'Yaourt au sucre, sans colorant')).toBe(true);
   });

@@ -4,8 +4,8 @@
  * be tested on its own. */
 import { searchKey } from './price-cache.js';
 import { readNeed } from './quantity.js';
-import { judge, readRules } from './rules.js';
-import { MAX_REFERENCES, bothNumbers, correct, keyOf, observe, readReferences, recode, referenceId, shopOwn } from './selection.js';
+import { judge, readRules, stricter } from './rules.js';
+import { MAX_REFERENCES, bothNumbers, correct, eanOfId, keyOf, observe, readReferences, recode, referenceId, shopOwn } from './selection.js';
 import { record, text } from './stores.js';
 
 /** @typedef {import('./selection.js').Reference} Reference */
@@ -154,15 +154,16 @@ export function setNeed(items, id, need) {
   });
 }
 
-/** The list with what the visitor asks of the products of an item, or without anything asked. What the site proposed goes away at once when its
- * name has a banned word: nothing else may be known of it here. @param {readonly Item[]} items @param {string} id
- * @param {Rules} rules @returns {readonly Item[]} */
-export function setRules(items, id, rules) {
+/** The list with what the visitor asks of the products of an item, or without anything asked. What the site proposed goes away at once when
+ * it does not suit, or when nobody knows whether it suits what is asked from now on: this device may not have what the stores showed, to propose
+ * something else. @param {readonly Item[]} items @param {string} id @param {Rules} rules @param {import('./match.js').Facts} [facts] @returns {readonly Item[]} */
+export function setRules(items, id, rules, facts) {
   const wanted = readRules(rules);
   return changed(items, id, item => {
     if (JSON.stringify(wanted) === JSON.stringify(item.rules)) return item;
     const { rules: _, ...rest } = item;
-    const says = judge(wanted), references = item.chosen ? item.references : item.references.filter(one => says([one], undefined) !== 'out');
+    const says = judge(wanted), more = judge(stricter(wanted, item.rules));
+    const references = item.chosen ? item.references : item.references.filter(one => { const answer = facts?.(eanOfId(one.id)); return says([one], answer) !== 'out' && more([one], answer) === 'fits'; });
     return { ...rest, ...(wanted && { rules: wanted }), references: references.length === item.references.length ? item.references : references };
   });
 }

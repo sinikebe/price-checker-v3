@@ -389,6 +389,13 @@ describe('what the visitor asks besides', () => {
     expect(order('price')[0]).toBe('Yaourt');
     expect(first({ sort: ['price'] }, shown)[0]![0]).toBe('Yaourt');
   });
+  it('proposes the first product on screen when two units are in the order', () => {
+    const shown = [show(u, kg('Yaourt nature', 1, 2), kg('Yaourt brassé', 1.5, 3), offer('Yaourt entier', { price: 4, unit_price_label: '1 € la pièce' }))];
+    const facts = told({ 'Yaourt nature': {}, 'Yaourt brassé': {}, 'Yaourt entier': {} }), rules: Rules = { sort: ['unit', 'unit:piece'] };
+    expect(names(sorted({ name: 'yaourt', words: [], rules }, shown, facts).main)[0]).toBe('Yaourt nature');
+    expect(first(rules, shown, facts).map(([name]) => name)).toEqual(['Yaourt nature']);
+    expect(first({ sort: ['unit:piece', 'unit'] }, shown, facts).map(([name]) => name)).toEqual(['Yaourt entier']);
+  });
   it('proposes for each store the first one of its own, with the price of that store alone', () => {
     const both = { ean: ean('Yaourt nature') }, facts = told({ 'Yaourt nature': { nutriscore: 'b' }, 'Yaourt brassé': { nutriscore: 'a' }, 'Yaourt entier': { nutriscore: 'b' } });
     // The store that has the better one has the other too, for less: that is not what it is asked for there.

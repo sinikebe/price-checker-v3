@@ -166,7 +166,7 @@ function answerOf(product, facts) { const ean = eanOf(product); return facts ? (
 
 /**
  * @param {Wanted} item @param {readonly Shown[]} shown @param {Facts} [facts]
- * @returns {{main: Product[], more: Product[], away: Product[], out: Product[], unit: Unit | null, units: Unit[], unknown: Set<Product>, safe: Set<Product>,
+ * @returns {{main: Product[], more: Product[], away: Product[], out: Product[], unit: Unit | null, usual: Unit | null, units: Unit[], unknown: Set<Product>, safe: Set<Product>,
  *   split: boolean}} `safe` are the products that may be proposed; `split` says that the records tell more of the products they compare
  * apart than together.
  */
@@ -222,7 +222,7 @@ function sort(item, shown, facts) {
     const known = new Map([...main, ...more].map(product => [product, measures(product.sales, answerOf(product, facts))])), compare = comparing(sort, usual);
     for (const group of [main, more]) group.sort((a, b) => compare(/** @type {import('./rules.js').Measures} */ (known.get(a)), /** @type {import('./rules.js').Measures} */ (known.get(b))));
   }
-  return { main, more, away: found.filter(({ sure }) => !sure).map(({ product }) => product), out, unit: sortUnit(item.rules, usual),
+  return { main, more, away: found.filter(({ sure }) => !sure).map(({ product }) => product), out, unit: sortUnit(item.rules, usual), usual,
     units: byUnitPrice([...main, ...more]).units, unknown, safe, split: like.filter(one => other.has(one)).length * 2 > like.length };
 }
 
@@ -263,11 +263,11 @@ function worth({ offer }, unit) {
  * @param {number} [now] @returns {{references: Reference[], doubt: boolean, count: number}}
  */
 export function proposal(item, shown, facts, now = Date.now()) {
-  const { main, unit, safe, split } = sort(item, shown, facts), count = main.length, order = item.rules?.sort;
+  const { main, unit, usual, safe, split } = sort(item, shown, facts), count = main.length, order = item.rules?.sort;
   if (!safe.size || split) return { references: [], doubt: true, count };
   /** `by` is null without a price to compare, `measured` is for the order that the visitor asked for.
    * @typedef {{sale: Sale, by: number | null, id: string, key: string, measured: import('./rules.js').Measures}} Candidate */
-  const compare = comparing(order ?? [], unit), known = placeable(order ?? [], unit);
+  const compare = comparing(order ?? [], usual), known = placeable(order ?? [], usual);
   /** The one that costs the least for a unit, then to pay, then a fixed rule: the order of the stores never decides.
    * @param {Candidate} a @param {Candidate} b */
   const cheaper = (a, b) => compare(a.measured, b.measured) || (a.by ?? 0) - (b.by ?? 0) || (a.sale.offer.price ?? 0) - (b.sale.offer.price ?? 0) || (a.key < b.key ? -1 : Number(a.key > b.key));

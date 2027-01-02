@@ -29,8 +29,8 @@ export function wordsOf(text, digits) {
 /** @param {Word} a @param {Word} b */
 export const same = (a, b) => a.fold === b.fold && (a.own === b.own || a.own === a.fold || b.own === b.fold);
 
-/** « sans », as words are compared: without its last letter, like a plural. */
-const WITHOUT = 'san';
+/** « sans », as words are compared: without its last letter, like a plural. « San Pellegrino » had none to lose. @param {Word | undefined} word */
+const isWithout = word => word?.fold === 'san' && word.many;
 /** What « sans » takes with what it is made of: « sans huile de palme », « sans sirop de glucose ». Not any word: a « terrine sans conservateur de
  * canard » is duck. */
 const OF = new Set(['huile', 'graisse', 'matiere', 'sirop', 'farine', 'trace', 'proteine', 'gelatine']);
@@ -48,7 +48,7 @@ export function banning(banned) {
     const without = at => {
       // « sans sel ni sucre ».
       for (let tie = words[at - 1]?.fold; tie === 'ni' || ((tie === 'de' || tie === 'd') && OF.has(words[at - 2]?.fold ?? '')); tie = words[at - 1]?.fold) at -= 2;
-      return words[at - 1]?.fold === WITHOUT;
+      return isWithout(words[at - 1]);
     };
     return looked.some(wanted => words.some((_, at) => wanted.every((word, i) => { const one = words[at + i]; return !!one && same(one, word); }) && !without(at)));
   };

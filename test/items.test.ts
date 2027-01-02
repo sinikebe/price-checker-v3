@@ -100,8 +100,19 @@ describe('what is asked of the products of an item', () => {
   it('takes away at once what was proposed and has a banned word, not what was ticked', () => {
     const quail = { ...reference('ean:1'), name: 'Œufs de caille' }, hen = { ...reference('ean:2'), name: 'Œufs frais' }, proposed = propose(list('Œufs'), 'id-0', [quail, hen]);
     expect(setRules(proposed, 'id-0', { banned: ['caille'] })[0]!.references).toEqual([hen]);
-    expect(setRules(proposed, 'id-0', { made: ['bio'] })[0]!.references).toBe(proposed[0]!.references);
     expect(setRules(choose(proposed, 'id-0', [quail]), 'id-0', { banned: ['caille'] })[0]!.references).toEqual([quail]);
+  });
+  it('takes away what was proposed when nobody knows if it suits what is asked from now on, until something else is', () => {
+    const bare = reference('auchan:C1'), coded = reference(`ean:0${A}`), proposed = propose(list('Yaourt'), 'id-0', [bare, coded]);
+    const facts = (code: string) => (code === A ? { nutriscore: null, nova: null, ecoscore: null, categories: [], labels: [], sugar: 4 } : 'unusable' as const);
+    const kept = (items: List) => items[0]!.references.map(({ id }) => id);
+    expect(kept(setRules(proposed, 'id-0', { most: { sugar: 5 } }))).toEqual([]);
+    const limited = setRules(proposed, 'id-0', { most: { sugar: 5 } }, facts);
+    expect(kept(limited)).toEqual([coded.id]);
+    expect(kept(setRules(limited, 'id-0', { most: { sugar: 3 } }, facts))).toEqual([]);
+    // It suited already: a word, an order or a looser limit asks nothing more of it.
+    for (const rules of [{ most: { sugar: 5 }, banned: ['caille'] }, { most: { sugar: 5 }, sort: ['price' as const] }, { most: { sugar: 9 } }, {}]) expect(kept(setRules(limited, 'id-0', rules))).toEqual([coded.id]);
+    expect(kept(setRules(choose(proposed, 'id-0', [bare]), 'id-0', { most: { sugar: 5 } }, facts))).toEqual([bare.id]);
   });
   it('leaves out of the searches a name that is only a label, once there is a word', () => {
     const only = setRules(list('Goûter', 'Lait'), 'id-0', { unnamed: true }), words = addWord(only, 'id-0', 'madeleines');

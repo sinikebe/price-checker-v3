@@ -11,7 +11,7 @@ import { proposal } from './match.js';
 import { offCounts, offReader, offSummary } from './off.js';
 import { searchKey, shopKey } from './price-cache.js';
 import { judge } from './rules.js';
-import { codeLinks, superseded } from './selection.js';
+import { codeLinks, eanOfId, superseded } from './selection.js';
 import { stopLabel } from './steps.js';
 import { guidanceMode, stepsView } from './steps-view.js';
 import { STORAGE_KEY, parseSelection, storeId } from './stores.js';
@@ -147,7 +147,7 @@ export function makeSession() {
   };
   /** Whether one of these products is not what the visitor asks for, by what is known here.
    * @param {Item['rules']} rules @param {Item['references']} references */
-  const unfit = (rules, references) => { const says = judge(rules); return references.some(one => says([one], facts(one.id.replace(/^ean:(?:0{6}(?=\d{8}$)|0(?=\d{13}$))/, ''))) === 'out'); };
+  const unfit = (rules, references) => { const says = judge(rules); return references.some(one => says([one], facts(eanOfId(one.id))) === 'out'); };
   /** Whether what the stores showed here for an article is as recent as the prices of these products. @param {Item} item @param {Item['references']} references */
   const upToDate = (item, references) => {
     const read = new Map(resultsOf(item).shown.map(({ store, result }) => [storeId(store), Date.parse(result.observedAt)]));

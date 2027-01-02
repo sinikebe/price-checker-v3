@@ -68,7 +68,7 @@ const among = (values, known) => (Array.isArray(values) ? [...new Set(values)].f
  * left out alone. @param {unknown} value @returns {Rules | undefined} */
 export function readRules(value) {
   if (!record(value)) return undefined;
-  const banned = bannedWords(Array.isArray(value.banned) ? value.banned : []), made = MADES.filter(one => among(value.made, MADES).includes(one)), sort = among(value.sort, SORTS);
+  const banned = bannedWords(Array.isArray(value.banned) ? value.banned : []), asked = among(value.made, MADES), made = MADES.filter(one => asked.includes(one)), sort = among(value.sort, SORTS);
   const score = SCORES.find(one => one === value.score), given = record(value.most) ? value.most : {};
   const most = Object.fromEntries(MOSTS.flatMap(key => { const grams = given[key]; return typeof grams === 'number' && grams >= 0 && grams <= 100 ? [[key, grams]] : []; }));
   const rules = { ...(value.unnamed === true && { unnamed: /** @type {const} */ (true) }), ...(banned.length && { banned }), ...(made.length && { made }), ...(score && { score }),
@@ -94,6 +94,13 @@ export function judge(rules) {
     }
     return told.includes(false) ? 'out' : told.includes(undefined) ? 'unknown' : 'fits';
   };
+}
+
+/** What these rules ask of the composition that the former ones did not: what suited those may not suit these. @param {Rules | undefined} rules
+ * @param {Rules | undefined} former @returns {Rules} */
+export function stricter({ made = [], score, most = {} } = {}, { made: madeOf = [], score: scoreOf, most: mostOf = {} } = {}) {
+  return { made: made.filter(one => !madeOf.includes(one)), ...(score && (!scoreOf || score < scoreOf) && { score }),
+    most: Object.fromEntries(MOSTS.flatMap(key => { const limit = most[key]; return limit !== undefined && limit < (mostOf[key] ?? Infinity) ? [[key, limit]] : []; })) };
 }
 
 /** What a product is sorted by: null for what is not known. @typedef {{units: ReadonlyMap<Unit, number>, price: number | null, score: string | null, sugar: number | null}} Measures */

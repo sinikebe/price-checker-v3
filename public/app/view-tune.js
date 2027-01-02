@@ -40,7 +40,7 @@ function make(session) {
   let options = {};
   const current = () => session.items.find(item => item.id === id);
   /** @param {Partial<Rules>} more What changes, the rest stays. */
-  const rule = more => { const item = current(); if (item) session.change(items => setRules(items, id, { ...item.rules, ...more })); };
+  const rule = more => { const item = current(); if (item) session.change(items => setRules(items, id, { ...item.rules, ...more }, session.facts)); };
 
   /** @param {string} title @param {...HTMLElement} parts */
   const section = (title, ...parts) => { const head = el('h3', { textContent: title }), node = el('section', {}, head, ...parts); head.id = `tune-${++heads}`; node.setAttribute('aria-labelledby', head.id); return node; };

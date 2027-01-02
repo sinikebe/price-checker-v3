@@ -91,7 +91,8 @@ reste consultable.
 **L’ordre demandé** remplace celui du prix au kilo, dans les évidents et dans les moins sûrs. Ce qui n’est pas connu passe en dernier. Le
 site propose alors le premier produit sûr de chaque magasin dans cet ordre, et ce produit n’y est compté que pour les magasins où il vient en premier.
 
-**Bannir un mot** retire aussitôt ce que le site proposait avec ce mot, même quand l’appareil n’a pas les résultats de la recherche.
+**Un nouveau réglage** retire aussitôt ce que le site proposait s’il ne convient plus, ou si rien ne dit qu’il convient encore, même quand
+l’appareil n’a pas les résultats de la recherche. Un nouvel ordre seul, lui, attend alors la prochaine recherche.
 
 ## Ce que le site propose
 
