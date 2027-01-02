@@ -338,6 +338,10 @@ describe('the local list after the server said what the shared one is', () => {
     // Something else is heard before it is sent: it stays.
     const moved = applied(first, [{ op: 'set', id: 'id-0', fields: { taken: today } }]);
     expect(merge(searched, first, moved)[0]!.references).toEqual(searched[0]!.references);
+    // A store taken out at the same time is no change of this device's own.
+    expect(merge(other, first, remote, { stores: [u] })[0]!.references.map(each => each.prices.filter(mine => mine.store === storeId(u)).length)).toEqual([1, 0]);
+    const better = propose(start, 'id-0', [reference('ean:3', { prices: [seen(u, 3, later)] })]), found = applied(first, changesOf(first, share(better, first, [u])));
+    expect(merge(other, first, found, { stores: [u] })[0]!.references.map(each => each.id)).toEqual(['ean:3']);
     // What was ticked is followed in every store.
     const ticked = choose(start, 'id-0', start[0]!.references), known = share(ticked);
     expect(merge(ticked, known, applied(known, changesOf(known, share(choose(ticked, 'id-0', searched[0]!.references), known))))[0]!.references[0]!.prices).toHaveLength(2);

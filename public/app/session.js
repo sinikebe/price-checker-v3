@@ -10,6 +10,7 @@ import { leftToRead, readLabel, searchList, stepText } from './list-search.js';
 import { proposal } from './match.js';
 import { offCounts, offReader, offSummary } from './off.js';
 import { searchKey, shopKey } from './price-cache.js';
+import { judge } from './rules.js';
 import { codeLinks, superseded } from './selection.js';
 import { stopLabel } from './steps.js';
 import { guidanceMode, stepsView } from './steps-view.js';
@@ -144,6 +145,14 @@ export function makeSession() {
     const ids = new Set(proposed.filter(([, references]) => references.length).map(([id]) => id));
     save(all => followed(proposed.reduce((list, [id, references]) => propose(list, id, references), first(all)), ids));
   };
+  /** Whether one of these products is not what the visitor asks for, by what is known here.
+   * @param {Item['rules']} rules @param {Item['references']} references */
+  const unfit = (rules, references) => { const says = judge(rules); return references.some(one => says([one], facts(one.id.replace(/^ean:(?:0{6}(?=\d{8}$)|0(?=\d{13}$))/, ''))) === 'out'); };
+  /** Whether what the stores showed here for an article is as recent as the prices of these products. @param {Item} item @param {Item['references']} references */
+  const upToDate = (item, references) => {
+    const read = new Map(resultsOf(item).shown.map(({ store, result }) => [storeId(store), Date.parse(result.observedAt)]));
+    return references.every(({ prices }) => prices.every(({ store, at }) => (read.get(store) ?? 0) >= Date.parse(at)));
+  };
   /** @param {string} key @returns {(item: Item) => boolean} Whether an article makes this search. */
   const making = key => item => itemSearches(item).some(query => searchKey(query) === key);
 
@@ -155,12 +164,12 @@ export function makeSession() {
   const enrich = (shown, key) => {
     const wanting = reader.wanting(shown.flatMap(({ result }) => result.items.map(offer => offer.ean)));
     // Records already asked for, by a view that proposes nothing: this search waits for them too.
-    if (key !== undefined && (wanting.length || looking)) awaited.add(key);
-    if (!wanting.length) return;
+    if (!wanting.length) { if (key !== undefined && looking) awaited.add(key); return; }
     looking++;
     void reader.lookup(wanting).then(answer => {
       records = answer; lookups++; looking--;
-      const keys = [...awaited];
+      // Those that wait are proposed something once, when nothing is asked for any more: a long search has many lookups.
+      const keys = [...(key === undefined ? [] : [key]), ...(looking ? [] : awaited)];
       if (!looking) awaited.clear();
       if (keys.length && answer === 'ready') settle(item => keys.some(key => making(key)(item)));
       count(); tell();
@@ -383,10 +392,11 @@ export function makeSession() {
       if (known && chosen(known)) try { localStorage.setItem(STORAGE_KEY, JSON.stringify(known)); } catch { refused = true; }
       tell();
       const bare = new Set(items.filter(item => !before.has(item.id) && !item.references.length).map(({ id }) => id));
-      // Who asked for something else of the products may not have what the stores showed: this page then finds what suits, if it has it.
-      const asked = new Set(items.filter(({ id, chosen, rules, references }) => {
-        const old = before.get(id), names = (/** @type {typeof references} */ all) => JSON.stringify(all.map(one => one.id));
-        return !!old && !chosen && JSON.stringify(rules) !== JSON.stringify(old.rules) && (!references.length || names(references) === names(old.references));
+      // Who asked for something else of the products may not know that one does not suit: this page then finds another, if it knows more. Never
+      // from prices older than those that came.
+      const asked = new Set(items.filter(item => {
+        const { id, chosen, rules, references } = item, old = before.get(id);
+        return !!old && !chosen && JSON.stringify(rules) !== JSON.stringify(old.rules) && (!references.length || unfit(rules, references)) && upToDate(item, [...references, ...old.references]);
       }).map(({ id }) => id));
       if (asked.size) offer(item => asked.has(item.id));
       if (bare.size) void recall().then(() => { offer(item => bare.has(item.id) && !item.references.length); tell(); });

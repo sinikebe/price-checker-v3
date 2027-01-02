@@ -20,7 +20,7 @@ describe('a banned word', () => {
     expect(judge({ banned: ['caille'] })([{ name: 'Œufs x12', brand: '' }, { name: 'Œufs de caille', brand: '' }], undefined)).toBe('out');
   });
   it('does not count after « sans », unless « sans » is banned with it', () => {
-    for (const [word, name] of [['sucre', 'Yaourt sans sucre'], ['sucre', 'Compote sans sucres ajoutés'], ['sucre', 'Biscuit sans sel ni sucre'], ['palme', 'Pâte à tartiner sans huile de palme']] as const) expect(out(word, name), `${word}: ${name}`).toBe(false);
+    for (const [word, name] of [['sucre', 'Yaourt sans sucre'], ['sucre', 'Compote sans sucres ajoutés'], ['sucre', 'Biscuit sans sel ni sucre'], ['palme', 'Pâte à tartiner sans huile de palme'], ['porc', 'Bonbons sans gélatine de porc']] as const) expect(out(word, name), `${word}: ${name}`).toBe(false);
     // « sans » counts for what it stands before, not for what follows.
     for (const [word, name] of [['porc', 'Saucisson sans nitrite de porc'], ['canard', 'Terrine sans conservateur de canard'], ['poulet', 'Bouillon sans gluten de poulet']] as const) expect(out(word, name), `${word}: ${name}`).toBe(true);
     expect(out('sucre', 'Biscuit sans huile de palme ni sucre')).toBe(false);

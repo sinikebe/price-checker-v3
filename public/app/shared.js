@@ -335,10 +335,11 @@ export function received(items, { base, sent, remote, mine, stores = [], now: to
     for (const field of FIELDS) if (field !== 'pos' && field !== 'picks' && own(each => each[field])) one[field] = was[field];
     // A device that searches proposes while somebody chooses: the choice stays.
     const proposed = !was.picks?.chosen && !old?.picks?.chosen && !!now.picks?.chosen;
-    // In an order of the visitor's own, which store each product is proposed for is part of what the last change wins.
+    // In an order of the visitor's own, which store each product is proposed for is part of what the last change wins. A store that was
+    // taken out moves no product.
     const ordered = inOwnOrder({ rules: one.rules, picks: was.picks }) && inOwnOrder({ rules: one.rules, picks: now.picks });
     /** @param {SharedItem} each */
-    const placing = each => (ordered ? [products(each.picks), each.picks?.list.map(({ prices }) => prices.map(({ store }) => store))] : products(each.picks));
+    const placing = each => (ordered ? [products(each.picks), each.picks?.list.map(({ prices }) => prices.flatMap(({ store }) => (areas.has(store) ? [store] : [])))] : products(each.picks));
     const side = own(placing) && !proposed ? full : now, kept = side.picks;
     /** The prices that one side has for a product, and not for another one of the same number. @param {SharedItem} side @param {Pick} each */
     const pricesOf = (side, each) => side.picks?.list.find(other => other.id === each.id && keyOf(other) === keyOf(each))?.prices ?? [];

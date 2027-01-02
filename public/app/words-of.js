@@ -33,7 +33,7 @@ export const same = (a, b) => a.fold === b.fold && (a.own === b.own || a.own ===
 const WITHOUT = 'san';
 /** What « sans » takes with what it is made of: « sans huile de palme », « sans sirop de glucose ». Not any word: a « terrine sans conservateur de
  * canard » is duck. */
-const OF = new Set(['huile', 'graisse', 'matiere', 'sirop', 'farine', 'trace']);
+const OF = new Set(['huile', 'graisse', 'matiere', 'sirop', 'farine', 'trace', 'proteine', 'gelatine']);
 /**
  * Finds these words in a name, the words of one next to each other. « sans sucre » has no sugar: what a name says is not there
  * does not count, unless « sans » was written too. Accents count when both sides have them, like everywhere.
