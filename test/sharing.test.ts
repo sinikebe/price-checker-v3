@@ -1247,8 +1247,8 @@ describe('keeping the connection', () => {
     expect(b.items.filter(item => item.id.startsWith('a'))).toHaveLength(60);
     expect([a.sharing.state, b.sharing.state]).toEqual(['synced', 'synced']);
     // The server refuses: the device says so, and asks again when something was taken out.
-    w.hub.only.items = [...w.hub.only.items, { id: 'x', pos: 1000, name: 'Un de trop ailleurs', words: [], need: null, picks: null, taken: null }].slice(1);
-    w.hub.only.items.push({ id: 'y', pos: 1001, name: 'Encore un', words: [], need: null, picks: null, taken: null });
+    w.hub.only.items = [...w.hub.only.items, { id: 'x', pos: 1000, name: 'Un de trop ailleurs', words: [], need: null, rules: null, picks: null, taken: null }].slice(1);
+    w.hub.only.items.push({ id: 'y', pos: 1001, name: 'Encore un', words: [], need: null, rules: null, picks: null, taken: null });
     b.edit(all => renameItem(all, 'a5', 'Renommé'));
     await w.advance(1000);
     expect(w.hub.only.items).toHaveLength(101);

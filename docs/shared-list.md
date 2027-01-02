@@ -12,7 +12,7 @@ pris arrivent chez les autres en direct. L’issue de départ est la [#42](https
 
 ## Ce qui est partagé
 
-- **Partagé :** les articles (nom, autres mots, quantité, place), les produits retenus, choisis ou proposés par le site (nom, marque,
+- **Partagé :** les articles (nom, autres mots, quantité, [réglages](shopping-list.md#personnaliser), place), les produits retenus, choisis ou proposés par le site (nom, marque,
   emballage, dix au plus par article), leur dernier prix dans chaque magasin choisi avec sa date et le lien vers la page du produit,
   les magasins choisis (nom et adresse, ou commune livrée), et ce qui est pris.
 - **Jamais partagé :** l’adresse ou la commune tapée pour chercher les magasins, ni la distance de chacun, qui pourraient dire où l’on
@@ -92,7 +92,8 @@ le nombre d’articles touchés. L’objet dort entre deux messages, sans couper
 - Deux articles du même nom sont réunis pour tous : si quelqu’un renomme le second au même moment, sans connexion, ce changement est
   perdu.
 - Hors connexion, un article ajouté à une liste qui atteint 100 articles chez les autres n’y entre pas, et disparaît ici.
-- Une page gardée hors ligne d’une version précédente ne comprend pas le lien avant sa mise à jour.
+- Une page gardée hors ligne d’une version précédente ne comprend pas le lien avant sa mise à jour. Une page d’avant les réglages d’un article
+  les ignore sans les effacer.
 - Une fois une version avec les objets durables en production, Cloudflare ne permet pas de revenir à une version d’avant par un
   simple retour arrière : il faut déployer une correction.
 - Un prix de livraison dit pour quelle commune il vaut. Celui d’une autre commune que celle du magasin partagé n’est ni envoyé, ni gardé.

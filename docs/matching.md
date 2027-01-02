@@ -67,10 +67,33 @@ Une fiche ne rend jamais un produit évident. Elle peut seulement en écarter un
 Les fiches arrivent après les résultats. Tant qu’elles ne sont pas là, seuls les noms comptent ; quand elles arrivent, ce que
 le site propose est refait, et peut changer.
 
+## Ce que demande le visiteur
+
+Les [réglages d’un article](shopping-list.md#personnaliser) passent avant tout le reste (`judge` et `comparing`, dans
+`public/app/rules.js`). Ils donnent à chaque produit l’une de trois réponses :
+
+- **Il convient.** Il suit les règles de cette page.
+- **Il est écarté** : il contient un mot banni, ou sa fiche dit qu’il ne convient pas. Il passe dans un groupe replié, « 4 produits écartés
+  par vos réglages », n’est jamais proposé et ne compte pas pour juger les autres.
+- **On ne sait pas** : pas de fiche, ou une fiche qui ne le dit pas. Il passe après les autres avec « composition inconnue », et n’est jamais
+  proposé.
+
+**Un mot banni** est un mot entier, dans le nom ou la marque, lu comme le reste : sans majuscules, accents, ligatures ni pluriel. « caille »
+écarte « œufs de cailles », pas « fromage caillebotte ». Plusieurs mots se suivent : « plein air ». Après « sans », un mot ne compte
+pas : bannir « sucre » garde « sans sucres ajoutés » et « sans sel ni sucre ».
+
+**La composition** vient de la fiche Open Food Facts. Le nom du produit suffit quand il le dit : « bio », « sans gluten », « Label Rouge ».
+Bio, sans gluten, sans lactose, origine protégée, Label Rouge et fabriqué en France se lisent sinon dans les labels de la fiche. Une
+fiche sans le label écarte le produit : du riz que personne n’a étiqueté « sans gluten » est écarté, même s’il n’en contient pas. Il
+reste consultable.
+
+**L’ordre demandé** remplace celui du prix au kilo, dans les évidents et dans les moins sûrs. Ce qui n’est pas connu passe en dernier. Le
+site propose alors le premier produit sûr de chaque magasin dans cet ordre, et ce produit n’y est compté que pour les magasins où il vient en premier.
+
 ## Ce que le site propose
 
 Dans chaque magasin, le site propose **le produit évident et sûr, en vente, qui coûte le moins au kilo, au litre ou à la
-pièce**. À prix au kilo égal, celui qui coûte le moins à payer. Tous les magasins sont comparés dans la même unité.
+pièce**, ou le premier dans [l’ordre demandé](#ce-que-demande-le-visiteur). À prix au kilo égal, celui qui coûte le moins à payer. Tous les magasins sont comparés dans la même unité.
 
 Évident ne suffit pas : « Pommes de terre », « Sel régénérant lave-vaisselle » ou « Lait de toilette » commencent par
 l’article. Un produit évident n’est jamais **sûr** si le mot qui suit l’article en fait un autre aliment : « pommes
@@ -105,7 +128,7 @@ produit sûr n’a pas de proposition ; les autres gardent la leur.
   propose celui qui coûte le moins à l’unité, et l’autre magasin propose son suivant. Sans prix à l’unité pour les comparer, il
   n’en propose aucun. Un même produit que deux magasins n’écrivent pas pareil (marque, contenu ou accents d’un seul côté) compte pour
   deux : rien ne dit que c’est le même.
-- **Avec ses prix.** Un produit proposé est gardé avec le prix de chaque magasin qui le montre. Il compte dans les totaux de
+- **Avec ses prix.** Un produit proposé est gardé avec le prix de chaque magasin qui le montre, ou de ceux où il vient en premier quand le visiteur a choisi l’ordre. Il compte dans les totaux de
   « [Où acheter](where-to-buy.md) », qui le signale : « 2 produits sont proposés par le site. Vérifiez-les. »
 - **Tant que le visiteur n’a rien choisi.** Une proposition est refaite à chaque recherche de l’article. Renommer l’article
   l’efface. Cocher ou décocher un produit en fait un choix : le site ne propose plus. Tout décocher lui rend la main.
@@ -141,7 +164,7 @@ Un doute donne donc une ligne sans prix, jamais un prix douteux.
 - **Quatre listes de mots écrites à la main** : ce qui ne change pas la chose après « de », ce qui en fait un autre aliment, ce
   qui envoie à un autre rayon, et les familles trop larges d’Open Food Facts.
 - **Le moins cher, pas le plus proche.** Pour « lait », le site propose le moins cher au litre parmi les évidents : entier
-  ou écrémé, bio ou non, de n’importe quelle marque. Pour un produit précis, l’écrire ou le cocher.
+  ou écrémé, bio ou non, de n’importe quelle marque. Pour un produit précis, l’écrire, le cocher ou personnaliser l’article.
 - **Le prix au kilo est celui que le magasin écrit.** Faux chez lui, il fausse l’ordre et la proposition.
 - **Une seule unité.** Un magasin qui vend à la pièce ce que les autres vendent au kilo n’a pas de proposition.
 - **Les pluriels simples seulement** : « s » et « x » en fin de mot.

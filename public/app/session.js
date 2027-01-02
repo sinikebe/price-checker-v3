@@ -78,7 +78,7 @@ export function makeSession() {
     });
   };
 
-  const reader = offReader({ downloading: () => { records = 'downloading'; steps.note('Open Food Facts\u00a0: téléchargement des fiches, environ 5\u00a0Mo.'); tell(); } });
+  const reader = offReader({ downloading: () => { records = 'downloading'; steps.note('Open Food Facts\u00a0: téléchargement des fiches, environ 7\u00a0Mo.'); tell(); } });
   /** @param {string} ean */
   const facts = ean => reader.peek(ean);
   /** Grows with each answer kept for a search, and with each lookup of records: what was worked out from them is then out of date.
@@ -113,7 +113,7 @@ export function makeSession() {
     const item = items.find(other => other.id === id);
     if (!item) return undefined;
     pastPrices();
-    const stamp = JSON.stringify([goneTurn, item.name, item.words, stores.map(storeId), itemSearches(item).map(query => turns.get(searchKey(query))), item.references.map(({ numbers }) => numbers), lookups]), before = known.get(id);
+    const stamp = JSON.stringify([goneTurn, item.name, item.words, item.rules, stores.map(storeId), itemSearches(item).map(query => turns.get(searchKey(query))), item.references.map(({ numbers }) => numbers), lookups]), before = known.get(id);
     if (before?.stamp === stamp) return before.found;
     const { searches, shown } = resultsOf(item), { doubt, count } = proposal(item, shown, facts);
     const found = shown.length ? { count, doubt, products: shown.reduce((sum, { result }) => sum + result.items.length, 0), answered: shown.filter(({ read }) => read === searches).length } : undefined;
@@ -358,8 +358,8 @@ export function makeSession() {
       const touched = new Set(items.filter(({ id, references }) => references.length && JSON.stringify(references) !== JSON.stringify(before.get(id)?.references)).map(({ id }) => id));
       if (followed(items, touched) !== items) save(list => followed(list, touched));
       refusal = '';
-      // What is searched for an article changed, or the visitor has no choice of their own any more: it is proposed something.
-      const ids = new Set(items.filter(item => { const old = before.get(item.id); return !old || JSON.stringify([old.name, old.words]) !== JSON.stringify([item.name, item.words]) || (old.chosen && !item.chosen); }).map(({ id }) => id));
+      // What is searched for an article, or asked of its products, changed, or the visitor has no choice of their own any more: it is proposed something.
+      const ids = new Set(items.filter(item => { const old = before.get(item.id); return !old || JSON.stringify([old.name, old.words, old.rules]) !== JSON.stringify([item.name, item.words, item.rules]) || (old.chosen && !item.chosen); }).map(({ id }) => id));
       tell();
       if (ids.size) { offer(item => ids.has(item.id)); void recall().then(() => { offer(item => ids.has(item.id) && !item.references.length); tell(); }); }
       return items;

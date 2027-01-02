@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { proposal, sorted, type Facts } from '../public/app/match.js';
 import type { Offer, Results } from '../public/app/products.js';
+import type { Rules, Sort } from '../public/app/rules.js';
 import type { Shown } from '../public/app/selection.js';
 import { storeId, type Store } from '../public/app/stores.js';
 
@@ -193,7 +194,7 @@ describe('the evident products in order', () => {
     expect(main.map(product => product.sales[0]!.offer.name)).toEqual(['Riz long', 'Riz rond', 'Riz thaï', 'Riz en sachets', 'Riz vrac']);
     expect(unit).toBe('g');
     expect(sorted(item('riz'), [show(u, kg('Riz vrac', 2, ''))]).unit).toBeNull();
-    expect(sorted(item('riz'), [show(u, 'Beurre')])).toEqual({ main: [], more: [], away: [expect.objectContaining({ id: `ean:0${ean('Beurre')}` })], unit: null });
+    expect(sorted(item('riz'), [show(u, 'Beurre')])).toEqual({ main: [], more: [], away: [expect.objectContaining({ id: `ean:0${ean('Beurre')}` })], out: [], unit: null, units: [], unknown: new Set() });
   });
   it('leave the others in the order of the stores', () => {
     expect(parts('riz', [show(u, 'Galettes de riz', 'Sel', 'Riz long', 'Lait de riz'), show(inter, 'Poivre', 'Vinaigre de riz')]).slice(1)).toEqual([['Galettes de riz', 'Lait de riz', 'Vinaigre de riz'], ['Sel', 'Poivre']]);
@@ -351,5 +352,47 @@ describe('two products that two stores of one retailer give the same number', ()
   it('are not one product in what the site proposes', () => {
     const own = { ean: '2000000000008' }, shown = [show(u, offer('Rôti de porc', { ...own, price: 9 })), show(shop('coursesu', 'u2'), offer('Tarte aux pommes', { ...own, price: 1 }))];
     expect(proposal(item('rôti de porc'), shown).references.map(({ name, prices }) => [name, prices.map(({ price }) => price)])).toEqual([['Rôti de porc', [9]]]);
+  });
+});
+
+describe('what the visitor asks besides', () => {
+  const kg = (name: string, price: number, each: number, more: Partial<Offer> = {}) => offer(name, { price, unit_price_label: `${each} €/kg`, ...more });
+  const told = (known: Record<string, Partial<Exclude<ReturnType<Facts>, string | undefined>>>): Facts => code => {
+    const [name] = [...codes].find(([, own]) => own === code) ?? [];
+    return name !== undefined && known[name] ? { nutriscore: null, nova: null, ecoscore: null, categories: ['en:yogurts'], labels: [], ...known[name] } : 'absent';
+  };
+  const names = (products: readonly { sales: { offer: Offer }[] }[]) => products.map(product => product.sales[0]!.offer.name);
+  const first = (rules: Rules, shown: Shown[], facts?: Facts, words: string[] = []) => proposal({ name: 'yaourt', words, rules }, shown, facts).references.map(({ name, prices }) => [name, prices.map(({ store }) => store)]);
+
+  it('puts what has a banned word apart, and never proposes it', () => {
+    const shown = [show(u, kg('Œufs de caille', 1, 1), kg('Œufs', 2, 4), 'Beurre')], eggs = { ...item('œufs'), rules: { banned: ['caille'] } };
+    const { main, more, away, out } = sorted(eggs, shown);
+    expect([main, more, away, out].map(names)).toEqual([['Œufs'], [], ['Beurre'], ['Œufs de caille']]);
+    expect(proposal(eggs, shown).references.map(({ name }) => name)).toEqual(['Œufs']);
+  });
+  it('does not look for a name that is only a label, as long as there is a word', () => {
+    const shown = [show(u, 'Goûter du soir', 'Yaourt nature')], unnamed = { unnamed: true } as const;
+    expect(names(sorted({ name: 'goûter', words: ['yaourt'], rules: unnamed }, shown).main)).toEqual(['Yaourt nature']);
+    expect(names(sorted({ name: 'goûter', words: [], rules: unnamed }, shown).main)).toEqual(['Goûter du soir']);
+  });
+  it('puts behind the others what nobody knows, and never proposes it', () => {
+    const shown = [show(u, kg('Yaourt nature', 1, 1), kg('Yaourt brassé', 2, 2), kg('Yaourt sucré', 3, 3))], facts = told({ 'Yaourt brassé': { sugar: 4 }, 'Yaourt sucré': { sugar: 12 } });
+    const { main, more, out, unknown } = sorted({ name: 'yaourt', words: [], rules: { most: { sugar: 5 } } }, shown, facts);
+    expect([main, more, out, [...unknown]].map(names)).toEqual([['Yaourt brassé'], ['Yaourt nature'], ['Yaourt sucré'], ['Yaourt nature']]);
+    expect(first({ most: { sugar: 5 } }, [show(u, kg('Yaourt nature', 1, 1))], facts)).toEqual([]);
+  });
+  it('sorts and proposes in the order asked for, one thing after the other', () => {
+    const shown = [show(u, kg('Yaourt', 1, 4), kg('Yaourt nature', 3, 3), kg('Yaourt brassé', 2, 2), kg('Yaourt entier', 2, 1))];
+    const facts = told({ Yaourt: { nutriscore: 'b' }, 'Yaourt nature': { nutriscore: 'a' }, 'Yaourt brassé': { nutriscore: 'a' } });
+    const order = (...sort: Sort[]) => names(sorted({ name: 'yaourt', words: [], rules: { sort } }, shown, facts).main);
+    expect(order('score', 'unit')).toEqual(['Yaourt brassé', 'Yaourt nature', 'Yaourt', 'Yaourt entier']);
+    expect(order('price')[0]).toBe('Yaourt');
+    expect(first({ sort: ['price'] }, shown)[0]![0]).toBe('Yaourt');
+  });
+  it('proposes for each store the first one of its own, with the price of that store alone', () => {
+    const both = { ean: ean('Yaourt nature') }, facts = told({ 'Yaourt nature': { nutriscore: 'b' }, 'Yaourt brassé': { nutriscore: 'a' }, 'Yaourt entier': { nutriscore: 'b' } });
+    // The store that has the better one has the other too, for less: that is not what it is asked for there.
+    const shown = [show(u, kg('Yaourt nature', 1, 1, both), kg('Yaourt brassé', 3, 3), kg('Yaourt entier', 4, 4)), show(inter, kg('Yaourt nature', 2, 2, both))];
+    expect(first({ sort: ['score', 'unit'] }, shown, facts).sort()).toEqual([['Yaourt brassé', [storeId(u)]], ['Yaourt nature', [storeId(inter)]]]);
   });
 });

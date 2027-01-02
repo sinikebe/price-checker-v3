@@ -65,6 +65,8 @@ Limites :
 Pour chaque magasin choisi, `basketTotals` compte chaque article une fois, avec un de ses produits.
 
 - **Avec un poids, un volume ou des pièces** : le produit qui coûte le moins à payer, paquets entiers.
+- **Le prix d’abord.** Quand le visiteur a mis « Prix » en premier dans [ses réglages](shopping-list.md#personnaliser), sans quantité ou en
+  paquets, le paquet le moins cher de chaque magasin est compté, quel que soit ce qu’il contient.
 - **Sans quantité, ou en paquets** : le paquet visé est celui qui coûte le moins pour ce qu’il contient, tous magasins
   confondus, sans compter les très gros (plus de trois fois la taille du milieu). Chaque magasin est compté pour au moins autant,
   à un dixième près, avec ce qui y coûte le moins : deux paquets de 500 g ou de 700 g en face d’un kilo, un pot de 450 g en face

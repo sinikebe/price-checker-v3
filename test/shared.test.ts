@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_ITEMS, addItem, addWord, choose, propose, removeItem, renameItem, setHolds, setNeed, setTaken } from '../public/app/items.js';
+import { MAX_ITEMS, addItem, addWord, choose, propose, removeItem, renameItem, setHolds, setNeed, setRules, setTaken } from '../public/app/items.js';
 import type { Item } from '../public/app/items.js';
 import { searchKey } from '../public/app/price-cache.js';
 import type { Reference, SeenPrice } from '../public/app/selection.js';
@@ -20,7 +20,7 @@ const price = seen(u, 1.25);
 const reference = (id: string, more: Partial<Reference> = {}): Reference => ({ id, name: `Produit ${id}`, brand: 'Exemple', quantity: '470 g', prices: [price], ...more });
 const pick = (id: string, prices: Price[] = [], more: Partial<Pick> = {}): Pick => ({ id, name: `Produit ${id}`, brand: 'Exemple', quantity: '470 g', ...more, prices });
 const list = (...names: string[]): List => names.reduce<List>((all, name, at) => addItem(all, `id-${at}`, name), []);
-const one = (id: string, pos: number, name: string, more: Partial<SharedItem> = {}): SharedItem => ({ id, pos, name, words: [], need: null, picks: null, taken: null, ...more });
+const one = (id: string, pos: number, name: string, more: Partial<SharedItem> = {}): SharedItem => ({ id, pos, name, words: [], need: null, rules: null, picks: null, taken: null, ...more });
 /** What a device that has nothing makes of a shared list. */
 const joined = (remote: SharedItem[], stores: Store[] = both): List => received([], { base: [], sent: [], remote, mine: false, stores, now });
 const names = (items: List) => items.map(item => item.name);
@@ -38,12 +38,12 @@ describe('what the local list shares', () => {
     items = propose(items, 'id-2', [reference('ean:5')]);
     const shared = share(items);
     expect(shared).toEqual([
-      { id: 'id-0', pos: 0, name: 'Mayonnaise', words: ['mayo'], need: { amount: 2, unit: 'pack' }, taken: null, picks: { chosen: true, list: [{ id: 'ean:1', name: 'Produit ean:1', brand: 'Exemple', quantity: '470 g', holds: { g: 470 },
+      { id: 'id-0', pos: 0, name: 'Mayonnaise', words: ['mayo'], need: { amount: 2, unit: 'pack' }, rules: null, taken: null, picks: { chosen: true, list: [{ id: 'ean:1', name: 'Produit ean:1', brand: 'Exemple', quantity: '470 g', holds: { g: 470 },
         // Sorted by store, whatever the order here.
         prices: [{ store: storeId(u), price: 1.25, unit: '2,66 € / kg', at: today, url: 'https://www.coursesu.com/p/1' }, { store: storeId(inter), price: null, unit: '', at: later, catalogue: true }] }] } },
-      { id: 'id-1', pos: 1, name: 'Lait', words: [], need: null, picks: null, taken: new Date(now).toISOString() },
+      { id: 'id-1', pos: 1, name: 'Lait', words: [], need: null, rules: null, picks: null, taken: new Date(now).toISOString() },
       // What a device only proposes is shared too, and said so.
-      { id: 'id-2', pos: 2, name: 'Riz', words: [], need: null, taken: null, picks: { chosen: false, list: [pick('ean:5', [told(u, 1.25)])] } },
+      { id: 'id-2', pos: 2, name: 'Riz', words: [], need: null, rules: null, taken: null, picks: { chosen: false, list: [pick('ean:5', [told(u, 1.25)])] } },
     ]);
     // Nothing of a store that is not shared, of the numbers of the retailers, of the names of the stores.
     expect(JSON.stringify(shared)).not.toMatch(/auchan|numbers|Magasin|channel|area/);
@@ -313,6 +313,16 @@ describe('the local list after the server said what the shared one is', () => {
     ]);
     // Only what the server does not know is still to send.
     expect(changesOf(remote, shareItems(merged, remote))).toEqual([{ op: 'set', id: 'a', fields: { name: 'Lait entier' } }, { op: 'set', id: 'b', fields: { need: { amount: 3, unit: 'pack' } } }]);
+  });
+  it('shares what is asked of the products, which is set and taken away like the rest', () => {
+    const rules = { banned: ['caille'], most: { sugar: 5 }, sort: ['score' as const, 'price' as const] }, mine = setRules(local, 'a', rules), remote = shareItems(mine, base);
+    expect(changesOf(base, remote)).toEqual([{ op: 'set', id: 'a', fields: { rules } }]);
+    expect(received(local, { base, sent: [], remote, mine: false })).toEqual(mine);
+    expect(received(mine, { base: remote, sent: [], remote: base, mine: false })).toEqual(local);
+    expect(readShared(JSON.parse(JSON.stringify(remote)))).toEqual(remote);
+    // A server or a page of before says nothing of it, or something that is not known yet.
+    const { rules: _, ...former } = remote[0]!;
+    expect(readShared([former, { ...remote[1]!, rules: { later: true, made: ['later'] } }]).map(item => item.rules)).toEqual([null, null]);
   });
   it('lets a removal win over a change, from either side', () => {
     const renamed = renameItem(local, 'b', 'Pain complet');

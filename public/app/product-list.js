@@ -14,7 +14,7 @@ import { productLine, storeNames } from './product-line.js';
 import { MAX_STORES } from './session.js';
 import { ignoreSecondTap } from './steps-view.js';
 import { storeId } from './stores.js';
-import { modeName, price as euros } from './words.js';
+import { modeName, price as euros, some } from './words.js';
 
 /** @typedef {import('./product-line.js').Line} Line */
 /** @typedef {import('./product-line.js').Price} Price */
@@ -67,16 +67,16 @@ export function unanswered(session) {
  * @param {Session} session @param {import('./items.js').Item} item
  */
 export function found(session, item) {
-  const { shown, searches } = session.results(item), { main, more, away, unit } = sorted(item, shown, session.facts);
+  const { shown, searches } = session.results(item), { main, more, away, out, unit, units, unknown } = sorted(item, shown, session.facts);
   const names = storeNames(session.stores), loose = new Set(shown.filter(({ result }) => result.catalogue).map(({ store }) => storeId(store)));
   /** @type {Map<string, Line>} */
   const lines = new Map();
   /** @type {Map<string, Product>} */
   const products = new Map();
-  for (const product of [...main, ...more, ...away]) { products.set(product.key, product); lines.set(product.key, productLine(product, names, loose, unit, session.facts)); }
+  for (const product of [...main, ...more, ...away, ...out]) { products.set(product.key, product); lines.set(product.key, productLine(product, names, loose, unit, session.facts, item.rules, unknown.has(product))); }
   /** @param {readonly Product[]} group */
   const keys = group => group.map(({ key }) => key);
-  return { shown, searches, unit, names, lines, products, keys: { main: keys(main), more: keys(more), away: keys(away) } };
+  return { shown, searches, unit, units, names, lines, products, unknown: more.filter(product => unknown.has(product)).length, keys: { main: keys(main), more: keys(more), away: keys(away), out: keys(out) } };
 }
 
 /** The columns of the table: the stores that showed something, and those of the prices that are only kept.
@@ -180,10 +180,11 @@ export function productList({ tick } = {}) {
     list.setAttribute('role', 'list');
     return { list, head, body, frame, element: el('div', { className }, list, frame) };
   };
-  const first = group('article-group'), far = group('article-group');
+  const first = group('article-group'), far = group('article-group'), refused = group('article-group');
   const more = el('button', { type: 'button', className: 'row article-more', hidden: true }, el('span', { className: 'row-main row-name' }));
   const farTitle = el('summary', {}), away = el('details', { className: 'article-away', hidden: true }, farTitle, far.element);
-  const element = el('div', { className: 'article-products' }, first.element, more, away);
+  const outTitle = el('summary', {}), out = el('details', { className: 'article-away', hidden: true }, outTitle, refused.element);
+  const element = el('div', { className: 'article-products' }, first.element, more, out, away);
 
   /** @param {string} key */
   const boxOf = key => {
@@ -262,10 +263,10 @@ export function productList({ tick } = {}) {
     const heading = JSON.stringify(table ? columns : []);
     if (heading !== headed) {
       headed = heading;
-      for (const { head } of [first, far]) head.replaceChildren(el('tr', {}, el('th', { scope: 'col', textContent: 'Produit' }),
+      for (const { head } of [first, far, refused]) head.replaceChildren(el('tr', {}, el('th', { scope: 'col', textContent: 'Produit' }),
         ...columns.map(({ name, mode: how }) => el('th', { scope: 'col' }, name, ...(how ? [' ', el('small', { textContent: how })] : [])))));
     }
-    for (const [{ list, body, frame }, keys] of /** @type {const} */ ([[first, [...placed.top, ...(expanded ? placed.rest : [])]], [far, placed.away]])) {
+    for (const [{ list, body, frame }, keys] of /** @type {const} */ ([[first, [...placed.top, ...(expanded ? placed.rest : [])]], [far, placed.away], [refused, placed.out]])) {
       const nodes = keys.flatMap(node);
       list.hidden = table; frame.hidden = !table || !nodes.length;
       place(list, table ? [] : nodes); place(body, table ? nodes : []);
@@ -277,6 +278,8 @@ export function productList({ tick } = {}) {
     write(/** @type {HTMLElement} */ (more.firstElementChild), waiting === 1 ? 'Voir 1 autre produit' : `Voir ${waiting} autres produits`);
     away.hidden = !placed.away.length;
     write(farTitle, `${placed.away.length === 1 ? '1 produit qui ne ressemble' : `${placed.away.length} produits qui ne ressemblent`} pas à «\u00a0${showing.name}\u00a0»`);
+    out.hidden = !placed.out.length;
+    write(outTitle, `${some(placed.out.length, 'produit')} écarté${placed.out.length > 1 ? 's' : ''} par vos réglages`);
     // From the list to the table, a line is another node: the focus goes with its product.
     if (inside && !inside.isConnected) take(inside.closest('[data-key]')?.getAttribute('data-key') ?? '');
   };
@@ -298,6 +301,6 @@ export function productList({ tick } = {}) {
   return {
     element, show,
     /** Back to the first products, for another article. */
-    fold() { expanded = false; away.open = false; },
+    fold() { expanded = away.open = out.open = false; },
   };
 }

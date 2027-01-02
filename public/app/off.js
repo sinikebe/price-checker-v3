@@ -2,13 +2,15 @@
 /* What Open Food Facts says of a product, found from its barcode in an index that is served with the site (/off/) and kept
  * on the device. Nothing is asked of Open Food Facts itself, and no barcode leaves the device: only whole parts of the
  * index are downloaded. See docs/open-food-facts.md. No DOM here, so it can be tested on its own. */
-import { OFF_FORMAT } from './off-format.js';
+import { HELD, MADE_OF, OFF_FORMAT, signGrams } from './off-format.js';
 import { ownNumber } from './selection.js';
 import { record } from './stores.js';
 
-/** What a record says. What Open Food Facts does not know is null or empty, never guessed.
+/** What a record says. What Open Food Facts does not know is null, empty or missing, never guessed.
  * @typedef {{nutriscore: 'a' | 'b' | 'c' | 'd' | 'e' | null, nova: 1 | 2 | 3 | 4 | null, ecoscore: 'a-plus' | 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | null,
- *   categories: string[], labels: string[]}} Facts */
+ *   categories: string[], labels: string[], sugar?: number, salt?: number, fat?: number, additives?: number, palm?: boolean,
+ *   diet?: 'vegan' | 'maybe' | 'vegetarian' | 'neither'}} Facts `sugar`, `salt` and `fat` are grams in 100 g or 100 ml,
+ * `maybe` is vegetarian and perhaps vegan. What is not there is not known. */
 /** For one barcode: its record, `absent` when the index has none, `unusable` when the barcode cannot be looked up.
  * @typedef {Facts | 'absent' | 'unusable'} Answer */
 /** For a whole lookup: `saver` when nothing is downloaded because the visitor saves data.
@@ -61,11 +63,16 @@ function factsAt(data, at) {
   /** @param {number} list */
   const names = list => { const tags = part.lists[list]; return Array.isArray(tags) ? tags.map(tag => part.tags[tag]).filter(tag => typeof tag === 'string') : []; };
   const s = part.s[at], n = part.n[at], g = part.g[at];
+  /** The sign of a column that an older index has not. @param {string} column */
+  const sign = column => { const text = /** @type {Record<string, unknown>} */ (data)[column]; return typeof text === 'string' ? text[at] : undefined; };
+  const additives = sign(MADE_OF.additives), palm = sign(MADE_OF.palm), diet = { v: /** @type {const} */ ('vegan'), m: /** @type {const} */ ('maybe'), g: /** @type {const} */ ('vegetarian'), n: /** @type {const} */ ('neither') }[sign(MADE_OF.diet) ?? ''];
+  const held = Object.fromEntries(Object.entries(HELD).flatMap(([name, { column, steps }]) => { const grams = signGrams(sign(column), steps); return grams === undefined ? [] : [[name, grams]]; }));
   return {
     nutriscore: /^[a-e]$/.test(s) ? /** @type {Facts['nutriscore']} */ (s) : null,
     nova: /^[1-4]$/.test(n) ? /** @type {Facts['nova']} */ (Number(n)) : null,
     ecoscore: g === 'A' ? 'a-plus' : /^[a-f]$/.test(g) ? /** @type {Facts['ecoscore']} */ (g) : null,
-    categories: names(part.c[at]), labels: names(part.l[at]),
+    categories: names(part.c[at]), labels: names(part.l[at]), ...held,
+    ...(additives && /^\d$/.test(additives) && { additives: Number(additives) }), ...((palm === 'y' || palm === 'n') && { palm: palm === 'y' }), ...(diet && { diet }),
   };
 }
 

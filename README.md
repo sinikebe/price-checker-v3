@@ -64,6 +64,8 @@ Choix faits jusqu'ici :
 | `public/app/view-share.js`, `public/app/sharing.js`, `public/app/shared.js` | Partager et rejoindre une liste ; la connexion au serveur ; ce qui est partagé et la réunion de deux listes, sans interface |
 | `public/app/view-stores.js`, `public/app/find-stores.js` | « Mes magasins » ; la recherche des magasins de toutes les enseignes, sans interface |
 | `public/app/items.js`, `public/app/items-store.js` | Règles de la liste, sans interface, et son enregistrement sur l'appareil |
+| `public/app/view-tune.js`, `public/app/rules.js` | « Personnaliser » un article ; mots bannis, composition et ordre demandés, sans interface |
+| `public/app/words-of.js` | Un nom de produit coupé en mots, et la recherche d'un mot banni ; sans interface |
 | `public/app/match.js` | Quels produits vont à un article, et ce que le site propose ; sans interface, donc testable seul |
 | `public/app/quantity.js` | Contenu d'un paquet et nombre de paquets pour la quantité voulue ; sans interface, donc testable seul |
 | `public/app/totals.js` | Prix de la liste dans chaque magasin choisi et articles non comptés ; sans interface, donc testable seul |

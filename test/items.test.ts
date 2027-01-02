@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { byProduct } from '../public/app/by-product.js';
-import { ITEMS_KEY, MAX_ITEMS, MAX_NAME, MAX_WORDS, addItem, addWord, choose, correctItems, itemName, itemSearches, itemWord, listSearches, migrate, named, observeItems, pastedLines, propose, putBackItem, recodeItems, readItems, removeItem, removeWord, renameItem, setHolds, setNeed, wanted, writeItems, TAKEN_MS, readTaken, setTaken } from '../public/app/items.js';
+import { ITEMS_KEY, MAX_ITEMS, MAX_NAME, MAX_WORDS, addItem, addWord, choose, correctItems, itemName, itemSearches, itemWord, listSearches, migrate, named, observeItems, pastedLines, propose, putBackItem, recodeItems, readItems, removeItem, removeWord, renameItem, setHolds, setNeed, setRules, wanted, writeItems, TAKEN_MS, readTaken, setTaken } from '../public/app/items.js';
 import type { Item } from '../public/app/items.js';
 import { changeItems, savedItems } from '../public/app/items-store.js';
 import { grouped, itemResults, readToday, searchCount, toSearch } from '../public/app/list-results.js';
@@ -83,6 +83,38 @@ describe('the items of the list', () => {
     // What is kept of the searches is what the list asks for, and nothing else.
     expect([...wanted(all)]).toEqual(['mayonnaise', 'mayo', 'lait', 'lait uht']);
     expect(wanted([])).toEqual(new Set());
+  });
+});
+
+describe('what is asked of the products of an item', () => {
+  const rules = { unnamed: true, banned: ['caille'], sort: ['score', 'price'] } as const, asked = { ...rules, banned: [...rules.banned], sort: [...rules.sort] };
+  it('is set and taken away, on its item alone, and the same list is given back when nothing changes', () => {
+    const items = list('Œufs', 'Lait'), set = setRules(items, 'id-0', asked);
+    expect(set).toEqual([{ id: 'id-0', name: 'Œufs', ...empty, rules }, { id: 'id-1', name: 'Lait', ...empty }]);
+    expect(setRules(set, 'id-0', { ...asked })).toBe(set);
+    expect(setRules(items, 'id-0', { banned: [] })).toBe(items);
+    expect(setRules(items, 'gone', asked)).toBe(items);
+    expect(setRules(set, 'id-0', {})).toEqual(items);
+    expect(setRules(set, 'id-0', {})[0]).not.toHaveProperty('rules');
+  });
+  it('leaves out of the searches a name that is only a label, once there is a word', () => {
+    const only = setRules(list('Goûter', 'Lait'), 'id-0', { unnamed: true }), words = addWord(only, 'id-0', 'madeleines');
+    expect(only.flatMap(itemSearches)).toEqual(['Goûter', 'Lait']);
+    expect(words.flatMap(itemSearches)).toEqual(['madeleines', 'Lait']);
+    expect([...listSearches(words).values()]).toEqual(['madeleines', 'Lait']);
+  });
+  it('is read back from the device, without what cannot be read', () => {
+    const items = setRules(list('Œufs'), 'id-0', asked);
+    expect(readItems(writeItems(items))).toEqual(items);
+    expect(readItems(JSON.stringify({ v: 1, items: [{ ...items[0], rules: { banned: 5, score: 'z' } }] }))).toEqual(list('Œufs'));
+  });
+  it('keeps what is proposed in an order to the stores where it came first, when prices are renewed', () => {
+    const proposed = propose(setRules(list('Yaourt'), 'id-0', { sort: ['score'] }), 'id-0', [reference(`ean:0${A}`, [seen(u, 1)])]);
+    const again = observeItems(observeItems(proposed, u, results([offer(A, 2)], later), now), inter, results([offer(A, 3)], later), now);
+    expect(again[0]!.references[0]!.prices.map(({ store, price }) => [store, price])).toEqual([[storeId(u), 2]]);
+    // What the visitor ticked is followed everywhere.
+    const ticked = observeItems(choose(proposed, 'id-0', proposed[0]!.references), inter, results([offer(A, 3)], later), now);
+    expect(ticked[0]!.references[0]!.prices).toHaveLength(2);
   });
 });
 

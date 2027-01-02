@@ -10,7 +10,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { createGunzip } from 'node:zlib';
-import { OFF_FORMAT } from '../public/app/off-format.js';
+import { HELD, MADE_OF, OFF_FORMAT, gramsSign } from '../public/app/off-format.js';
 
 /** The shape of the files, also in the names under which they are published: the site of dev and the one of main may each read their own.
  * Raising it makes a new index at the next merge. One number for this script, the build of the site and its pages. */
@@ -18,9 +18,19 @@ export const FORMAT = OFF_FORMAT;
 /** Few enough files to fetch, each small enough not to hold up a phone while it is read. */
 const PARTS = 16;
 const DAYS = 30;
-const COLUMNS = ['code', 'countries_tags', 'categories_tags', 'labels_tags', 'nutriscore_grade', 'nova_group', 'environmental_score_grade'];
+const COLUMNS = ['code', 'countries_tags', 'categories_tags', 'labels_tags', 'nutriscore_grade', 'nova_group', 'environmental_score_grade',
+  'sugars_100g', 'salt_100g', 'fat_100g', 'additives_n', 'ingredients_analysis_tags'];
+/** The columns of a part with one character a product, in the order that `readExport` writes them. They are named in index.json: a published
+ * index that lacks some is made again, and a page that finds one missing knows nothing of it, so the format stays the same. */
+const SIGNS = ['s', 'n', 'g', HELD.sugar.column, HELD.salt.column, HELD.fat.column, MADE_OF.additives, MADE_OF.palm, MADE_OF.diet];
 /** The labels that someone chooses a product on. */
 const LABELS = new Set(['en:organic', 'fr:label-rouge', 'en:pdo', 'en:pgi', 'en:fair-trade', 'en:vegetarian', 'en:vegan', 'en:no-gluten', 'en:no-lactose', 'en:made-in-france', 'en:msc', 'en:free-range']);
+/** What the analysis of its ingredients says of a product: whether it has palm oil, and who may eat it. What may be is a yes for palm oil, and
+ * says nothing of a diet. @param {string[]} tags */
+function analysed(tags) {
+  const has = name => tags.includes(`en:${name}`);
+  return (has('palm-oil') || has('may-contain-palm-oil') ? 'y' : has('palm-oil-free') ? 'n' : '-') + (has('vegan') ? 'v' : has('non-vegetarian') ? 'n' : has('vegetarian') ? (has('non-vegan') ? 'g' : 'm') : '-');
+}
 /** One character a grade. */
 const ENVIRONMENT = { 'a-plus': 'A', a: 'a', b: 'b', c: 'c', d: 'd', e: 'e', f: 'f' };
 /** What a sound export holds at the very least, and the least share of the products kept that has each thing. In December 2026:
@@ -75,15 +85,19 @@ export async function readExport(chunks) {
     }
     rows++;
     if (ends.length !== width) { broken++; return; }
-    const [code, countries, categories, labels, nutriscore, nova, environment] = at;
+    const [code, countries, categories, labels, nutriscore, nova, environment, sugar, salt, fat, additives, analysis] = at;
     if (!cell(countries).split(',').includes('en:france')) return;
     const ean = ean13(cell(code));
     if (!ean) return;
     const own = cell(categories).split(',').filter(Boolean), score = cell(nutriscore), group = cell(nova);
     const grades = (/^[a-e]$/.test(score) ? score : '-') + (/^[1-4]$/.test(group) ? group : '-') + (ENVIRONMENT[cell(environment)] ?? '-');
+    /** @param {number} column @param {readonly number[]} steps */
+    const grams = (column, steps) => { const text = cell(column); return text ? gramsSign(Number(text), steps) : '-'; };
+    const count = cell(additives), made = grams(sugar, HELD.sugar.steps) + grams(salt, HELD.salt.steps) + grams(fat, HELD.fat.steps)
+      + (/^\d+$/.test(count) ? String(Math.min(9, Number(count))) : '-') + analysed(cell(analysis).split(','));
     // Neither a category nor a score: nothing to look it up for.
     if (!own.length && grades.startsWith('--')) return;
-    products.set(ean, { categories: list(own), labels: list(cell(labels).split(',').filter(tag => LABELS.has(tag))), grades });
+    products.set(ean, { categories: list(own), labels: list(cell(labels).split(',').filter(tag => LABELS.has(tag))), grades: grades + made });
   };
   /** @type {Buffer[]} The start of a line whose end is in the next chunk. */
   let started = [];
@@ -133,22 +147,22 @@ export function indexFiles({ products, tags, lists, rows }, built, parts = PARTS
     let last = 0;
     const part = { v: FORMAT, e: some.map(([ean]) => { const more = Number(ean) - last; last = Number(ean); return more; }),
       c: some.map(([, { categories }]) => local(categories)), l,
-      s: some.map(([, { grades }]) => grades[0]).join(''), n: some.map(([, { grades }]) => grades[1]).join(''), g: some.map(([, { grades }]) => grades[2]).join('') };
+      ...Object.fromEntries(SIGNS.map((name, sign) => [name, some.map(([, { grades }]) => grades[sign]).join('')])) };
     const bytes = Buffer.from(JSON.stringify({ ...part, tags: tag.names(), lists: list.names().map(ids => (ids ? ids.split(',').map(Number) : [])) }));
     // Named after what it holds: a part never changes, and a new index never mixes with the former one.
     const name = `${files.length}-${createHash('sha256').update(bytes).digest('hex').slice(0, 12)}.json`;
     out.set(`p/${name}`, bytes);
     files.push({ name, from: start ? some[0][0] : '0'.repeat(13), products: some.length, bytes: bytes.length });
   }
-  out.set('index.json', Buffer.from(JSON.stringify({ v: FORMAT, built, source: 'https://world.openfoodfacts.org/data', license: 'https://opendatacommons.org/licenses/odbl/1-0/', rows, products: sorted.length, files })));
+  out.set('index.json', Buffer.from(JSON.stringify({ v: FORMAT, built, source: 'https://world.openfoodfacts.org/data', license: 'https://opendatacommons.org/licenses/odbl/1-0/', rows, products: sorted.length, signs: SIGNS.join(''), files })));
   out.set('LICENCE.txt', Buffer.from(LICENCE));
   return out;
 }
 
-/** Whether to make the index again: there is none, it is old, or it has another shape. @param {unknown} published Its index.json. */
+/** Whether to make the index again: there is none, it is old, it has another shape, or it lacks a column. @param {unknown} published Its index.json. */
 export function due(published, now = Date.now()) {
-  const { v, built } = /** @type {{v?: unknown, built?: unknown}} */ (published ?? {}), day = Date.parse(String(built));
-  return v !== FORMAT || Number.isNaN(day) || now - day >= DAYS * 86_400_000;
+  const { v, built, signs } = /** @type {{v?: unknown, built?: unknown, signs?: unknown}} */ (published ?? {}), day = Date.parse(String(built));
+  return v !== FORMAT || signs !== SIGNS.join('') || Number.isNaN(day) || now - day >= DAYS * 86_400_000;
 }
 
 /** @param {string} from @returns {Promise<Readable>} */

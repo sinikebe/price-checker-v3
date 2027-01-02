@@ -4,10 +4,13 @@
  * product when it knows it. A doubt ends in no proposal: no price rather than a doubtful price. Nothing here asks a shop for
  * anything. No DOM and no storage here, so it can be tested on its own. */
 import { byProduct, byUnitPrice } from './by-product.js';
+import { itemSearches } from './items.js';
 import { eanOf } from './off.js';
 import { unitPrice } from './quantity.js';
+import { comparing, judge, measures, placeable, sortUnit } from './rules.js';
 import { addReference, observe } from './selection.js';
-import { normalize } from './text.js';
+import { storeId } from './stores.js';
+import { same, wordsOf } from './words-of.js';
 
 /** @typedef {import('./by-product.js').Product} Product */
 /** @typedef {import('./by-product.js').Sale} Sale */
@@ -16,9 +19,7 @@ import { normalize } from './text.js';
 /** @typedef {import('./quantity.js').Unit} Unit */
 /** What is known of a barcode: nothing yet (undefined), or the answer of the index.
  * @typedef {(ean: string) => import('./off.js').Answer | undefined} Facts */
-/** A word of a name. `fold` is what it is compared by; `own` keeps its accents, so that « pâté » is not « pâtes » when both
- * were written with theirs; `many` says that it was a plural. A sign that cuts the name (a comma, a bracket, a dash) is there
- * too, with nothing to compare. @typedef {{fold: string, own: string, many: boolean}} Word */
+/** @typedef {import('./words-of.js').Word} Word */
 
 /** The families of Open Food Facts that are too wide to tell a kind: each holds more than one product in twenty of those sold in
  * France, or says how a food is kept or made rather than what it is. A shortcrust pastry and spaghetti are both « cereals and
@@ -35,25 +36,6 @@ const WIDE = new Set(['plant-based-foods-and-beverages', 'plant-based-foods', 's
   'non-open-products-facts']);
 /** How many evident products must have a record before the records set any of them aside. */
 const ENOUGH = 3;
-
-/** A name cut into words and signs, without its amounts, and without its numbers unless they are what is looked for (« 1664 »).
- * @param {string} text @param {boolean} [digits] @returns {Word[]} */
-function wordsOf(text, digits) {
-  const lower = text.normalize('NFC').toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae');
-  /** @type {Word[]} */
-  const words = [];
-  for (const { 0: part, index } of lower.matchAll(/\d+(?:[.,]\d+)?|[\p{L}\p{N}]+|[,;:(/+&|]|\s[-–—]\s/gu)) {
-    if (!/[\p{L}\p{N}]/u.test(part)) { words.push({ fold: '', own: part.trim(), many: false }); continue; }
-    if (digits && /^\d+$/.test(part)) { words.push({ fold: part, own: part, many: false }); continue; }
-    // « 6 », « x12 », « 500g », « 1,5 » and the unit that follows a number.
-    if (/^x?\d+(?:[.,]\d+)?(?:x|k?g|gr|[cmd]?l)?$/.test(part)) continue;
-    if (/^(?:x|k?g|gr|[cmd]?l)$/.test(part) && /\d\s*$/.test(lower.slice(0, index))) continue;
-    // Simple plurals: « œufs », « gâteaux ». The same is done to what is looked for, so that a word cut too short still is itself.
-    const own = part.length > 3 ? part.replace(/[sx]$/, '') : part;
-    words.push({ fold: normalize(own), own, many: own !== part });
-  }
-  return words;
-}
 
 /** Words as they are once a name is cut, to find them in it. @param {readonly string[]} words */
 const cut = words => new Set(words.flatMap(word => wordsOf(word).map(({ fold }) => fold)));
@@ -88,9 +70,6 @@ const ELSEWHERE = cut(['lave', 'vaisselle', 'linge', 'moteur', 'toilette', 'corp
  * is what it says. */
 const TURNS = cut(['noisette', 'frite', 'dauphine', 'duchesse', 'rissolée', 'dessert', 'glacé', 'glacée', 'amande', 'cacahuète', 'avoine', 'soja', 'coco',
   'farci', 'cuisiné', 'curry']);
-
-/** @param {Word} a @param {Word} b */
-const same = (a, b) => a.fold === b.fold && (a.own === b.own || a.own === a.fold || b.own === b.fold);
 
 /** What the visitor wrote, as it is looked for. `words` are those that count. `whole` is there when a connecting word stands
  * between them (« sucre en poudre », « pâte à tartiner »): a name that begins with the very same words is evident too. `digits`
@@ -179,23 +158,35 @@ function kinds(answer) {
   return typeof answer === 'object' ? answer.categories.flatMap(tag => (tag.startsWith('en:') && !WIDE.has(tag.slice(3)) ? [tag] : [])) : [];
 }
 
+/** What is known of a product. @param {Product} product @param {Facts | undefined} facts */
+function answerOf(product, facts) { const ean = eanOf(product); return facts ? (ean ? facts(ean) : 'unusable') : undefined; }
+
+/** What is looked for: what the stores are asked, and what the visitor wants of the products.
+ * @typedef {Pick<import('./items.js').Item, 'name' | 'words' | 'rules'>} Wanted */
+
 /**
- * @param {Pick<import('./items.js').Item, 'name' | 'words'>} item @param {readonly Shown[]} shown @param {Facts} [facts]
- * @returns {{main: Product[], more: Product[], away: Product[], unit: Unit | null, safe: Set<Product>, split: boolean}} `safe` are
- * the products that may be proposed; `split` says that the records tell more of the products they compare apart than together.
+ * @param {Wanted} item @param {readonly Shown[]} shown @param {Facts} [facts]
+ * @returns {{main: Product[], more: Product[], away: Product[], out: Product[], unit: Unit | null, units: Unit[], unknown: Set<Product>, safe: Set<Product>,
+ *   split: boolean}} `safe` are the products that may be proposed; `split` says that the records tell more of the products they compare
+ * apart than together.
  */
 function sort(item, shown, facts) {
-  const alternatives = [item.name, ...item.words].map(asked).filter(({ words }) => words.length);
+  const searches = itemSearches(item), alternatives = searches.map(asked).filter(({ words }) => words.length);
   const written = new Set(alternatives.flatMap(({ words, whole }) => (whole ?? words).map(word => word.fold)));
-  const { shared, alone } = byProduct(shown), products = [...shared, ...alone.flatMap(group => group.products)];
+  const { shared, alone } = byProduct(shown), all = [...shared, ...alone.flatMap(group => group.products)];
+  // What the visitor does not want tells nothing of the others. What nobody knows is neither shown first nor proposed.
+  const says = judge(item.rules), verdicts = new Map(all.map(product => [product, says(product.sales.map(({ offer }) => offer), answerOf(product, facts))]));
+  /** @param {'fits' | 'unknown' | 'out'} verdict */
+  const that = verdict => all.filter(product => verdicts.get(product) === verdict);
+  const out = that('out'), unknown = new Set(that('unknown')), products = all.filter(product => verdicts.get(product) !== 'out');
   // Two stores may name one product in two ways: the clearest of them tells.
   const found = products.map(product => ({ product,
     ...product.sales.map(({ offer }) => offerSureness(offer, alternatives, written)).reduce(surest, NOT) }));
-  const best = Math.max(2, ...found.map(({ sure }) => sure)), evident = found.filter(({ sure }) => sure === best);
+  const told = found.filter(({ product }) => !unknown.has(product)), best = Math.max(2, ...told.map(({ sure }) => sure)), evident = told.filter(({ sure }) => sure === best);
   // A record never makes a product evident. It sets one aside when it tells a kind that most of the others do not have: of
   // those whose name is not tied to another word, when enough of them have a record, otherwise of them all.
   const read = evident.map(one => {
-    const ean = eanOf(one.product), answer = facts ? (ean ? facts(ean) : 'unusable') : undefined;
+    const answer = answerOf(one.product, facts);
     return { ...one, answer, tags: new Set(kinds(answer)) };
   });
   const known = read.filter(({ tags }) => tags.size);
@@ -221,27 +212,33 @@ function sort(item, shown, facts) {
   const ordinary = one => !one.elsewhere && !one.turned && !one.loose && (one.tied ? SAME.has(one.next)
     : !one.next || sure.some(other => other.next === one.next) || (nexts.get(one.next)?.size ?? 0) >= ENOUGH);
   // Where the records tell the kind of enough products, one that they do not know is not ordinary.
-  const unknown = sure.length >= ENOUGH;
-  const plain = asked(item.name).words.length === 1;
-  const safe = new Set(best < 4 ? [] : kept.filter(one => !(plain && TURNS.has(one.next) && !written.has(one.next)) && (sure.includes(one) || (!(unknown && one.answer === 'absent') && ordinary(one))))
+  const recorded = sure.length >= ENOUGH;
+  const plain = asked(searches[0] ?? '').words.length === 1;
+  const safe = new Set(best < 4 ? [] : kept.filter(one => !(plain && TURNS.has(one.next) && !written.has(one.next)) && (sure.includes(one) || (!(recorded && one.answer === 'absent') && ordinary(one))))
     .map(({ product }) => product));
-  const { products: main, units: [unit = null] } = byUnitPrice(kept.map(({ product }) => product));
-  return { main, more: found.filter(({ product, sure }) => sure > 0 && (sure < best || apart.has(product))).map(({ product }) => product),
-    away: found.filter(({ sure }) => !sure).map(({ product }) => product), unit, safe,
-    split: like.filter(one => other.has(one)).length * 2 > like.length };
+  const { products: main, units: [usual = null] } = byUnitPrice(kept.map(({ product }) => product)), sort = item.rules?.sort;
+  const more = found.filter(({ product, sure }) => sure > 0 && (sure < best || apart.has(product) || unknown.has(product))).map(({ product }) => product);
+  if (sort) {
+    const known = new Map([...main, ...more].map(product => [product, measures(product.sales, answerOf(product, facts))])), compare = comparing(sort, usual);
+    for (const group of [main, more]) group.sort((a, b) => compare(/** @type {import('./rules.js').Measures} */ (known.get(a)), /** @type {import('./rules.js').Measures} */ (known.get(b))));
+  }
+  return { main, more, away: found.filter(({ sure }) => !sure).map(({ product }) => product), out, unit: sortUnit(item.rules, usual),
+    units: byUnitPrice([...main, ...more]).units, unknown, safe, split: like.filter(one => other.has(one)).length * 2 > like.length };
 }
 
 /**
  * The products that the stores show for an article, by how surely their name says it. `main`: the evident ones, whose name begins
  * with the name of the article or with one of its other words, cheapest first for a kilogram, a litre or a piece (`unit` is the
  * one that most of them are priced by). `more`: those that name it less surely, after « au », « goût », « pour »…, behind another
- * word, or of another kind than most according to the records. `away`: those that do not name it.
- * @param {Pick<import('./items.js').Item, 'name' | 'words'>} item @param {readonly Shown[]} shown One entry for each store.
- * @param {Facts} [facts] @returns {{main: Product[], more: Product[], away: Product[], unit: Unit | null}}
+ * word, or of another kind than most according to the records. `away`: those that do not name it. `out`: those that the visitor does not
+ * want. The order the visitor asked for comes before the one of the prices. `units` are those of the prices, the most frequent first;
+ * `unknown` are the products, all in `more` or `away`, of which nobody says whether they are what the visitor wants.
+ * @param {Wanted} item @param {readonly Shown[]} shown One entry for each store.
+ * @param {Facts} [facts] @returns {{main: Product[], more: Product[], away: Product[], out: Product[], unit: Unit | null, units: Unit[], unknown: Set<Product>}}
  */
 export function sorted(item, shown, facts) {
-  const { main, more, away, unit } = sort(item, shown, facts);
-  return { main, more, away, unit };
+  const { main, more, away, out, unit, units, unknown } = sort(item, shown, facts);
+  return { main, more, away, out, unit, units, unknown };
 }
 
 /** What a sale asks for one unit, when it is on sale and says so in that unit. @param {Sale} sale @param {Unit} unit */
@@ -257,25 +254,30 @@ function worth({ offer }, unit) {
  * evident product has one and it is the only evident one of its store. A store without a safe product has no proposal.
  * An article keeps one product of each number: of two that two stores of one retailer number alike, the one that costs the least; the other
  * store then proposes its next one.
+ * When the visitor asked for an order, it is the first product of each store in that order. Each product then only has the prices of
+ * the stores that it is proposed for: elsewhere another one comes first, whatever this one costs there.
  * `doubt`: nothing is proposed, and the visitor has to choose. No name begins with what is asked as it is asked, the records tell
  * more of the products they compare apart than together, no product is safe, or a store has several products that cannot be
  * compared. `count` is how many products are evident.
- * @param {Pick<import('./items.js').Item, 'name' | 'words'>} item @param {readonly Shown[]} shown @param {Facts} [facts]
+ * @param {Wanted} item @param {readonly Shown[]} shown @param {Facts} [facts]
  * @param {number} [now] @returns {{references: Reference[], doubt: boolean, count: number}}
  */
 export function proposal(item, shown, facts, now = Date.now()) {
-  const { main, unit, safe, split } = sort(item, shown, facts), count = main.length;
+  const { main, unit, safe, split } = sort(item, shown, facts), count = main.length, order = item.rules?.sort;
   if (!safe.size || split) return { references: [], doubt: true, count };
-  /** `by` is null without a price to compare. @typedef {{sale: Sale, by: number | null, id: string, key: string}} Candidate */
+  /** `by` is null without a price to compare, `measured` is for the order that the visitor asked for.
+   * @typedef {{sale: Sale, by: number | null, id: string, key: string, measured: import('./rules.js').Measures}} Candidate */
+  const compare = comparing(order ?? [], unit), known = placeable(order ?? [], unit);
   /** The one that costs the least for a unit, then to pay, then a fixed rule: the order of the stores never decides.
    * @param {Candidate} a @param {Candidate} b */
-  const cheaper = (a, b) => (a.by ?? 0) - (b.by ?? 0) || (a.sale.offer.price ?? 0) - (b.sale.offer.price ?? 0) || (a.key < b.key ? -1 : Number(a.key > b.key));
+  const cheaper = (a, b) => compare(a.measured, b.measured) || (a.by ?? 0) - (b.by ?? 0) || (a.sale.offer.price ?? 0) - (b.sale.offer.price ?? 0) || (a.key < b.key ? -1 : Number(a.key > b.key));
   let unsettled = false;
   const stores = shown.map(({ store }) => {
     const all = main.flatMap(product => product.sales.filter(sale => sale.store === store).slice(-1).map(sale => ({ sale, product })));
     /** @type {Candidate[]} */
     const here = all.filter(({ product, sale }) => safe.has(product) && sale.offer.available && sale.offer.price !== null)
-      .map(({ product: { id, key }, sale }) => ({ sale, by: unit && worth(sale, unit), id, key }));
+      .map(({ product, sale }) => ({ sale, by: unit && worth(sale, unit), id: product.id, key: product.key, measured: measures([sale], answerOf(product, facts)) }));
+    if (order && here.some(({ measured }) => known(measured))) return here.sort(cheaper);
     if (unit) return here.filter(({ by }) => by !== null).sort(cheaper);
     if (all.length === 1) return here;
     unsettled ||= all.some(({ sale }) => sale.offer.available);
@@ -293,13 +295,17 @@ export function proposal(item, shown, facts, now = Date.now()) {
     for (const { id, key } of lowest) {
       const first = inOrder.find(one => one.id === id)?.key;
       if (lowest.every(one => one.id !== id || one.key === first)) continue;
-      if (!unit) unsettled = true;
-      if (!unit || key !== first) out.add(key);
+      if (!unit && !order) unsettled = true;
+      if ((!unit && !order) || key !== first) out.add(key);
     }
   } while (out.size > before);
   /** @type {readonly Reference[]} */
   let references = [];
   for (const { sale } of lowest) references = addReference(references, sale.store.brand, sale.offer);
   for (const { store, result } of shown) references = observe(references, store, result, now);
+  if (order) {
+    const own = new Set(lowest.map(({ sale, id }) => `${storeId(sale.store)} ${id}`));
+    references = references.map(one => ({ ...one, prices: one.prices.filter(({ store }) => own.has(`${store} ${one.id}`)) }));
+  }
   return { references: [...references], doubt: !references.length && unsettled, count };
 }

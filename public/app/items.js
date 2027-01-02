@@ -4,15 +4,18 @@
  * be tested on its own. */
 import { searchKey } from './price-cache.js';
 import { readNeed } from './quantity.js';
+import { readRules } from './rules.js';
 import { MAX_REFERENCES, bothNumbers, correct, keyOf, observe, readReferences, recode, referenceId, shopOwn } from './selection.js';
 import { record, text } from './stores.js';
 
 /** @typedef {import('./selection.js').Reference} Reference */
 /** @typedef {import('./quantity.js').Need} Need */
-/** `name` is searched as it is; `words` are other searches tried for the same article. `references` are the products that suit
+/** @typedef {import('./rules.js').Rules} Rules */
+/** `name` is searched as it is, unless the `rules` say that it is only a label; `words` are other searches tried for the same article. `rules`
+ * are what the visitor asks of its products besides. `references` are the products that suit
  * it: those the visitor ticked when `chosen`, never empty then, otherwise what the site proposes, that a later search may
  * replace, or none. `taken` is when the visitor put it in the trolley, whatever the store and the product.
- * @typedef {{id: string, name: string, words: readonly string[], need?: Need, references: readonly Reference[], chosen: boolean, taken?: string}} Item */
+ * @typedef {{id: string, name: string, words: readonly string[], need?: Need, rules?: Rules, references: readonly Reference[], chosen: boolean, taken?: string}} Item */
 
 /** Where the list is kept on the device. */
 export const ITEMS_KEY = 'price-checker.items';
@@ -64,11 +67,12 @@ export function ownWords(name, words) {
   return [...kept.values()];
 }
 
-/** What is searched for an item: its name, then its words. @param {Pick<Item, 'name' | 'words'>} item @returns {string[]} */
-export const itemSearches = item => [item.name, ...item.words];
+/** What is searched for an item: its name, then its words. A name that is only a label is left out, as long as there is a word.
+ * @param {Pick<Item, 'name' | 'words' | 'rules'>} item @returns {string[]} */
+export const itemSearches = ({ name, words, rules }) => (rules?.unnamed && words.length ? [...words] : [name, ...words]);
 
 /** Every search of the list once, in its order, as a cache names them. Two items may share one.
- * @param {readonly Pick<Item, 'name' | 'words'>[]} items @returns {Map<string, string>} What to send for each. */
+ * @param {readonly Pick<Item, 'name' | 'words' | 'rules'>[]} items @returns {Map<string, string>} What to send for each. */
 export function listSearches(items) {
   /** @type {Map<string, string>} */
   const searches = new Map();
@@ -77,7 +81,7 @@ export function listSearches(items) {
 }
 
 /** The searches whose results are kept on the device: those of the list, as a cache names them.
- * @param {readonly Pick<Item, 'name' | 'words'>[]} items @returns {Set<string>} */
+ * @param {readonly Pick<Item, 'name' | 'words' | 'rules'>[]} items @returns {Set<string>} */
 export const wanted = items => new Set(listSearches(items).keys());
 
 /** The list with one item changed, or as it was if that item is not there any more.
@@ -147,6 +151,17 @@ export function setNeed(items, id, need) {
     if (need ? item.need?.amount === need.amount && item.need.unit === need.unit : !item.need) return item;
     const { need: _, ...rest } = item;
     return need ? { ...rest, need: { amount: need.amount, unit: need.unit } } : rest;
+  });
+}
+
+/** The list with what the visitor asks of the products of an item, or without anything asked. @param {readonly Item[]} items @param {string} id
+ * @param {Rules} rules @returns {readonly Item[]} */
+export function setRules(items, id, rules) {
+  const wanted = readRules(rules);
+  return changed(items, id, item => {
+    if (JSON.stringify(wanted) === JSON.stringify(item.rules)) return item;
+    const { rules: _, ...rest } = item;
+    return wanted ? { ...rest, rules: wanted } : rest;
   });
 }
 
@@ -228,8 +243,13 @@ export function propose(items, id, references) {
 export function observeItems(items, store, results, now = Date.now(), links = undefined) {
   let renewed = false;
   const next = items.map(item => {
-    const references = observe(item.references, store, results, now, links);
+    let references = observe(item.references, store, results, now, links);
     if (references === item.references) return item;
+    // Proposed in an order of the visitor's own: a product only stands for the stores where it came first.
+    if (item.rules?.sort && !item.chosen) references = references.map(one => {
+      const mine = new Set(item.references.find(({ id }) => id === one.id)?.prices.map(price => price.store));
+      return { ...one, prices: one.prices.filter(price => mine.has(price.store)) };
+    });
     renewed = true;
     return { ...item, references };
   });
@@ -298,8 +318,8 @@ export function readItems(raw, now = Date.now()) {
     const name = itemName(item.name);
     // Two items of one name would be one search: the first one stays.
     if (!name || named([...items.values()], name)) continue;
-    const references = readReferences(item.references), need = readNeed(item.need), taken = readTaken(item.taken, now);
-    items.set(item.id, { id: item.id, name, words: ownWords(name, Array.isArray(item.words) ? item.words : []), ...(need && { need }), references,
+    const references = readReferences(item.references), need = readNeed(item.need), rules = readRules(item.rules), taken = readTaken(item.taken, now);
+    items.set(item.id, { id: item.id, name, words: ownWords(name, Array.isArray(item.words) ? item.words : []), ...(need && { need }), ...(rules && { rules }), references,
       chosen: item.chosen === true && references.length > 0, ...(taken && { taken }) });
   }
   return [...items.values()];

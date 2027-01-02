@@ -63,6 +63,13 @@ Chaque colonne défile seule. Les colonnes de côté font de 18 à 24 rem.
   la vue a la place : 30 rem de large, et 11 rem pour les produits plus 5,5 rem par magasin (`roomy`, dans
   `public/app/product-list.js`). Jamais sur un téléphone.
 
+## Une fenêtre par-dessus
+
+« Personnaliser » (`public/app/view-tune.js`, classes `tune-`) est la seule fenêtre du site : un `<dialog>` ouvert par `showModal()`, fait une
+fois et partagé par la liste et l’article. Elle n’a pas d’adresse. Le navigateur garde le focus dedans et le rend au bouton qui l’a ouverte.
+Chaque réglage compte aussitôt : Échap, la croix, un clic à côté et le bouton du bas ferment tous sans rien perdre. Sur un téléphone elle prend le bas de
+l’écran, et le clavier ne s’ouvre qu’au toucher d’un champ.
+
 ## Ajouter un écran
 
 1. Écrire `public/app/view-<nom>.js`. Il exporte `make(session, go)` et rend `{ element, bar, title, open, update }`.
@@ -93,7 +100,9 @@ Chaque colonne défile seule. Les colonnes de côté font de 18 à 24 rem.
 | prix, chercher les prix | ce que la recherche rapporte |
 | choisir, proposé | le produit que le visiteur coche, celui que le site coche pour lui |
 | paquet | ce qu’on achète, quel que soit l’emballage |
-| autres mots | d’autres recherches pour le même article |
+| mots cherchés, autres mots | d’autres recherches pour le même article |
+| personnaliser, réglages | ce que le visiteur demande en plus aux produits d’un article |
+| écarté | un produit dont il ne veut pas, toujours consultable |
 
 On n’écrit pas à l’écran : référence, sélection, panier, enseigne, relever, lire ou lu, rayons, contenant, mots-clés.
 Phrases courtes, une idée chacune, rien à lire avant les résultats.
@@ -127,7 +136,7 @@ Clair et sombre viennent des variables de `base.css`. Le focus est toujours visi
   le magasin et le total en haut de « Où acheter ». Le détail vient après.
 - **Une action principale par écran.** Un seul bouton plein (`.primary`), dans la barre du bas. Les autres sont au trait ou
   en texte.
-- **Le détail à la demande.** « Voir les articles », « Voir 3 autres produits », « Autres mots », « Plus d’options » : replié
+- **Le détail à la demande.** « Voir les articles », « Voir 3 autres produits », « Plus d’options » : replié
   d’abord, déplié par le visiteur, et laissé comme il l’a mis.
 - **Le prix au kilo d’abord.** Les produits vont du moins cher au plus cher au kilo, au litre ou à la pièce. Ces trois
   unités ne se comparent jamais entre elles. Voir [quel produit pour un article](matching.md).

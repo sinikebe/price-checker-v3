@@ -61,21 +61,25 @@ describe('what a tick keeps', () => {
 });
 
 describe('where the lines stand', () => {
-  const now = { main: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], more: ['m'], away: ['z'], kept: ['k'] };
+  const now = { main: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], more: ['m'], away: ['z'], out: [], kept: ['k'] };
   it('shows the first ones, what is ticked and what is only kept; the others wait', () => {
-    expect(arrange(null, now, new Set(['g', 'z']), false)).toEqual({ top: ['a', 'b', 'c', 'd', 'e', 'g', 'z', 'k'], rest: ['f', 'm'], away: [] });
-    expect(arrange(null, { ...now, kept: [] }, new Set(), false)).toEqual({ top: ['a', 'b', 'c', 'd', 'e'], rest: ['f', 'g', 'm'], away: ['z'] });
+    expect(arrange(null, now, new Set(['g', 'z']), false)).toEqual({ top: ['a', 'b', 'c', 'd', 'e', 'g', 'z', 'k'], rest: ['f', 'm'], away: [], out: [] });
+    expect(arrange(null, { ...now, kept: [] }, new Set(), false)).toEqual({ top: ['a', 'b', 'c', 'd', 'e'], rest: ['f', 'g', 'm'], away: ['z'], out: [] });
   });
   it('keeps what is on screen where it is while a search goes on, and puts what comes after it', () => {
-    const before = { top: ['c', 'd'], rest: [], away: ['z'] };
-    expect(arrange(before, { main: ['a', 'b', 'c', 'd', 'e', 'f'], more: ['m'], away: ['y', 'z'], kept: [] }, new Set(['m']), true))
-      .toEqual({ top: ['c', 'd', 'a', 'b', 'e', 'm'], rest: ['f'], away: ['z', 'y'] });
-    expect(arrange({ top: ['a', 'b', 'c', 'd', 'e'], rest: [], away: [] }, { main: ['n', 'a', 'b', 'c', 'd', 'e'], more: [], away: [], kept: [] }, new Set(), true))
-      .toEqual({ top: ['a', 'b', 'c', 'd', 'e'], rest: ['n'], away: [] });
+    const before = { top: ['c', 'd'], rest: [], away: ['z'], out: [] };
+    expect(arrange(before, { main: ['a', 'b', 'c', 'd', 'e', 'f'], more: ['m'], away: ['y', 'z'], out: [], kept: [] }, new Set(['m']), true))
+      .toEqual({ top: ['c', 'd', 'a', 'b', 'e', 'm'], rest: ['f'], away: ['z', 'y'], out: [] });
+    expect(arrange({ top: ['a', 'b', 'c', 'd', 'e'], rest: [], away: [], out: [] }, { main: ['n', 'a', 'b', 'c', 'd', 'e'], more: [], away: [], out: [], kept: [] }, new Set(), true))
+      .toEqual({ top: ['a', 'b', 'c', 'd', 'e'], rest: ['n'], away: [], out: [] });
   });
   it('sorts again when the search ends, without hiding a line that stood first, and drops what is gone', () => {
-    expect(arrange({ top: ['c', 'd', 'x'], rest: ['n'], away: [] }, { main: ['n', 'a', 'b', 'c', 'e', 'f', 'd'], more: [], away: [], kept: [] }, new Set(), false))
-      .toEqual({ top: ['n', 'a', 'b', 'c', 'e', 'd'], rest: ['f'], away: [] });
+    expect(arrange({ top: ['c', 'd', 'x'], rest: ['n'], away: [], out: [] }, { main: ['n', 'a', 'b', 'c', 'e', 'f', 'd'], more: [], away: [], out: [], kept: [] }, new Set(), false))
+      .toEqual({ top: ['n', 'a', 'b', 'c', 'e', 'd'], rest: ['f'], away: [], out: [] });
+  });
+  it('puts behind a fold of its own what the visitor does not want, unless it is ticked', () => {
+    const then = { main: ['a'], more: [], away: [], out: ['x', 'y'], kept: [] };
+    expect(arrange(null, then, new Set(['y']), false)).toEqual({ top: ['a', 'y'], rest: [], away: [], out: ['x'] });
   });
   it('gives the article that follows in the list', () => {
     const items = [{ id: 'a' }, { id: 'b' }];
@@ -124,7 +128,7 @@ describe('the quantity as it is typed', () => {
 describe('a line whose EAN comes while it is on screen', () => {
   it('keeps its place, and is there once', () => {
     const names = new Map([['auchan:C1', 'ean:1']]);
-    expect(renamed({ top: ['a', 'auchan:C1', 'b'], rest: ['c'], away: [] }, names)).toEqual({ top: ['a', 'ean:1', 'b'], rest: ['c'], away: [] });
-    expect(renamed({ top: ['ean:1', 'b'], rest: ['auchan:C1'], away: ['d'] }, names)).toEqual({ top: ['ean:1', 'b'], rest: [], away: ['d'] });
+    expect(renamed({ top: ['a', 'auchan:C1', 'b'], rest: ['c'], away: [], out: [] }, names)).toEqual({ top: ['a', 'ean:1', 'b'], rest: ['c'], away: [], out: [] });
+    expect(renamed({ top: ['ean:1', 'b'], rest: ['auchan:C1'], away: ['d'], out: [] }, names)).toEqual({ top: ['ean:1', 'b'], rest: [], away: ['d'], out: [] });
   });
 });

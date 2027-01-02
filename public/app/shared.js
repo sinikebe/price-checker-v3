@@ -7,6 +7,7 @@
 import { MAX_ITEMS, MAX_NAME, itemName, ownWords, readTaken } from './items.js';
 import { searchKey } from './price-cache.js';
 import { readHolds, readNeed } from './quantity.js';
+import { readRules } from './rules.js';
 import { BRANDS, productPage } from './retailers.js';
 import { keyOf } from './selection.js';
 import { areaOf, brandOf, record, storeId, text } from './stores.js';
@@ -24,7 +25,8 @@ import { areaOf, brandOf, record, storeId, text } from './stores.js';
 /** The products of an article: those the visitor ticked when `chosen`, otherwise what a device proposed. Null without any.
  * @typedef {{chosen: boolean, list: Pick[]} | null} Picks */
 /** One article as all the devices know it. The list is sorted by `pos`, then `id`.
- * @typedef {{id: string, pos: number, name: string, words: string[], need: import('./quantity.js').Need | null, picks: Picks, taken: string | null}} SharedItem */
+ * @typedef {{id: string, pos: number, name: string, words: string[], need: import('./quantity.js').Need | null, rules: import('./rules.js').Rules | null,
+ *   picks: Picks, taken: string | null}} SharedItem */
 /** A store as all the devices know it: never where it was looked for from, nor how far that is.
  * @typedef {{brand: string, channel: import('./retailers.js').Channel, key: string, name: string, address: string,
  *   identification: Store['identification'], area: {city: string, postcode: string} | null}} SharedStore */
@@ -36,7 +38,7 @@ export const MAX_PICKS = 10, MAX_SHARED_STORES = 20;
 const MAX_JSON = 12_000, PICK_NAME = 200, PICK_BRAND = 100, PICK_QUANTITY = 100, MAX_STORE_ID = 1200, MAX_UNIT = 100, MAX_URL = 500, MAX_AREA = 120;
 const DAY = 86_400_000;
 /** What is compared and sent one by one. */
-const FIELDS = /** @type {const} */ (['pos', 'name', 'words', 'need', 'picks', 'taken']);
+const FIELDS = /** @type {const} */ (['pos', 'name', 'words', 'need', 'rules', 'picks', 'taken']);
 
 /** Every value here is built with its keys in one order. @param {unknown} a @param {unknown} b */
 const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -181,7 +183,7 @@ function fitted(one) {
 
 /** @param {Item} item @param {number} pos @param {Shared} stores @param {number} now @returns {SharedItem} Not `fitted` yet. */
 function shared(item, pos, stores, now) {
-  return trimmed({ id: item.id, pos, name: item.name, words: [...item.words], need: item.need ? { amount: item.need.amount, unit: item.need.unit } : null,
+  return trimmed({ id: item.id, pos, name: item.name, words: [...item.words], need: item.need ? { amount: item.need.amount, unit: item.need.unit } : null, rules: readRules(item.rules) ?? null,
     picks: item.references.length ? { chosen: item.chosen, list: item.references.slice(0, MAX_PICKS).map(reference => pick(reference, stores, now)) } : null, taken: item.taken ?? null });
 }
 
@@ -281,7 +283,7 @@ function localItem(now, stores, item, was) {
     return { ...reference, prices: [...reference.prices.map(seen => told.get(seen.store) ?? seen), ...news.filter(seen => !reference.prices.some(mine => mine.store === seen.store))] };
   });
   if (item && same(references, item.references)) references = item.references;
-  return { id: now.id, name: now.name, words: now.words, ...(now.need && { need: now.need }), references, chosen, ...(now.taken && { taken: now.taken }) };
+  return { id: now.id, name: now.name, words: now.words, ...(now.need && { need: now.need }), ...(now.rules && { rules: now.rules }), references, chosen, ...(now.taken && { taken: now.taken }) };
 }
 
 /**
@@ -386,7 +388,7 @@ export function readShared(value, now = Date.now()) {
     if (!name) continue;
     // A word that the name already searches stays: two devices may have changed the name and the words at once, and `received`
     // takes it out for everybody.
-    items.set(one.id, { id: one.id, pos: one.pos, name, words: ownWords('', Array.isArray(one.words) ? one.words : []), need: readNeed(one.need) ?? null,
+    items.set(one.id, { id: one.id, pos: one.pos, name, words: ownWords('', Array.isArray(one.words) ? one.words : []), need: readNeed(one.need) ?? null, rules: readRules(one.rules) ?? null,
       picks: readPicks(one.picks, now), taken: readTaken(one.taken, now) });
   }
   return [...items.values()].sort(inOrder);

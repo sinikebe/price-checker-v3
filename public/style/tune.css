@@ -1,0 +1,39 @@
+/* « Personnaliser »: a window over the page, the whole width of a phone from its bottom. */
+.tune {
+  width: min(34rem, 100%); max-width: none; max-height: min(92dvh, 52rem); margin: auto; padding: 0;
+  color: var(--text); background: var(--page); border: 1.5px solid var(--line); border-radius: 1rem; overflow: hidden;
+}
+.tune[open] { display: flex; flex-direction: column; }
+.tune::backdrop { background: rgb(0 0 0 / 0.45); }
+/* The page behind stays where it is. */
+html:has(.tune[open]) { overflow: hidden; }
+@media (max-width: 40rem) { .tune { width: 100%; margin: auto 0 0; border-width: 1.5px 0 0; border-radius: 1rem 1rem 0 0; } }
+.tune-head { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.5rem 0.5rem 1rem; border-bottom: 1px solid var(--line); }
+.tune-head h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tune-head h2:focus { outline: none; }
+.tune-shut { flex: none; width: 2.75rem; height: 2.75rem; font-size: var(--title); line-height: 1; color: var(--muted); background: none; border: 0; border-radius: 0.75rem; }
+.tune-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 1.1rem; padding: 0.9rem 1rem 1.25rem; }
+.tune section { display: flex; flex-direction: column; gap: 0.5rem; }
+.tune h3, .tune h4 { margin: 0; font-size: var(--body); line-height: 1.35; }
+.tune h4 { margin-top: 0.25rem; font-size: var(--small); color: var(--muted); }
+.tune-words { display: flex; flex-direction: column; gap: 0.5rem; }
+.tune-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.tune .chip { border-color: var(--edge); cursor: pointer; text-align: start; overflow-wrap: anywhere; }
+.tune .chip[aria-pressed="true"], .tune .tune-word { color: var(--accent); font-weight: 600; background: var(--soft); border-color: var(--accent); }
+/* On or off is not told by the colour alone. */
+.tune-chips:not([aria-label="Trier par"]) > .chip[aria-pressed="true"]::before { content: "✓"; }
+.tune-word span { font-size: var(--body); }
+.tune-name { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; cursor: pointer; }
+.tune-name span { min-width: 0; overflow-wrap: anywhere; }
+.tune-most { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 0.5rem; }
+.tune-most .field { font-size: var(--small); }
+.tune-most input { font-size: var(--body); }
+.tune .hint:empty { display: none; }
+.tune [aria-invalid="true"] { border-width: 2px; }
+.tune-foot { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.6rem 1rem calc(0.75rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.tune-foot > div { display: flex; align-items: center; gap: 0.75rem; }
+.tune-foot .primary { flex: 1; }
+
+/* In the article: the way in, and what is asked already. */
+.article-tune { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; margin-top: -0.5rem; }
+.article-tune .hint { flex: 1 1 12rem; overflow-wrap: anywhere; }

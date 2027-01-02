@@ -399,6 +399,8 @@ describe("the socket of a list", () => {
       prices(null), prices({ ...price("s"), store: 1 }), prices(price("x".repeat(1201))), prices(price("s", { price: "1" })), prices({ store: "s", unit: "", at: "" }),
       prices(price("s", { unit: "x".repeat(101) })), prices(price("s", { at: "x".repeat(41) })), prices(price("s", { at: 5 })), prices(price("s", { url: "x".repeat(501) })),
       prices(price("s", { url: null })), prices(price("s", { catalogue: false })), prices(price("s", { catalogue: "true" })), prices(price("s", { area: null })), prices(price("s", { area: "x".repeat(121) })), { ...good, taken: 5 }, { ...good, taken: "x".repeat(41) },
+      ...[[], "x", 1, { unnamed: false }, { banned: "x" }, { banned: [""] }, { banned: [1] }, { banned: ["x".repeat(41)] }, { banned: Array(11).fill("x") }, { made: ["x".repeat(21)] }, { made: {} }, { score: "ab" }, { score: 1 },
+        { most: [] }, { most: { sugar: "5" } }, { sort: [null] }, { sort: Array(11).fill("x") }].map(rules => ({ ...good, rules })),
       { id: "b", pos: 1, name: "bb", words: [] }, picks(...Array(10).fill({ ...one, prices: Array(20).fill(price("s", { url: "x".repeat(60) })) }))];
     const bad: unknown[] = [...badItems.map(value => ({ op: "put", item: value })), null, "del", {}, { op: "other", id: "a" }, { op: "del" }, { op: "del", id: 1 }, { op: "del", id: "" },
       { op: "set", id: "a" }, { op: "set", id: "a", fields: [] }, { op: "set", id: 1, fields: {} }, { op: "set", id: "a", fields: { name: "" } }, { op: "set", id: "a", fields: { pos: null } },
@@ -437,6 +439,21 @@ describe("the socket of a list", () => {
     expect(await device.change(3, { op: "del", id: "__proto__" }, { op: "del", id: "hasOwnProperty" })).toEqual({ type: "changed", items: [], gone: ["__proto__"], n: 3 });
     expect(await read(name, key)).toEqual([item("a"), item("constructor")]);
     expect(({} as Record<string, unknown>).pos).toBeUndefined();
+  });
+
+  it("keeps what is asked of the products of an article, and nothing when nothing is", async () => {
+    newDay();
+    const { key, name } = await shared([item("a")]), device = await connect(name, key);
+    const rules = { unnamed: true as const, banned: ["caille"], made: ["bio"], score: "b", most: { sugar: 5.5, salt: 0 }, sort: ["score", "unit:g", "price"] };
+    expect(await device.change(1, { op: "set", id: "a", fields: { rules: { more: 1, ...rules, most: { ...rules.most, more: 1 } } } })).toEqual({ type: "changed", items: [item("a", { rules })], gone: [], n: 1 });
+    // A page that does not know them changes the rest without a word of them.
+    expect(await device.change(2, { op: "set", id: "a", fields: { pos: 2 } })).toEqual({ type: "changed", items: [item("a", { pos: 2, rules })], gone: [], n: 2 });
+    for (const [n, none] of [null, {}, { banned: [], most: {} }].entries()) {
+      await device.change(10 + n, { op: "set", id: "a", fields: { rules } });
+      const { items } = await device.change(20 + n, { op: "set", id: "a", fields: { rules: none } });
+      expect(items).toEqual([item("a", { pos: 2 })]);
+      expect(items[0]).not.toHaveProperty("rules");
+    }
   });
 
   it("counts an article named twice in a message for what it ends as", async () => {

@@ -51,7 +51,7 @@ export function make(session, go) {
 
   const draw = () => {
     const { shown, unit, lines, keys } = found(session, item), busy = searching(session, item), products = lines.size, noStores = !session.stores.length;
-    const frozen = busy && !!placed && placed.top.length + placed.rest.length + placed.away.length > 0, order = JSON.stringify([keys, frozen]);
+    const frozen = busy && !!placed && placed.top.length + placed.rest.length + placed.away.length + placed.out.length > 0, order = JSON.stringify([keys, frozen]);
     if (order !== sorting) { sorting = order; placed = arrange(placed, { ...keys, kept: [] }, new Set(), frozen); }
     const seen = JSON.stringify(shown.map(({ store, result }) => [store.key, result.observedAt, result.items.length]));
     if (seen !== enriched) { enriched = seen; session.enrich(shown); }
@@ -64,7 +64,7 @@ export function make(session, go) {
     write(state, said || (busy ? `${progress(session)}${products ? ` ${sure} déjà.` : ''}` : wanted ? 'Une recherche est en cours\u00a0: ces prix viennent ensuite.' : [refusal, unanswered(session)].filter(Boolean).join(' ')));
     lead.hidden = busy && !said;
     const stand = columnsOf(session, shown);
-    list.show({ lines, placed: placed ?? { top: [], rest: [], away: [] }, columns: stand, table: roomy(element, stand), name: words });
+    list.show({ lines, placed: placed ?? { top: [], rest: [], away: [], out: [] }, columns: stand, table: roomy(element, stand), name: words });
     source.hidden = ![...lines.values()].some(line => line.score);
 
     const known = session.items.find(other => searchKey(other.name) === searchKey(words));

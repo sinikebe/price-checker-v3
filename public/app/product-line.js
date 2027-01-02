@@ -5,6 +5,7 @@
 import { compare, shopNames } from './by-product.js';
 import { eanOf, nutriScore } from './off.js';
 import { MOST, unitPrice } from './quantity.js';
+import { heldLabel } from './rules.js';
 import { addReference, keyOf, observe, sortedPrices } from './selection.js';
 import { storeId } from './stores.js';
 import { modeName, price } from './words.js';
@@ -20,8 +21,8 @@ import { modeName, price } from './words.js';
  *   at: string, catalogue: boolean, low: boolean}} Price */
 /** `key` tells the line from the others on screen, `id`, from `keyOf`, is the product that a tick keeps. `score` is what a record of Open Food Facts adds.
  * @typedef {{key: string, id: string, name: string, note: string, score: string, prices: Price[]}} Line */
-/** The lines that are always there, those behind « Voir N autres produits », and those that do not look like the article.
- * @typedef {{top: string[], rest: string[], away: string[]}} Placed */
+/** The lines that are always there, those behind « Voir N autres produits », those that do not look like the article, and those that the
+ * visitor does not want. @typedef {{top: string[], rest: string[], away: string[], out: string[]}} Placed */
 /** What the visitor chooses a quantity in: kilograms and litres are only a way to type grams and millilitres.
  * @typedef {'pack' | 'g' | 'kg' | 'ml' | 'l' | 'piece'} Choice */
 
@@ -64,11 +65,12 @@ const note = parts => parts.filter(Boolean).join(' · ');
 /**
  * A product that the stores show now.
  * @param {Product} product @param {ReadonlyMap<string, string>} names From `storeNames`. @param {ReadonlySet<string>} loose The stores whose mode is
- * not confirmed. @param {Unit | null} unit What the products are sorted by. @param {import('./match.js').Facts} [facts] @returns {Line}
+ * not confirmed. @param {Unit | null} unit What the products are sorted by. @param {import('./match.js').Facts} [facts] @param {import('./rules.js').Rules} [rules]
+ * @param {boolean} [unknown] Whether nobody says if it is what these ask. @returns {Line}
  */
-export function productLine(product, names, loose, unit, facts) {
-  const sales = compare(product), { offer } = product.sales[0];
-  return { key: product.key, id: product.key, name: offer.name, score: nutriScore(facts?.(eanOf(product))),
+export function productLine(product, names, loose, unit, facts, rules, unknown = false) {
+  const sales = compare(product), { offer } = product.sales[0], answer = facts?.(eanOf(product));
+  return { key: product.key, id: product.key, name: offer.name, score: note([nutriScore(answer), heldLabel(rules, answer), unknown ? 'composition inconnue' : '']),
     note: note([offer.brand, offer.quantity, forOne(sales.filter(sale => sale.cents !== null).map(sale => sale.offer.unit_price_label), unit)]),
     prices: ranked(sales.map(({ store, offer: { url }, cents, at }) => ({ store: storeId(store), name: names.get(storeId(store)) ?? store.name, url, cents, at, catalogue: loose.has(storeId(store)), low: false }))) };
 }
@@ -95,21 +97,22 @@ export function asReferences(products, shown) {
 
 /**
  * Where each line stands. The first ones of `main` are always there, with what is ticked and what the visitor ticked and no store
- * shows any more (`kept`); the others wait behind a button, and `away` behind a fold. While a search goes on (`frozen`), what
+ * shows any more (`kept`); the others wait behind a button, and `away` and `out` each behind a fold. While a search goes on (`frozen`), what
  * is on screen stays where it is and what comes is put after it: the page is sorted again when the search ends. Without a search,
  * a line that stood first stays there, whatever is ticked since.
- * @param {Placed | null} before What is on screen, if anything. @param {{main: readonly string[], more: readonly string[], away: readonly string[], kept: readonly string[]}} now
+ * @param {Placed | null} before What is on screen, if anything. @param {{main: readonly string[], more: readonly string[], away: readonly string[],
+ *   out: readonly string[], kept: readonly string[]}} now
  * The keys of the lines, sorted. @param {ReadonlySet<string>} ticked @param {boolean} frozen @returns {Placed}
  */
 export function arrange(before, now, ticked, frozen) {
-  const all = [...now.kept, ...now.main, ...now.more, ...now.away], here = new Set(all);
+  const all = [...now.kept, ...now.main, ...now.more, ...now.away, ...now.out], here = new Set(all);
   /** @type {Placed} */
-  const placed = { top: [], rest: [], away: [] };
+  const placed = { top: [], rest: [], away: [], out: [] };
   /** @param {string} key @returns {keyof Placed} */
-  const wanted = key => (ticked.has(key) || now.kept.includes(key) ? 'top' : now.away.includes(key) ? 'away' : 'rest');
+  const wanted = key => (ticked.has(key) || now.kept.includes(key) ? 'top' : now.away.includes(key) ? 'away' : now.out.includes(key) ? 'out' : 'rest');
   if (before && frozen) {
-    for (const group of /** @type {const} */ (['top', 'rest', 'away'])) placed[group] = before[group].filter(key => here.has(key));
-    const known = new Set([...placed.top, ...placed.rest, ...placed.away]);
+    for (const group of /** @type {const} */ (['top', 'rest', 'away', 'out'])) placed[group] = before[group].filter(key => here.has(key));
+    const known = new Set([...placed.top, ...placed.rest, ...placed.away, ...placed.out]);
     for (const key of all) {
       if (known.has(key)) continue;
       const group = wanted(key);
@@ -119,7 +122,7 @@ export function arrange(before, now, ticked, frozen) {
   }
   const first = new Set([...now.main.slice(0, FIRST), ...(before?.top ?? [])]);
   // The products that suit come before what was only kept: it is the order of the prices.
-  for (const key of [...now.main, ...now.more, ...now.away, ...now.kept]) placed[first.has(key) ? 'top' : wanted(key)].push(key);
+  for (const key of [...now.main, ...now.more, ...now.away, ...now.out, ...now.kept]) placed[first.has(key) && !now.out.includes(key) ? 'top' : wanted(key)].push(key);
   return placed;
 }
 
@@ -130,7 +133,7 @@ export function renamed(placed, names) {
   const seen = new Set();
   /** @param {readonly string[]} keys */
   const group = keys => keys.map(key => names.get(key) ?? key).filter(key => !seen.has(key) && seen.add(key));
-  return { top: group(placed.top), rest: group(placed.rest), away: group(placed.away) };
+  return { top: group(placed.top), rest: group(placed.rest), away: group(placed.away), out: group(placed.out) };
 }
 
 /** The article that follows this one in the list. @template {{id: string}} T @param {readonly T[]} items @param {string} id @returns {T | undefined} */

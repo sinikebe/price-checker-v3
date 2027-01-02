@@ -16,22 +16,23 @@ lien.
 ## Un article
 
 ```js
-{ id, name, words, need?, references, chosen, taken? }
+{ id, name, words, need?, rules?, references, chosen, taken? }
 ```
 
 | Champ | Ce qu’il tient |
 |---|---|
 | `id` | Un identifiant aléatoire. |
-| `name` | Ce que le visiteur a écrit, cherché tel quel : une ligne, de 2 à 80 caractères. |
+| `name` | Ce que le visiteur a écrit, cherché tel quel sauf si ses réglages disent le contraire : une ligne, de 2 à 80 caractères. |
 | `words` | Les « autres mots » : jusqu’à 5 autres recherches pour le même article, de 2 à 100 caractères chacune. |
 | `need` | La quantité voulue, si le visiteur en a donné une : `{ amount, unit }`, en `g`, `ml`, `piece` ou `pack` (des paquets). Voir [les quantités](where-to-buy.md#quantité-voulue). |
+| `rules` | Ce que le visiteur demande en plus à ses produits, s’il demande quelque chose. Voir [Personnaliser](#personnaliser). |
 | `references` | Les produits qui vont à l’article, 50 au plus, chacun avec le dernier prix vu dans chaque magasin. |
 | `chosen` | `true` : le visiteur a coché ces produits, il y en a au moins un. `false` : c’est ce que [le site propose](matching.md), ou rien. |
 | `taken` | Quand l’article a été pris, pendant [les courses](where-to-buy.md#mes-courses). Oublié après une semaine. |
 
 - **100 articles au plus.** Deux articles n’ont pas le même nom, majuscules et espaces mises à part : ce serait la même
   recherche. Les accents comptent : « pâté » et « pâte » sont deux articles.
-- **Une recherche par mot.** Le nom et chaque autre mot sont cherchés une fois. Une recherche que deux articles partagent n’est
+- **Une recherche par mot.** Le nom, sauf si le visiteur l’a décoché, et chaque autre mot sont cherchés une fois. Une recherche que deux articles partagent n’est
   faite qu’une fois.
 - **Ajouter.** Le champ du haut ajoute un article. Plusieurs lignes collées d’un coup font autant d’articles, sans leur puce,
   leur case ni leur numéro quand chaque ligne en a un. « Annuler l’ajout » les retire ensemble, sauf ceux changés depuis.
@@ -45,6 +46,32 @@ lien.
 - **Un produit coché que plus aucun magasin ne montre** reste à l’écran, tel qu’il a été vu en dernier.
 
 Toutes les fonctions de `items.js` sont pures : elles rendent la même liste quand rien ne change.
+
+## Personnaliser
+
+Une fenêtre (`public/app/view-tune.js`) tient tout ce qui se règle pour un article. Elle s’ouvre en un geste à deux endroits : à
+côté de « « … » ajouté. » juste après l’ajout, et dans l’article. Les règles sont dans `public/app/rules.js`, sans interface.
+
+| `rules` | Dans la fenêtre | Effet |
+|---|---|---|
+| `unnamed` | « Chercher aussi le nom », décoché | Le nom n’est qu’une étiquette : il n’est ni cherché dans les magasins, ni comparé aux produits. Sans aucun autre mot, il reste cherché. |
+| `banned` | « Ne pas montrer », 10 mots de 40 caractères au plus | Un produit dont le nom ou la marque contient ce mot est écarté. |
+| `sort` | « Trier par » | L’ordre des produits, dans l’ordre où les critères ont été touchés : prix au kilo, au litre ou à la pièce, prix, Nutri-Score, sucres. Le suivant départage les égalités. |
+| `made` | « Composition » | Bio, végétarien, sans additifs, sans huile de palme… Un produit doit tout respecter. |
+| `score` | « Nutri-Score », « B ou mieux » | La moins bonne note acceptée. |
+| `most` | Sucres, sel, matières grasses | Le plus de grammes acceptés dans 100 g ou 100 ml. |
+
+- **Peu de gestes.** Chaque choix compte aussitôt : il n’y a rien à enregistrer. Ce qui est encore dans un champ quand la fenêtre se
+  ferme, quelle que soit la façon, est pris aussi. Plusieurs mots se tapent d’un coup, séparés par des virgules.
+- **Le bas de la fenêtre compte** les produits gardés, écartés et de composition inconnue, à mesure. Le bouton dit « Chercher les
+  prix » quand un mot reste à chercher, « Terminé » sinon.
+- **Une unité par bouton.** Quand les magasins donnent des prix au kilo et à la pièce, chacun a le sien. Avant toute recherche, « prix au
+  kilo, au litre ou à la pièce » suit l’unité de la plupart des produits.
+- **Rien n’est redemandé aux magasins** pour un tri, un mot banni ou la composition : ce qui est gardé sur l’appareil est retrié.
+- **Un produit coché reste**, même si les réglages l’écartent.
+- **Illisible**, un réglage est écarté seul.
+
+Ce que les réglages changent au choix des produits est décrit dans [quel produit pour un article](matching.md#ce-que-demande-le-visiteur).
 
 ## Sur l’appareil
 
