@@ -102,14 +102,19 @@ describe('what is asked of the products of an item', () => {
     expect(setRules(proposed, 'id-0', { banned: ['caille'] })[0]!.references).toEqual([hen]);
     expect(setRules(choose(proposed, 'id-0', [quail]), 'id-0', { banned: ['caille'] })[0]!.references).toEqual([quail]);
   });
-  it('takes away what came from another page and is known not to suit, never a choice, nor what nobody knows', () => {
+  it('takes away what came from another page and is known not to suit, never a choice, nor what another device may know', () => {
     const quail = { ...reference('ean:1'), name: 'Œufs de caille' }, hen = { ...reference('ean:2'), name: 'Œufs frais' }, ids = new Set(['id-0']);
     const ruled = setRules(list('Œufs'), 'id-0', { banned: ['caille'] }), came = propose(ruled, 'id-0', [quail, hen]);
     expect(withoutUnfit(came, ids)[0]!.references).toEqual([hen]);
     expect(withoutUnfit(came, new Set())).toBe(came);
-    const chosen = choose(ruled, 'id-0', [quail]), unknown = propose(setRules(list('Œufs'), 'id-0', { most: { sugar: 5 } }), 'id-0', [hen]);
+    const chosen = choose(ruled, 'id-0', [quail]), limited = setRules(list('Œufs'), 'id-0', { most: { sugar: 5 } }), unknown = propose(limited, 'id-0', [hen]);
     expect(withoutUnfit(chosen, ids)).toBe(chosen);
     expect(withoutUnfit(unknown, ids, () => 'absent')).toBe(unknown);
+    // Without a barcode nobody can look it up: only its name may tell.
+    const own = { ...reference('auchan:C1'), name: 'Œufs' }, bio = { ...reference('auchan:C2'), name: 'Œufs bio' }, picked = choose(limited, 'id-0', [own]);
+    expect(withoutUnfit(propose(limited, 'id-0', [own, hen]), ids, () => 'absent')[0]!.references).toEqual([hen]);
+    expect(withoutUnfit(picked, ids)).toBe(picked);
+    expect(withoutUnfit(propose(setRules(list('Œufs'), 'id-0', { made: ['bio'] }), 'id-0', [own, bio]), ids)[0]!.references).toEqual([bio]);
   });
   it('takes away what was proposed when nobody knows if it suits what is asked from now on, until something else is', () => {
     const bare = reference('auchan:C1'), coded = reference(`ean:0${A}`), proposed = propose(list('Yaourt'), 'id-0', [bare, coded]);
