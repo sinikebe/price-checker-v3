@@ -49,10 +49,10 @@ const LAST = ['aborted', 'search-results', 'search-done', 'store-locations'];
  * waits for its last word, `LEAVING_LIMIT` at most: the extension refuses the next store as long as it is busy with this one.
  * @param {import('./extension-probe.js').ProbeHost} win @param {Record<string, unknown>} envelope @param {number} timeout
  * @param {(reason: string) => void} fail Ends the request. @param {Guide} [guide]
- * @param {boolean} [lasting] For a request whose length is not known before, like one that reads every page of the results: each step then gives the
- * rest the whole time again. */
+ * @param {boolean} [lasting] For a request whose length is not known before, like one that reads every page of the results: each step that says
+ * something new then gives the rest the whole time again. */
 export function follow(win, envelope, timeout, fail, guide, lasting = false) {
-  let seq = 0, waiting = false;
+  let seq = 0, waiting = false, said = '';
   /** Why the shop is being left, once it is. */
   let leaving = '';
   const expire = () => { if (leaving) fail(leaving); else leave('timeout'); };
@@ -77,7 +77,8 @@ export function follow(win, envelope, timeout, fail, guide, lasting = false) {
       const step = guide ? parseStep(m, seq) : null;
       if (!guide || !step) return true;
       seq = step.seq;
-      if (step.state === 'waiting') limit(WAITING_LIMIT); else if (waiting || lasting) limit(timeout);
+      if (step.state === 'waiting') limit(WAITING_LIMIT); else if (waiting || (lasting && step.text !== said)) limit(timeout);
+      said = step.text;
       waiting = step.state === 'waiting';
       guide.onStep(step, actions);
       return true;

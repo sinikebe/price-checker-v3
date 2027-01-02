@@ -120,7 +120,7 @@ nouvelle clé écrite, elles ne sont plus relues. Rien d’autre n’est repris.
   les recherches de la liste sont faites dans un magasin avant de passer au suivant, pour que son onglet serve à toutes. Les files
   avancent ensemble quand l’extension l’annonce (`search.parallel: 1`). Sinon, ou quand le visiteur a choisi d’agir lui-même, il
   n’y a qu’une file pour toute la liste.
-- **Toutes les pages de résultats.** Une extension qui annonce `search.all_pages: 1` reçoit `all_pages: true` : elle lit les pages
+- **Toutes les pages de résultats.** Une extension qui annonce `search.all_pages: 1` et ses étapes (`guidance`) reçoit `all_pages: true` : elle lit les pages
   une à une, avec une pause, et s’arrête après deux pages de suite où aucun produit ne porte un mot cherché. Le site accepte
   10 000 produits au plus par recherche.
 - **Seulement ce qui manque.** Une recherche déjà faite aujourd’hui dans un magasin n’y est pas refaite (`toSearch`, dans
@@ -130,7 +130,8 @@ nouvelle clé écrite, elles ne sont plus relues. Rien d’autre n’est repris.
   sa proposition pour les articles concernés. Leur ligne change aussitôt.
 - **Un magasin qui échoue** garde sa raison, et le suivant continue. Rien n’est relancé tout seul. Seuls un arrêt demandé par
   le visiteur, ici ou dans l’onglet du magasin, et une extension arrêtée mettent fin à toute la recherche, dans toutes les
-  enseignes. Une extension occupée ne met fin qu’à la file concernée.
+  enseignes. Une extension occupée ne met fin qu’à la file concernée, dont tous
+  les magasins restants proposent « Réessayer ».
 - **Arrêter** est possible à tout moment : les prix déjà trouvés restent. Un arrêt n’est pas un échec.
 - **Elle continue** quand le visiteur change de vue. Elle s’arrête s’il quitte ou recharge la page, ou change ses magasins.
 - **Pendant la recherche**, la barre du bas dit « Magasin 2 sur 5 » avec son nom, puis ce que fait l’extension. À plusieurs enseignes,
@@ -152,7 +153,7 @@ Une extension dont le `pong` contient `search.batch = { max: 10 }` reçoit les r
 - chaque recherche donne un message `search-part` avec son `index` et les champs d’un `search-results`, contrôlés de la même
   façon ; `search-done` termine la demande ;
 - un refus est l’`aborted` habituel : les parties déjà reçues restent valables ;
-- le délai de 120 secondes repart à chaque partie, et à chaque étape quand toutes les pages sont demandées ; une fois dépassé, la demande est annulée et la suivante attend que
+- le délai de 120 secondes repart à chaque partie, et à chaque étape qui dit autre chose quand toutes les pages sont demandées ; une fois dépassé, la demande est annulée et la suivante attend que
   l’extension ait fini, 3 secondes au plus ;
 - un `index` hors de la demande ou déjà reçu, une autre forme et un message tardif sont ignorés. Une fin reçue avant toutes
   les parties vaut `invalid_response`.

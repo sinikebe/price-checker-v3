@@ -77,7 +77,11 @@ export async function searchList(win, extension, plan, signal, hooks, timeout, t
     return false;
   };
   try {
-    await Promise.all(lines.map(async line => { for (const [at, what] of line) if (all.signal.aborted || !await one(at, what)) break; }));
+    await Promise.all(lines.map(async line => {
+      for (const [at, what] of line) if (all.signal.aborted || !await one(at, what)) break;
+      // The visitor stopped nothing: the other stores of a retailer that is busy are to be tried again too.
+      if (together && !all.signal.aborted && line.some(([at]) => outcomes[at].reason === 'busy')) for (const [at] of line) if (outcomes[at].reason === 'not_reached') outcomes[at].reason = 'busy';
+    }));
   } finally { signal.removeEventListener('abort', halt); halt(); }
   return outcomes;
 }

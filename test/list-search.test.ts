@@ -341,7 +341,7 @@ describe('several retailers at the same time', () => {
   it('goes on with the others when a shop fails, or when the extension is busy with one retailer', async () => {
     const failing = (reason: string) => many((m, say) => { if (m.storeHint === 'a1') say('aborted', { reason }); else all(m, say); });
     expect(brief(await go(failing('challenge')))).toEqual([['a1', 2, 0, 'challenge'], ['u1', 2, 2, ''], ['b2', 2, 2, ''], ['u2', 2, 2, '']]);
-    expect(brief(await go(failing('busy')))).toEqual([['a1', 2, 0, 'busy'], ['u1', 2, 2, ''], ['b2', 2, 0, 'not_reached'], ['u2', 2, 2, '']]);
+    expect(brief(await go(failing('busy')))).toEqual([['a1', 2, 0, 'busy'], ['u1', 2, 2, ''], ['b2', 2, 0, 'busy'], ['u2', 2, 2, '']]);
   });
   it('stays one store after the other when it is not asked for', async () => {
     const h = many(), done = searchList(h.win, able, plan, new AbortController().signal, { result: () => {} }, 1000);
@@ -359,6 +359,13 @@ describe('several retailers at the same time', () => {
       for (let page = 2; page < 8; page++) { await vi.advanceTimersByTimeAsync(900); h.say('auchan', 'step', { seq: page, state: 'running', text: `Je lis la page ${page}.` }); }
       h.next('auchan'); await vi.advanceTimersByTimeAsync(900); h.next('auchan'); await vi.advanceTimersByTimeAsync(0);
       expect(brief(await done)).toEqual([['a1', 2, 2, '']]);
+      // A shop that says the same thing again and again is stuck.
+      const stuck = many(), left = searchList(stuck.win, { ...able, guidance: true }, [plan[0]!], new AbortController().signal, { result: () => {}, guide: () => ({ mode: 'auto', onStep: () => {} }) }, 1000);
+      for (let seq = 1; seq < 3; seq++) { stuck.say('auchan', 'step', { seq, state: 'running', text: 'J’attends les produits.' }); await vi.advanceTimersByTimeAsync(600); }
+      expect(stuck.sent.at(-1)?.type).toBe('cancel'); await vi.advanceTimersByTimeAsync(LEAVING_LIMIT); expect(brief(await left)).toEqual([['a1', 2, 0, 'timeout']]);
+      // Nor is it asked without the steps, which alone tell that it goes on, or of an older extension.
+      const silent = many(all); await searchList(silent.win, able, [plan[0]!], new AbortController().signal, { result: () => {} }, 1000);
+      expect(silent.sent[0]).not.toHaveProperty('all_pages');
       const older = host(all); await run(older, batch, [{ store: a, groups: [['lait']] }]);
       expect(older.sent[0]).not.toHaveProperty('all_pages');
     } finally { vi.useRealTimers(); }

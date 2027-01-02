@@ -51,6 +51,8 @@ export function stepsView(rest) {
   /** Those that wait for the visitor, in the order they asked. The first one is shown: the extension brings their tabs to the front one at a
    * time, in the same order. @type {Shop[]} */
   let asking = [];
+  /** Whether several shops are searched at the same time. */
+  let together = false;
   const doing = el('p', { className: 'hint', hidden: true });
   // Only what is asked of the visitor is read out, once. It is in the page while empty, so that its first words are too.
   const asked = el('p', {});
@@ -81,10 +83,10 @@ export function stepsView(rest) {
   /** Several shops are searched at the same time: each line says which one. What only counts up, as the pages that are read, stays on one line.
    * @param {Shop} shop @param {string} text */
   const tell = (shop, text) => {
-    const line = shops.length > 1 || shop.line?.text.startsWith(`${shop.short} · `) ? `${shop.short} · ${text}` : text, { line: last } = shop;
+    const line = together ? `${shop.short} · ${text}` : text, { line: last } = shop;
     /** @param {string} words */
     const shape = words => words.replace(/\d+/g, '0');
-    if (last?.element.isConnected && /\d/.test(line) && shape(last.text) === shape(line)) { last.element.textContent = said(line); last.text = line; list.append(last.element); }
+    if (last?.element.parentNode === list && /\d/.test(line) && shape(last.text) === shape(line)) { last.element.textContent = said(line); last.text = line; list.append(last.element); }
     else shop.line = { element: write(line), text: line };
   };
   const bring = () => {
@@ -94,9 +96,14 @@ export function stepsView(rest) {
   };
   /** The shop whose step is shown. @type {Shop | null} */
   let shown = null;
+  /** When the buttons went from a shop to another one: what is pressed then was meant for the former. */
+  let turned = 0;
+  const meant = () => performance.now() - turned > 700;
   const draw = () => {
     const [first] = asking, asks = first?.asks, order = asks ? asks.step.text : '', where = first?.name ?? '', other = first !== shown;
-    if (!order && buttons.contains(document.activeElement)) rest();
+    // The same buttons now speak of another shop: a second Enter is not for it.
+    if ((!order || (shown && other)) && buttons.contains(document.activeElement)) rest();
+    if (order && shown && other) turned = performance.now();
     shown = first ?? null;
     const lines = shops.flatMap(shop => {
       const words = shop === first ? '' : shop.asks ? 'attend son tour, vous aurez à agir.' : shop.doing;
@@ -121,8 +128,9 @@ export function stepsView(rest) {
   };
   // Back from the shop's tab, or from another one: what is asked comes first.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !buttons.hidden) bring(); });
-  open.addEventListener('click', () => shown?.asks?.actions.showTab());
+  open.addEventListener('click', () => { if (meant()) shown?.asks?.actions.showTab(); });
   leave.addEventListener('click', e => {
+    if (!meant()) return;
     ignoreSecondTap(e);
     const shop = shown, actions = shop?.asks?.actions;
     if (!shop || !actions) return;
@@ -147,9 +155,9 @@ export function stepsView(rest) {
     seek() { bring(); open.focus({ preventScroll: true }); },
     /** A new search. Its detail stays out of the page until the extension gives a step, and the room for the steps too
      * when it gives none.
-     * @param {import('./extension-probe.js').ExtensionInfo} extension */
-    start(extension) {
-      shops = []; asking = []; draw();
+     * @param {import('./extension-probe.js').ExtensionInfo} extension @param {boolean} [several] Whether shops are searched at the same time. */
+    start(extension, several = false) {
+      together = several; shops = []; asking = []; draw();
       list.replaceChildren(); copied.textContent = ''; log.hidden = true; doing.hidden = !extension.guidance;
       write(`${new Date().toLocaleDateString('fr-FR')} · Extension ${extension.version} (${extension.revision.slice(0, 12)})`);
     },

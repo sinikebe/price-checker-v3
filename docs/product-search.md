@@ -105,7 +105,7 @@ contient `guidance: { version: 1, modes: ['auto', 'manual'] }`. Avec une autre, 
 
 - **Choix.** Dans « Magasins », sous « Plus d’options » : « L’extension agit seule » ou « J’agis moi-même, elle me dit quoi
   faire ». Il est gardé sur l’appareil (`price-checker.guidance`). La demande porte `guidance: 'auto' | 'manual'`, relu à
-  chaque magasin. En automatique, une étape bloquée devient manuelle d’elle-même : c’est l’extension qui en décide.
+  chaque magasin, sauf quand plusieurs enseignes sont cherchées en même temps : un changement vaut alors pour la recherche suivante. En automatique, une étape bloquée devient manuelle d’elle-même : c’est l’extension qui en décide.
 - **Étape.** `pc-ext/step` porte `seq` (croissant), `state`, `text` (200 caractères au plus) et, en attente, `why`. Une étape
   mal formée, déjà reçue ou sans lettre ni chiffre visible est ignorée. Un `why` inconnu est retiré, pour ne pas cacher ce qui
   est demandé.
@@ -114,14 +114,15 @@ contient `guidance: { version: 1, modes: ['auto', 'manual'] }`. Avec une autre, 
 - **`waiting`.** Un encadré « … : à vous d’agir », amené en vue et annoncé une fois. « Ouvrir l’onglet du magasin » envoie
   `pc-app/show-tab` avec l’identifiant de la demande. L’autre bouton envoie `cancel`, attend que l’extension confirme
   (3 secondes au plus), puis passe au suivant : « Continuer sans ce magasin ». Quand plusieurs enseignes attendent le visiteur, une
-  seule est montrée à la fois, dans l’ordre où elles l’ont demandé : c’est aussi celui où l’extension amène leurs onglets devant. S’il n’y a qu’un magasin à chercher, il dit
+  seule est montrée à la fois, dans l’ordre où elles l’ont demandé : c’est aussi celui où l’extension amène leurs onglets devant. Pendant 0,7 seconde après le passage de l’une à l’autre, les
+  boutons ne font rien, et ils perdent le focus : l’appui était pour la précédente. S’il n’y a qu’un magasin à chercher, il dit
   « Arrêter » et arrête la recherche. Quand la liste n’est pas à l’écran, la vue affichée le dit au-dessus de ses actions, avec
   « Voir quoi faire », qui mène à l’encadré (`public/app/app.js`).
 - **Boutons qui disparaissent.** Le focus va au titre de l’écran, ou à l’état de la recherche dans « Magasins » : un second appui sur Entrée ne déclenche
   rien. Un second toucher au même endroit est ignoré pendant une demi-seconde.
 - **Page quittée.** Quitter ou recharger la page annule la demande.
 - **Délai.** Il est suspendu pendant une attente, bornée à 11 minutes par étape côté site, 10 côté extension. Il repart en
-  entier quand l’extension reprend, et à chaque étape quand toutes les pages de résultats sont demandées.
+  entier quand l’extension reprend, et à chaque étape qui dit autre chose quand toutes les pages de résultats sont demandées.
 - **Fins possibles.** `cancelled` (« Arrêter », ici ou dans l’onglet du magasin) et `extension_stopped` arrêtent toute
   la recherche de la liste ; `busy`, celle de l’enseigne concernée. Toute autre fin ne concerne que son magasin : la recherche passe au suivant. `unreadable` vient du
   site : le magasin a montré des produits, mais aucun d’utilisable. Ce n’est pas « Rien trouvé » : rien n’est gardé, ses autres
