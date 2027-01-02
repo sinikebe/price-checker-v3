@@ -4,7 +4,7 @@
  * the products, in a window (view-tune.js). */
 import { el } from './dom.js';
 import { MAX_NAME, MAX_WORDS, addWord, choose, itemName, itemWord, named, removeItem, renameItem, setHolds, setNeed } from './items.js';
-import { CHOICES, CHOICE_NAME, PER, arrange, asReferences, following, needFields, referenceLine, renamed, typedNeed } from './product-line.js';
+import { CHOICES, CHOICE_NAME, PER, arrange, asReferences, following, isPlaced, needFields, nowhere, referenceLine, renamed, typedNeed } from './product-line.js';
 import { WHY, columnsOf, credit, found, onWidth, productList, progress, roomy, searching, steady, unanswered, write } from './product-list.js';
 import { amountLabel, contentOf, toAsk, typedAmount } from './quantity.js';
 import { judge, rulesLabel, sortLabel } from './rules.js';
@@ -304,7 +304,7 @@ export function make(session, go, sharing) {
     if (placed && coded.size) placed = renamed(placed, coded);
     const kept = [...remembered.values()].filter(reference => !on.has(tickOf(reference))).map(reference => referenceLine(reference, names, by));
     const all = new Map([...lines, ...kept.map(line => /** @type {const} */ ([line.key, line]))]);
-    const frozen = busy && !!placed && placed.top.length + placed.rest.length + placed.away.length + placed.out.length > 0;
+    const frozen = busy && isPlaced(placed);
     // Other rules, another order: what stood first has no right to stay.
     const rules = JSON.stringify(item.rules ?? null);
     if (rules !== asked) { asked = rules; placed = null; }
@@ -333,7 +333,7 @@ export function make(session, go, sharing) {
 
     if (!need.contains(document.activeElement) && amount.value === filled) fill(item);
     const stand = columnsOf(session, shown, kept);
-    list.show({ lines: all, placed: placed ?? { top: [], rest: [], away: [], out: [] }, columns: stand, table: roomy(element, stand),
+    list.show({ lines: all, placed: placed ?? nowhere(), columns: stand, table: roomy(element, stand),
       ticked: ids, proposed: !item.chosen, name: item.name, under: asking(item, ids, all) });
 
     // What is asked of the products: the words, then the rest. The order is said above them.

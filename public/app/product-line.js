@@ -95,6 +95,11 @@ export function asReferences(products, shown) {
   return references;
 }
 
+/** No line anywhere. @returns {Placed} */
+export const nowhere = () => ({ top: [], rest: [], away: [], out: [] });
+/** Whether there is a line somewhere. @param {Placed | null} placed */
+export const isPlaced = placed => !!placed && Object.values(placed).some(keys => keys.length);
+
 /**
  * Where each line stands. The first ones of `main` are always there, with what is ticked and what the visitor ticked and no store
  * shows any more (`kept`); the others wait behind a button, and `away` and `out` each behind a fold. While a search goes on (`frozen`), what
@@ -106,8 +111,7 @@ export function asReferences(products, shown) {
  */
 export function arrange(before, now, ticked, frozen) {
   const all = [...now.kept, ...now.main, ...now.more, ...now.away, ...now.out], here = new Set(all);
-  /** @type {Placed} */
-  const placed = { top: [], rest: [], away: [], out: [] };
+  const placed = nowhere();
   /** @param {string} key @returns {keyof Placed} */
   const wanted = key => (ticked.has(key) || now.kept.includes(key) ? 'top' : now.away.includes(key) ? 'away' : now.out.includes(key) ? 'out' : 'rest');
   if (before && frozen) {

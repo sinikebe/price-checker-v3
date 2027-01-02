@@ -4,7 +4,7 @@
 import { MAX_ITEMS, addItem, itemName } from './items.js';
 import { el } from './dom.js';
 import { searchKey } from './price-cache.js';
-import { PER, arrange } from './product-line.js';
+import { PER, arrange, isPlaced, nowhere } from './product-line.js';
 import { WHY, columnsOf, credit, found, onWidth, productList, progress, roomy, searching, steady, unanswered, write } from './product-list.js';
 import { lookItem } from './session.js';
 import { ignoreSecondTap } from './steps-view.js';
@@ -51,7 +51,7 @@ export function make(session, go) {
 
   const draw = () => {
     const { shown, unit, lines, keys } = found(session, item), busy = searching(session, item), products = lines.size, noStores = !session.stores.length;
-    const frozen = busy && !!placed && placed.top.length + placed.rest.length + placed.away.length + placed.out.length > 0, order = JSON.stringify([keys, frozen]);
+    const frozen = busy && isPlaced(placed), order = JSON.stringify([keys, frozen]);
     if (order !== sorting) { sorting = order; placed = arrange(placed, { ...keys, kept: [] }, new Set(), frozen); }
     const seen = JSON.stringify(shown.map(({ store, result }) => [store.key, result.observedAt, result.items.length]));
     if (seen !== enriched) { enriched = seen; session.enrich(shown); }
@@ -64,7 +64,7 @@ export function make(session, go) {
     write(state, said || (busy ? `${progress(session)}${products ? ` ${sure} déjà.` : ''}` : wanted ? 'Une recherche est en cours\u00a0: ces prix viennent ensuite.' : [refusal, unanswered(session)].filter(Boolean).join(' ')));
     lead.hidden = busy && !said;
     const stand = columnsOf(session, shown);
-    list.show({ lines, placed: placed ?? { top: [], rest: [], away: [], out: [] }, columns: stand, table: roomy(element, stand), name: words });
+    list.show({ lines, placed: placed ?? nowhere(), columns: stand, table: roomy(element, stand), name: words });
     source.hidden = ![...lines.values()].some(line => line.score);
 
     const known = session.items.find(other => searchKey(other.name) === searchKey(words));

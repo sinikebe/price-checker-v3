@@ -33,7 +33,9 @@ export const same = (a, b) => a.fold === b.fold && (a.own === b.own || a.own ===
 const isWithout = word => word?.fold === 'san' && word.many;
 /** What « sans » takes with what it is made of: « sans huile de palme », « sans sirop de glucose ». Not any word: a « terrine sans conservateur de
  * canard » is duck. */
-const OF = new Set(['huile', 'graisse', 'matiere', 'sirop', 'farine', 'trace', 'proteine', 'gelatine']);
+const OF = new Set(['huile', 'graisse', 'matiere', 'sirop', 'farine', 'trace', 'proteine', 'gelatine', 'ajout']);
+/** What « zéro » says is not there. Not any word: a « soda zéro citron » is lemon. */
+const ZERO = new Set(['sucre', 'sel', 'alcool', 'gra', 'calorie', 'additif', 'colorant', 'conservateur', 'nitrite', 'gluten', 'lactose', 'cafeine']);
 /**
  * Finds these words in a name, the words of one next to each other. « sans sucre » has no sugar: what a name says is not there
  * does not count, unless « sans » was written too. Accents count when both sides have them, like everywhere.
@@ -44,11 +46,11 @@ export function banning(banned) {
   if (!looked.length) return null;
   return name => {
     const words = wordsOf(name, true).filter(word => word.fold);
-    /** @param {number} at @returns {boolean} Whether « sans » stands before this word. */
+    /** @param {number} at @returns {boolean} Whether the name says that this word is not there. */
     const without = at => {
       // « sans sel ni sucre ».
       for (let tie = words[at - 1]?.fold; tie === 'ni' || ((tie === 'de' || tie === 'd') && OF.has(words[at - 2]?.fold ?? '')); tie = words[at - 1]?.fold) at -= 2;
-      return isWithout(words[at - 1]);
+      return isWithout(words[at - 1]) || (words[at - 1]?.fold === 'zero' && ZERO.has(words[at]?.fold ?? ''));
     };
     return looked.some(wanted => words.some((_, at) => wanted.every((word, i) => { const one = words[at + i]; return !!one && same(one, word); }) && !without(at)));
   };

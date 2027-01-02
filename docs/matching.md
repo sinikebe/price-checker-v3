@@ -80,7 +80,8 @@ Les [réglages d’un article](shopping-list.md#personnaliser) passent avant tou
 
 **Un mot banni** est un mot entier, dans le nom ou la marque, lu comme le reste : sans majuscules, accents, ligatures ni pluriel. « caille »
 écarte « œufs de cailles », pas « fromage caillebotte ». Plusieurs mots se suivent : « plein air ». Après « sans », un mot ne compte
-pas : bannir « sucre » garde « sans sucres ajoutés » et « sans sel ni sucre », bannir « palme » garde « sans huile de palme ». Mais bannir
+pas : bannir « sucre » garde « sans sucres ajoutés » et « sans sel ni sucre », bannir « palme » garde « sans huile de palme ». « Zéro »
+compte de même devant ce qu’un produit peut ne pas contenir (sucre, sel, alcool, calories… : la liste `ZERO` de `words-of.js`). Mais bannir
 « canard » écarte « terrine sans conservateur de canard ».
 
 **La composition** vient de la fiche Open Food Facts. Le nom du produit suffit quand il le dit : « bio », « sans gluten », « Label Rouge ».
