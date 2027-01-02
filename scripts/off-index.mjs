@@ -34,8 +34,9 @@ function analysed(tags) {
 /** One character a grade. */
 const ENVIRONMENT = { 'a-plus': 'A', a: 'a', b: 'b', c: 'c', d: 'd', e: 'e', f: 'f' };
 /** What a sound export holds at the very least, and the least share of the products kept that has each thing. In December 2026:
- * 4,986,676 products, 588,139 of them kept, 97 % with a category, 72 % a Nutri-Score, 54 % a NOVA group, 68 % an environmental score. */
-export const LEAST = { rows: 4_500_000, products: 500_000, categories: 0.85, nutriscore: 0.5, nova: 0.4, environment: 0.4 };
+ * 4,986,676 products, 588,139 of them kept, 97 % with a category, 72 % a Nutri-Score, 54 % a NOVA group, 68 % an environmental score.
+ * In January 2027: sugar and fat 83 %, salt 80 %, additives 54 %, and 48 % something that the analysis of the ingredients says. */
+export const LEAST = { rows: 4_500_000, products: 500_000, categories: 0.85, nutriscore: 0.5, nova: 0.4, environment: 0.4, sugar: 0.6, salt: 0.6, fat: 0.6, additives: 0.35, analysis: 0.3 };
 const LICENCE = `Index tiré d’Open Food Facts (https://world.openfoodfacts.org), © ses contributeurs.
 Base de données sous licence ODbL 1.0 : https://opendatacommons.org/licenses/odbl/1-0/
 Contenu sous licence DbCL 1.0 : https://opendatacommons.org/licenses/dbcl/1-0/
@@ -120,10 +121,11 @@ export async function readExport(chunks) {
  * @param {unknown} [published] The index.json of the index it would replace: the number of products hardly changes in a month. */
 export function refuse({ products, lists, rows, broken }, published, least = LEAST) {
   const former = Number(/** @type {{products?: unknown} | null | undefined} */ (published)?.products) || 0;
-  const said = { categories: 0, nutriscore: 0, nova: 0, environment: 0 };
+  const columns = ['nutriscore', 'nova', 'environment', 'sugar', 'salt', 'fat', 'additives'], said = Object.fromEntries(['categories', ...columns, 'analysis'].map(name => [name, 0]));
   for (const { categories, grades } of products.values()) {
     if (lists[categories].length) said.categories++;
-    ['nutriscore', 'nova', 'environment'].forEach((name, at) => { if (grades[at] !== '-') said[name]++; });
+    columns.forEach((name, at) => { if (grades[at] !== '-') said[name]++; });
+    if (grades.slice(columns.length) !== '--') said.analysis++;
   }
   const poor = Object.keys(said).filter(name => said[name] < products.size * least[name]);
   if (rows < least.rows || products.size < Math.max(least.products, former * 0.9) || broken > rows / 100 || poor.length)

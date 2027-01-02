@@ -84,7 +84,8 @@ export function judge(rules) {
   return (offers, answer) => {
     // A brand may be banned too. One store that names it so is enough.
     if (bans && offers.some(({ name, brand }) => bans(name) || bans(brand))) return 'out';
-    const facts = typeof answer === 'object' ? answer : null, names = offers.map(({ name }) => normalize(name).replace(/\s+/g, ' '));
+    const facts = typeof answer === 'object' ? answer : null, // « non bio » says the opposite.
+      names = offers.map(({ name }) => normalize(name).replace(/\s+/g, ' ').replace(/\bnon[ -]\S+/g, ''));
     const told = made.map(one => names.some(name => MADE[one].said.test(name)) || (facts ? MADE[one].of(facts) : undefined));
     if (score) told.push(facts?.nutriscore ? facts.nutriscore <= score : undefined);
     for (const key of MOSTS) {
@@ -165,12 +166,13 @@ export function rulesLabel({ banned = [], made = [], score, most = {} } = {}) {
     score ? `Nutri-Score ${score === 'a' ? 'A' : `${score.toUpperCase()} ou mieux`}` : '',
     ...MOSTS.flatMap(key => (most[key] === undefined ? [] : [`${MOST_NAME[key]}\u00a0: ${grams.format(most[key])}\u00a0g au plus`]))].filter(Boolean).join(' · ');
 }
-/** What the line of a product says of what the visitor asked about: the sugar when it is sorted or limited by it, and so on.
+/** What the line of a product says of what the visitor asked about: the sugar when it is sorted or limited by it, and so on. The index only
+ * knows the step above.
  * @param {Rules | undefined} rules @param {Answer | undefined} answer */
 export function heldLabel(rules, answer) {
   const facts = typeof answer === 'object' ? answer : null;
   return MOSTS.flatMap(key => {
     const held = facts?.[key];
-    return held !== undefined && (rules?.most?.[key] !== undefined || (key === 'sugar' && rules?.sort?.includes('sugar'))) ? [`${MOST_NAME[key]}\u00a0${grams.format(held)}\u00a0g`] : [];
+    return held !== undefined && (rules?.most?.[key] !== undefined || (key === 'sugar' && rules?.sort?.includes('sugar'))) ? [`${MOST_NAME[key]}\u00a0${grams.format(held)}\u00a0g${held ? ' au plus' : ''}`] : [];
   }).join(' · ');
 }

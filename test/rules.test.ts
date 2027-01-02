@@ -21,6 +21,9 @@ describe('a banned word', () => {
   });
   it('does not count after « sans », unless « sans » is banned with it', () => {
     for (const [word, name] of [['sucre', 'Yaourt sans sucre'], ['sucre', 'Compote sans sucres ajoutés'], ['sucre', 'Biscuit sans sel ni sucre'], ['palme', 'Pâte à tartiner sans huile de palme']] as const) expect(out(word, name), `${word}: ${name}`).toBe(false);
+    // « sans » counts for what it stands before, not for what follows.
+    for (const [word, name] of [['porc', 'Saucisson sans nitrite de porc'], ['canard', 'Terrine sans conservateur de canard'], ['poulet', 'Bouillon sans gluten de poulet']] as const) expect(out(word, name), `${word}: ${name}`).toBe(true);
+    expect(out('sucre', 'Biscuit sans huile de palme ni sucre')).toBe(false);
     expect(out('sans sucre', 'Yaourt sans sucre')).toBe(true);
     expect(out('sucre', 'Yaourt au sucre, sans colorant')).toBe(true);
   });
@@ -47,6 +50,7 @@ describe('what a product is made of', () => {
     expect(says({ made: ['gluten'] }, 'Pâtes sans gluten', facts())).toBe('fits');
     for (const answer of ['absent', 'unusable', undefined] as const) for (const made of MADES) expect(says({ made: [made] }, 'Biscuit', answer)).toBe('unknown');
     expect(says({ made: ['bio'] }, 'Biologie pour tous', 'absent')).toBe('unknown');
+    for (const [made, name] of [['vegetarien', 'Steak non végétarien'], ['bio', 'Lessive non-bio']] as const) expect(says({ made: [made] }, name, 'absent')).toBe('unknown');
   });
   it('has a limit for sugar, salt and fat, and one for the Nutri-Score', () => {
     expect([4.5, 5, 5.5].map(sugar => says({ most: { sugar: 5 } }, 'Yaourt', facts({ sugar })))).toEqual(['fits', 'fits', 'out']);
@@ -93,6 +97,6 @@ describe('rules that were saved or received', () => {
     expect(rulesLabel({ banned: ['caille'], made: ['bio'], score: 'b', most: { sugar: 5.5 } })).toBe('Jamais «\u00a0caille\u00a0» · Bio · Nutri-Score B ou mieux · Sucres\u00a0: 5,5\u00a0g au plus');
     expect(rulesLabel(undefined)).toBe('');
     expect(sortLabel(['score', 'unit:g', 'price'])).toBe('Nutri-Score, puis prix au kilo, puis prix');
-    expect([heldLabel({ sort: ['sugar'] }, facts({ sugar: 4, salt: 1 })), heldLabel({ most: { salt: 1 } }, facts({ sugar: 4, salt: 1 })), heldLabel({}, facts({ sugar: 4 }))]).toEqual(['Sucres\u00a04\u00a0g', 'Sel\u00a01\u00a0g', '']);
+    expect([heldLabel({ sort: ['sugar'] }, facts({ sugar: 4, salt: 1 })), heldLabel({ most: { salt: 1 } }, facts({ sugar: 4, salt: 1 })), heldLabel({}, facts({ sugar: 4 }))]).toEqual(['Sucres\u00a04\u00a0g au plus', 'Sel\u00a01\u00a0g au plus', '']);
   });
 });

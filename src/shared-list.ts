@@ -149,7 +149,8 @@ export function readItem(value: unknown, before?: SharedItem): SharedItem | null
   if (!Array.isArray(words) || words.length > 5 || !words.every((word): word is string => text(word, 100, 2))) return null;
   if (need !== null && !(record(need) && finite(need.amount) && text(need.unit, 10))) return null;
   const item = { id, pos, name, words: [...words], need: need && { amount: need.amount as number, unit: need.unit as string }, ...(rules && { rules }), picks, taken };
-  return JSON.stringify(item).length <= MAX_ITEM ? item : null;
+  // What is asked has its own limits, above. Counted here, it would refuse an article from a page that does not know of it.
+  return JSON.stringify({ ...item, rules: undefined }).length <= MAX_ITEM ? item : null;
 }
 
 export function readStore(value: unknown): SharedStore | null {

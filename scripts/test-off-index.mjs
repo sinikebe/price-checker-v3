@@ -104,13 +104,13 @@ test('refuses an export that changed or is cut short', async () => {
   await assert.rejects(readExport(pieces(EXPORT.replace('nova_group', 'nova'), 50)), /no column nova_group/);
   // As many products of each kind as the real export had, for a hundred of them.
   const sound = (change = {}) => {
-    const { count = 100, categories = 97, nutriscore = 72, nova = 54, environment = 68, ...rest } = change;
-    const products = new Map(Array.from({ length: count }, (_, i) => [String(i), { categories: i < categories ? 1 : 0, labels: 0, grades: (i < nutriscore ? 'a' : '-') + (i < nova ? '1' : '-') + (i < environment ? 'a' : '-') }]));
+    const { count = 100, categories = 97, nutriscore = 72, nova = 54, environment = 68, sugar = 83, salt = 80, fat = 83, additives = 54, analysis = 48, ...rest } = change;
+    const products = new Map(Array.from({ length: count }, (_, i) => [String(i), { categories: i < categories ? 1 : 0, labels: 0, grades: (i < nutriscore ? 'a' : '-') + (i < nova ? '1' : '-') + (i < environment ? 'a' : '-') + [sugar, salt, fat, additives].map(held => (i < held ? '1' : '-')).join('') + (i < analysis ? '-v' : '--') }]));
     return { products, lists: [[], [0]], rows: 900, broken: 3, ...rest };
   };
-  const least = { rows: 800, products: 80, categories: 0.85, nutriscore: 0.5, nova: 0.4, environment: 0.4 };
+  const least = { rows: 800, products: 80, categories: 0.85, nutriscore: 0.5, nova: 0.4, environment: 0.4, sugar: 0.6, salt: 0.6, fat: 0.6, additives: 0.35, analysis: 0.3 };
   for (const published of [undefined, null, {}, { products: 'many' }, { products: 105 }]) refuse(sound(), published, least);
-  for (const change of [{ rows: 799 }, { count: 79 }, { broken: 10 }, { categories: 80 }, { nutriscore: 0 }, { nova: 0 }, { environment: 0 }]) assert.throws(() => refuse(sound(change), null, least), /Export refused/, JSON.stringify(change));
+  for (const change of [{ rows: 799 }, { count: 79 }, { broken: 10 }, { categories: 80 }, { nutriscore: 0 }, { nova: 0 }, { environment: 0 }, { sugar: 0 }, { salt: 0 }, { fat: 0 }, { additives: 0 }, { analysis: 0 }]) assert.throws(() => refuse(sound(change), null, least), /Export refused/, JSON.stringify(change));
   assert.throws(() => refuse(sound(), { products: 120 }, least), /120 before/);
   // The real threshold: the export of December 2026 cut at four million products still held 555,104 to keep.
   refuse({ ...sound(), rows: 4_986_676 }, null, { ...LEAST, products: 80 });
@@ -119,7 +119,7 @@ test('refuses an export that changed or is cut short', async () => {
 
 test('the floors stay close under what the real export holds', () => {
   // The export of 27 December 2026. A floor above would refuse it; one far below would let a damaged export through.
-  const real = { rows: 4_986_676, products: 588_139, categories: 0.97, nutriscore: 0.72, nova: 0.54, environment: 0.68 };
+  const real = { rows: 4_986_676, products: 588_139, categories: 0.97, nutriscore: 0.72, nova: 0.54, environment: 0.68, sugar: 0.833, salt: 0.805, fat: 0.835, additives: 0.543, analysis: 0.485 };
   assert.deepEqual(Object.keys(LEAST).sort(), Object.keys(real).sort());
   for (const [name, value] of Object.entries(real)) {
     assert.ok(LEAST[name] <= value, `${name}: the real export would be refused`);

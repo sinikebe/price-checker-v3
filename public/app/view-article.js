@@ -7,7 +7,7 @@ import { MAX_NAME, MAX_WORDS, addWord, choose, itemName, itemWord, named, remove
 import { CHOICES, CHOICE_NAME, PER, arrange, asReferences, following, needFields, referenceLine, renamed, typedNeed } from './product-line.js';
 import { WHY, columnsOf, credit, found, onWidth, productList, progress, roomy, searching, steady, unanswered, write } from './product-list.js';
 import { amountLabel, contentOf, toAsk, typedAmount } from './quantity.js';
-import { rulesLabel, sortLabel } from './rules.js';
+import { judge, rulesLabel, sortLabel } from './rules.js';
 import { MAX_REFERENCES, keyOf } from './selection.js';
 import { ignoreSecondTap } from './steps-view.js';
 import { pricesGiven } from './view-share.js';
@@ -293,6 +293,8 @@ export function make(session, go, sharing) {
     now = found(session, item);
     const { shown, unit: by, names, lines, keys } = now, busy = searching(session, item), products = lines.size;
     // What the visitor ticked and no store shows now is still theirs: it stays, as it was last seen.
+    const says = judge(item.rules), held = new Set(item.references.map(tickOf));
+    for (const [key, reference] of remembered) if (!held.has(key) && says([reference], undefined) === 'out') remembered.delete(key);
     for (const reference of item.references) remembered.set(tickOf(reference), reference);
     const on = new Set([...now.products.values()].map(product => product.key)), ids = new Set(item.references.map(tickOf));
     // On screen under the number of a retailer, and named by its EAN since then: it is the same product, in the same place.

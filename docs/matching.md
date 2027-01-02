@@ -80,7 +80,8 @@ Les [réglages d’un article](shopping-list.md#personnaliser) passent avant tou
 
 **Un mot banni** est un mot entier, dans le nom ou la marque, lu comme le reste : sans majuscules, accents, ligatures ni pluriel. « caille »
 écarte « œufs de cailles », pas « fromage caillebotte ». Plusieurs mots se suivent : « plein air ». Après « sans », un mot ne compte
-pas : bannir « sucre » garde « sans sucres ajoutés » et « sans sel ni sucre ».
+pas : bannir « sucre » garde « sans sucres ajoutés » et « sans sel ni sucre », bannir « palme » garde « sans huile de palme ». Mais bannir
+« canard » écarte « terrine sans conservateur de canard ».
 
 **La composition** vient de la fiche Open Food Facts. Le nom du produit suffit quand il le dit : « bio », « sans gluten », « Label Rouge ».
 Bio, sans gluten, sans lactose, origine protégée, Label Rouge et fabriqué en France se lisent sinon dans les labels de la fiche. Une
@@ -89,6 +90,8 @@ reste consultable.
 
 **L’ordre demandé** remplace celui du prix au kilo, dans les évidents et dans les moins sûrs. Ce qui n’est pas connu passe en dernier. Le
 site propose alors le premier produit sûr de chaque magasin dans cet ordre, et ce produit n’y est compté que pour les magasins où il vient en premier.
+
+**Bannir un mot** retire aussitôt ce que le site proposait avec ce mot, même quand l’appareil n’a pas les résultats de la recherche.
 
 ## Ce que le site propose
 

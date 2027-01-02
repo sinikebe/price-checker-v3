@@ -147,14 +147,22 @@ export function makeSession() {
   /** @param {string} key @returns {(item: Item) => boolean} Whether an article makes this search. */
   const making = key => item => itemSearches(item).some(query => searchKey(query) === key);
 
+  /** How many lookups of records are under way, and the searches whose articles wait for them. @type {Set<string>} */
+  const awaited = new Set();
+  let looking = 0;
   /** Looks up what Open Food Facts says of these products. @param {readonly Shown[]} shown @param {string} [key] The search whose
    * articles are then proposed something again: this page got its answer, or needs it now. */
   const enrich = (shown, key) => {
     const wanting = reader.wanting(shown.flatMap(({ result }) => result.items.map(offer => offer.ean)));
+    // Records already asked for, by a view that proposes nothing: this search waits for them too.
+    if (key !== undefined && (wanting.length || looking)) awaited.add(key);
     if (!wanting.length) return;
+    looking++;
     void reader.lookup(wanting).then(answer => {
-      records = answer; lookups++;
-      if (key !== undefined && answer === 'ready') settle(making(key));
+      records = answer; lookups++; looking--;
+      const keys = [...awaited];
+      if (!looking) awaited.clear();
+      if (keys.length && answer === 'ready') settle(item => keys.some(key => making(key)(item)));
       count(); tell();
     });
   };
@@ -368,13 +376,19 @@ export function makeSession() {
      * another device found. `next` are the stores of the list, when they changed too.
      * @param {(items: readonly Item[]) => readonly Item[]} change @param {readonly Store[]} [next] @returns {readonly Item[]} */
     take(change, next) {
-      const before = new Set(items.map(({ id }) => id));
+      const before = new Map(items.map(item => [item.id, item]));
       save(change); refusal = '';
       // A store that this device has already stays as it is here, with how far it is.
       const known = next?.map(store => stores.find(other => storeId(other) === storeId(store)) ?? store);
       if (known && chosen(known)) try { localStorage.setItem(STORAGE_KEY, JSON.stringify(known)); } catch { refused = true; }
       tell();
       const bare = new Set(items.filter(item => !before.has(item.id) && !item.references.length).map(({ id }) => id));
+      // Who asked for something else of the products may not have what the stores showed: this page then finds what suits, if it has it.
+      const asked = new Set(items.filter(({ id, chosen, rules, references }) => {
+        const old = before.get(id), names = (/** @type {typeof references} */ all) => JSON.stringify(all.map(one => one.id));
+        return !!old && !chosen && JSON.stringify(rules) !== JSON.stringify(old.rules) && (!references.length || names(references) === names(old.references));
+      }).map(({ id }) => id));
+      if (asked.size) offer(item => asked.has(item.id));
       if (bare.size) void recall().then(() => { offer(item => bare.has(item.id) && !item.references.length); tell(); });
       return items;
     },

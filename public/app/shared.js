@@ -34,7 +34,7 @@ import { areaOf, brandOf, record, storeId, text } from './stores.js';
  * @typedef {{op: 'put', item: SharedItem} | {op: 'set', id: string, fields: Partial<Omit<SharedItem, 'id'>>} | {op: 'del', id: string} | {op: 'stores', stores: SharedStore[]}} Change */
 
 export const MAX_PICKS = 10, MAX_SHARED_STORES = 20;
-/** What the server accepts for one article, and for the texts of a product and of a price. */
+/** What the server accepts for one article without its `rules`, and for the texts of a product and of a price. */
 const MAX_JSON = 12_000, PICK_NAME = 200, PICK_BRAND = 100, PICK_QUANTITY = 100, MAX_STORE_ID = 1200, MAX_UNIT = 100, MAX_URL = 500, MAX_AREA = 120;
 const DAY = 86_400_000;
 /** What is compared and sent one by one. */
@@ -142,6 +142,9 @@ function sharePrice(seen) {
 const product = ({ id, name, brand, quantity, holds }) => ({ id, name, brand, quantity, ...(holds && { holds }) });
 /** @param {Picks | undefined} picks */
 const products = picks => (picks ? { chosen: picks.chosen, list: picks.list.map(product) } : null);
+/** Whether these products are proposed in an order of the visitor's own: each then only has the prices of the stores where it comes first, and a
+ * price that is not there was taken away. @param {{rules: SharedItem['rules'], picks: Picks}} one */
+const inOwnOrder = ({ rules, picks }) => !!rules?.sort && !picks?.chosen;
 
 /** @param {Reference} reference @param {Shared} stores @param {number} now @returns {Pick} */
 function pick({ id, name, brand, quantity, holds, prices }, stores, now) {
@@ -151,12 +154,16 @@ function pick({ id, name, brand, quantity, holds, prices }, stores, now) {
     prices: prices.filter(seen => holdsAt(seen, stores) && seen.store.length <= MAX_STORE_ID && Date.parse(seen.at) <= now + DAY).map(sharePrice).sort(byStore) };
 }
 
+/** How much an article takes of what the server accepts. What is asked of its products does not count: a page that does not know of it would
+ * leave out other prices than this one, and each would put back those of the other. @param {SharedItem} one */
+const weigh = one => JSON.stringify({ ...one, rules: undefined }).length;
+
 /** An article with as many of its products as the server accepts, all their prices left: the last ones are left on this device
  * rather than the whole article refused. @param {SharedItem} one @returns {SharedItem} */
 function trimmed(one) {
   if (!one.picks) return one;
   let { list } = one.picks;
-  const bare = () => JSON.stringify({ ...one, picks: { chosen: one.picks?.chosen, list: list.map(each => ({ ...each, prices: [] })) } }).length;
+  const bare = () => weigh({ ...one, picks: { chosen: !!one.picks?.chosen, list: list.map(each => ({ ...each, prices: [] })) } });
   while (list.length > 1 && bare() > MAX_JSON) list = list.slice(0, -1);
   return list === one.picks.list ? one : { ...one, picks: { chosen: one.picks.chosen, list } };
 }
@@ -170,8 +177,8 @@ function trimmed(one) {
 function fitted(one) {
   if (!one.picks) return one;
   const { chosen, list } = one.picks, count = list.reduce((sum, each) => sum + each.prices.length, 0);
-  if (JSON.stringify(one).length + count <= MAX_JSON) return one;
-  let room = MAX_JSON - JSON.stringify({ ...one, picks: { chosen, list: list.map(each => ({ ...each, prices: [] })) } }).length;
+  if (weigh(one) + count <= MAX_JSON) return one;
+  let room = MAX_JSON - weigh({ ...one, picks: { chosen, list: list.map(each => ({ ...each, prices: [] })) } });
   const all = list.flatMap((each, at) => each.prices.map(price => ({ at, price, when: Date.parse(price.at), text: JSON.stringify(price) })));
   // The latest first; at the same date, the same fixed rule as between two prices of one store.
   all.sort((a, b) => b.when - a.when || (a.text > b.text ? -1 : a.text < b.text ? 1 : a.at - b.at));
@@ -278,9 +285,11 @@ function localItem(now, stores, item, was) {
       const store = stores.get(price.store), mine = reference.prices.find(seen => seen.store === price.store);
       return store && (price.area ?? '') === areaOf(store) && !(mine && same(sharePrice(mine), price)) ? [seenPrice(price, store)] : [];
     });
-    if (!news.length) return reference;
+    // In an order of the visitor's own, a price of a shared store that the others do not have any more went to another product.
+    const mine = inOwnOrder(now) ? reference.prices.filter(seen => { const store = stores.get(seen.store); return !store || seen.area !== areaOf(store) || picks.get(reference.id)?.prices.some(price => price.store === seen.store); }) : reference.prices;
+    if (!news.length) return mine.length === reference.prices.length ? reference : { ...reference, prices: mine };
     const told = new Map(news.map(seen => [seen.store, seen]));
-    return { ...reference, prices: [...reference.prices.map(seen => told.get(seen.store) ?? seen), ...news.filter(seen => !reference.prices.some(mine => mine.store === seen.store))] };
+    return { ...reference, prices: [...mine.map(seen => told.get(seen.store) ?? seen), ...news.filter(seen => !reference.prices.some(mine => mine.store === seen.store))] };
   });
   if (item && same(references, item.references)) references = item.references;
   return { id: now.id, name: now.name, words: now.words, ...(now.need && { need: now.need }), ...(now.rules && { rules: now.rules }), references, chosen, ...(now.taken && { taken: now.taken }) };
@@ -290,7 +299,8 @@ function localItem(now, stores, item, was) {
  * The local list after the server said what the shared one is. A field changed here that the server does not know yet stays;
  * everything else follows the server. An article removed on either side is removed. The products of an article are one field,
  * prices put aside; what is only proposed here never wins over a choice made elsewhere. Each product that stays has, for each
- * shared store, the later price of the two sides. Two articles of one name are one search here: the first by pos then id stays,
+ * shared store, the later price of the two sides; when they are proposed in an order of the visitor's own, only for the stores that the side
+ * which wins proposes it for. Two articles of one name are one search here: the first by pos then id stays,
  * and since the other one is still in `remote`, the next `changesOf` removes it for everybody. Beyond MAX_ITEMS, those that the
  * server does not have yet go first. Returns the same array when nothing changes. `remote` and `base` come from `readShared`,
  * which is where a `taken` too old or too far ahead becomes none.
@@ -325,10 +335,15 @@ export function received(items, { base, sent, remote, mine, stores = [], now: to
     for (const field of FIELDS) if (field !== 'pos' && field !== 'picks' && own(each => each[field])) one[field] = was[field];
     // A device that searches proposes while somebody chooses: the choice stays.
     const proposed = !was.picks?.chosen && !old?.picks?.chosen && !!now.picks?.chosen;
-    const kept = own(each => products(each.picks)) && !proposed ? full.picks : now.picks;
+    // In an order of the visitor's own, which store each product is proposed for is part of what the last change wins.
+    const ordered = inOwnOrder({ rules: one.rules, picks: was.picks }) && inOwnOrder({ rules: one.rules, picks: now.picks });
+    /** @param {SharedItem} each */
+    const placing = each => (ordered ? [products(each.picks), each.picks?.list.map(({ prices }) => prices.map(({ store }) => store))] : products(each.picks));
+    const side = own(placing) && !proposed ? full : now, kept = side.picks;
     /** The prices that one side has for a product, and not for another one of the same number. @param {SharedItem} side @param {Pick} each */
     const pricesOf = (side, each) => side.picks?.list.find(other => other.id === each.id && keyOf(other) === keyOf(each))?.prices ?? [];
-    one.picks = kept && { chosen: kept.chosen, list: kept.list.map(each => ({ ...each, prices: joined(pricesOf(full, each), pricesOf(now, each), areas) })) };
+    one.picks = kept && { chosen: kept.chosen, list: kept.list.map(each => ({ ...each,
+      prices: joined(pricesOf(full, each), pricesOf(now, each), areas).filter(({ store }) => !ordered || each.prices.some(price => price.store === store)) })) };
     all.push({ now: one, item, was: full, known: true });
   });
   // An article that this device does not have: new from the others, unless it was removed here.

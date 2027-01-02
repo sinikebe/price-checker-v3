@@ -448,6 +448,12 @@ describe("the socket of a list", () => {
     expect(await device.change(1, { op: "set", id: "a", fields: { rules: { more: 1, ...rules, most: { ...rules.most, more: 1 } } } })).toEqual({ type: "changed", items: [item("a", { rules })], gone: [], n: 1 });
     // A page that does not know them changes the rest without a word of them.
     expect(await device.change(2, { op: "set", id: "a", fields: { pos: 2 } })).toEqual({ type: "changed", items: [item("a", { pos: 2, rules })], gone: [], n: 2 });
+    // They take nothing of the room of the products: a page that does not know them fills it without counting them.
+    const list = Array.from({ length: 10 }, (_, at) => pick(`p${at}`, { prices: Array.from({ length: 14 }, (_, nth) => price(`s${nth}`)) })), heavy = item("a", { pos: 2, picks: { chosen: true, list } });
+    heavy.name = "x".repeat(80); list[0]!.prices.push(price("y".repeat(12_000 - JSON.stringify(heavy).length - JSON.stringify(price("")).length - 1)));
+    expect(JSON.stringify(heavy)).toHaveLength(12_000);
+    expect(await device.change(3, { op: "set", id: "a", fields: { name: heavy.name, picks: heavy.picks } })).toEqual({ type: "changed", items: [{ ...heavy, rules }], gone: [], n: 3 });
+    await device.change(4, { op: "set", id: "a", fields: { name: "article a", picks: null } });
     for (const [n, none] of [null, {}, { banned: [], most: {} }].entries()) {
       await device.change(10 + n, { op: "set", id: "a", fields: { rules } });
       const { items } = await device.change(20 + n, { op: "set", id: "a", fields: { rules: none } });

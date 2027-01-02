@@ -97,6 +97,12 @@ describe('what is asked of the products of an item', () => {
     expect(setRules(set, 'id-0', {})).toEqual(items);
     expect(setRules(set, 'id-0', {})[0]).not.toHaveProperty('rules');
   });
+  it('takes away at once what was proposed and has a banned word, not what was ticked', () => {
+    const quail = { ...reference('ean:1'), name: 'Œufs de caille' }, hen = { ...reference('ean:2'), name: 'Œufs frais' }, proposed = propose(list('Œufs'), 'id-0', [quail, hen]);
+    expect(setRules(proposed, 'id-0', { banned: ['caille'] })[0]!.references).toEqual([hen]);
+    expect(setRules(proposed, 'id-0', { made: ['bio'] })[0]!.references).toBe(proposed[0]!.references);
+    expect(setRules(choose(proposed, 'id-0', [quail]), 'id-0', { banned: ['caille'] })[0]!.references).toEqual([quail]);
+  });
   it('leaves out of the searches a name that is only a label, once there is a word', () => {
     const only = setRules(list('Goûter', 'Lait'), 'id-0', { unnamed: true }), words = addWord(only, 'id-0', 'madeleines');
     expect(only.flatMap(itemSearches)).toEqual(['Goûter', 'Lait']);

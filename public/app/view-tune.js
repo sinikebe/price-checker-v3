@@ -4,9 +4,11 @@
  * save, and what is still in a field when the window closes is taken too. */
 import { el, place } from './dom.js';
 import { MAX_WORDS, addWord, itemWord, removeWord, setRules } from './items.js';
+import { searchKey } from './price-cache.js';
 import { found, write } from './product-list.js';
 import { MADES, MADE_NAME, MAX_BANNED, MAX_BANNED_LENGTH, MOSTS, MOST_NAME, SCORES, SORT_NAME, bannedWord, bannedWords, sortLabel } from './rules.js';
 import { ignoreSecondTap } from './steps-view.js';
+import { banning } from './words-of.js';
 import { some } from './words.js';
 
 /** @typedef {import('./items.js').Item} Item */
@@ -21,6 +23,11 @@ export function tune(session, id, options) { (only ??= make(session)).open(id, o
 
 /** Several words typed at once. @param {string} text */
 const split = text => text.split(/[,;\n]+/).map(word => word.trim()).filter(Boolean);
+
+/** @param {readonly string[]} words */
+const quoted = words => words.map(word => `«\u00a0${word}\u00a0»`).join(', ');
+/** @param {number} max @param {string} what @param {readonly string[]} over Those that did not fit. */
+const full = (max, what, over) => `${max} ${what} au plus\u00a0: ${quoted(over)} ${over.length > 1 ? 'ne sont pas ajoutés' : 'n’est pas ajouté'}.`;
 
 /** @param {import('./session.js').Session} session */
 function make(session) {
@@ -48,13 +55,13 @@ function make(session) {
 
   /**
    * Words as chips, each with its way out, and a field for more.
-   * @param {{id: string, label: string, max: number, length: number, placeholder: string, words: (item: Item) => readonly string[], add: (words: string[]) => string,
-   *   remove: (word: string) => void}} what `add` says why a word is not taken, if one is not.
+   * @param {{id: string, label: string, max: number, length: number, placeholder: string, words: (item: Item) => readonly string[], add: (words: string[]) => {left: string[], why: string},
+   *   remove: (word: string) => void}} what `add` takes those it can, and gives back those to write again with the reason why some were not taken.
    */
   const wordField = what => {
     const list = chips(what.label), input = el('input', { id: what.id, type: 'text', maxLength: what.length, autocomplete: 'off', enterKeyHint: 'done', placeholder: what.placeholder });
     const ok = el('button', { type: 'submit', className: 'secondary', textContent: 'Ajouter' }), said = el('p', { className: 'hint', id: `${what.id}-said` });
-    const form = el('form', { className: 'field' }, el('div', {}, input, ok), said);
+    const form = el('form', { className: 'field' }, el('div', {}, input, ok));
     input.setAttribute('aria-label', what.label); input.setAttribute('aria-describedby', said.id); said.setAttribute('role', 'status');
     /** @type {Map<string, HTMLElement>} */
     let shown = new Map();
@@ -62,14 +69,15 @@ function make(session) {
     const take = () => {
       const words = split(input.value);
       if (!words.length) { write(said, ''); input.removeAttribute('aria-invalid'); return true; }
-      const why = what.add(words);
-      write(said, why); if (why) input.setAttribute('aria-invalid', 'true'); else { input.removeAttribute('aria-invalid'); input.value = ''; }
+      const { left, why } = what.add(words);
+      write(said, why); input.value = left.join(', ');
+      if (left.length) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
       return !why;
     };
     form.addEventListener('submit', event => { event.preventDefault(); take(); input.focus(); });
     input.addEventListener('input', () => draw());
     return {
-      element: el('div', { className: 'tune-words' }, list, form), input, take,
+      element: el('div', { className: 'tune-words' }, list, form, said), input, said, take,
       clear() { input.value = ''; input.removeAttribute('aria-invalid'); write(said, ''); },
       /** @param {Item} item */
       show(item) {
@@ -79,7 +87,8 @@ function make(session) {
           if (known) return [word, known];
           const node = el('button', { type: 'button', className: 'chip tune-word' }, word, el('span', { textContent: '×', ariaHidden: 'true' }));
           node.setAttribute('aria-label', `Retirer «\u00a0${word}\u00a0»`);
-          node.addEventListener('click', () => { what.remove(word); input.focus({ preventScroll: true }); });
+          // Once the window is drawn again: with as many words as it takes, the field was not there.
+          node.addEventListener('click', () => { what.remove(word); write(said, ''); queueMicrotask(() => input.focus({ preventScroll: true })); });
           return [word, node];
         }));
         place(list, [...shown.values()]);
@@ -90,10 +99,12 @@ function make(session) {
 
   const searched = wordField({ id: 'tune-words', label: 'Mots cherchés', max: MAX_WORDS, length: 100, placeholder: 'Par exemple\u00a0: œuf', words: item => item.words,
     add(words) {
-      const item = current(), bad = words.find(word => !itemWord(word));
-      if (bad) return 'Écrivez un mot d’au moins deux caractères.';
-      const list = session.change(items => words.reduce((all, word) => addWord(all, id, word), items)), now = list.find(other => other.id === id);
-      return !item || !now || now.words.length > item.words.length ? '' : item.words.length >= MAX_WORDS ? `${MAX_WORDS} autres mots au plus.` : 'Déjà cherché pour cet article.';
+      const left = words.filter(word => !itemWord(word)), fine = words.filter(word => itemWord(word)), before = current()?.words.length ?? 0;
+      const list = session.change(items => fine.reduce((all, word) => addWord(all, id, word), items)), now = list.find(other => other.id === id);
+      if (left.length) return { left, why: 'Écrivez un mot de 2 à 100 caractères.' };
+      if (!now) return { left, why: '' };
+      const searched = new Set([now.name, ...now.words].map(searchKey)), over = fine.filter(word => !searched.has(searchKey(word)));
+      return { left, why: over.length ? full(MAX_WORDS, 'autres mots', over) : now.words.length === before ? 'Déjà cherché pour cet article.' : '' };
     },
     remove: word => { session.change(items => removeWord(items, id, word)); } });
   const named = el('input', { type: 'checkbox' }), nameSaid = el('span', {}), nameLine = el('label', { className: 'tune-name' }, named, nameSaid);
@@ -103,11 +114,11 @@ function make(session) {
 
   const banned = wordField({ id: 'tune-banned', label: 'Ne pas montrer', max: MAX_BANNED, length: MAX_BANNED_LENGTH * 3, placeholder: 'Par exemple\u00a0: caille', words: item => item.rules?.banned ?? [],
     add(words) {
-      const before = current()?.rules?.banned ?? [], bad = words.find(word => !bannedWord(word));
-      if (bad) return `«\u00a0${bad}\u00a0» ne peut pas servir\u00a0: écrivez un mot, ${MAX_BANNED_LENGTH} caractères au plus.`;
-      const after = bannedWords([...before, ...words]);
+      const before = current()?.rules?.banned ?? [], left = words.filter(word => !bannedWord(word)), after = bannedWords([...before, ...words]), bans = banning(after);
       if (after.length > before.length) rule({ banned: after });
-      return before.length + words.length > MAX_BANNED && after.length >= MAX_BANNED ? `${MAX_BANNED} mots au plus.` : '';
+      if (left.length) return { left, why: `${quoted(left)} ne peut pas servir\u00a0: écrivez un mot, ${MAX_BANNED_LENGTH} caractères au plus.` };
+      const over = words.filter(word => !bans?.(word));
+      return { left, why: over.length ? full(MAX_BANNED, 'mots', over) : '' };
     },
     remove: word => rule({ banned: (current()?.rules?.banned ?? []).filter(other => other !== word) }) });
 
@@ -173,14 +184,17 @@ function make(session) {
   shut.addEventListener('click', event => { ignoreSecondTap(event); close(); });
   done.addEventListener('click', event => {
     const before = current(), search = !!before && asks(before);
-    if (!takeAll()) { dialog.querySelector('[aria-invalid="true"]')?.scrollIntoView({ block: 'center' }); return; }
+    if (!takeAll()) { [searched.said, banned.said, mostSaid].find(said => said.textContent)?.scrollIntoView({ block: 'center' }); return; }
     ignoreSecondTap(event); close();
     const item = current();
     if (search && item) options.search?.(item);
   });
-  clear.addEventListener('click', () => { searched.clear(); banned.clear(); for (const [, input] of mosts) input.value = ''; session.change(items => setRules(items, id, {})); title.focus({ preventScroll: true }); });
+  clear.addEventListener('click', () => { searched.clear(); banned.clear(); for (const [, input] of mosts) { input.value = ''; input.removeAttribute('aria-invalid'); } write(mostSaid, ''); session.change(items => setRules(items, id, {})); title.focus({ preventScroll: true }); });
   // On the page behind: as anywhere, it closes. What is typed counts, whichever way the window goes.
-  dialog.addEventListener('click', event => { if (event.target === dialog) close(); });
+  // Not at the end of a selection that began in a field.
+  let outside = false;
+  dialog.addEventListener('pointerdown', event => { outside = event.target === dialog; });
+  dialog.addEventListener('click', event => { if (event.target === dialog && outside) close(); });
   dialog.addEventListener('close', () => { if (current()) takeAll(); });
 
   const draw = () => {

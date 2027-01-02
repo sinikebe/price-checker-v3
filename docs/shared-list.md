@@ -48,6 +48,9 @@ est à envoyer : il n’y a pas de file d’attente à tenir, et le travail hors
 - **La dernière modification gagne, champ par champ.** Deux personnes qui changent l’une le nom, l’autre la quantité, ont les deux.
 - **Une suppression l’emporte** sur une modification du même article.
 - **Un choix l’emporte sur une proposition.** Ce que le site propose sur un appareil qui cherche ne remplace pas ce que quelqu’un a choisi.
+- **Un ordre choisi place chaque produit.** Quand le visiteur a choisi l’ordre des produits proposés, le dernier appareil qui propose dit aussi pour quels
+  magasins vaut chacun.
+- **Les réglages ne comptent pas dans la taille d’un article** (12 000 caractères) : ils ont leurs propres limites. Une page d’avant laisse ainsi de côté les mêmes prix.
 - **Un prix ne fait que rajeunir.** Pour chaque produit et chaque magasin, le plus récent reste, d’où qu’il vienne.
 - **Pendant une recherche de prix**, les changements partent toutes les 5 secondes au plus, puis une fois à la fin. La page qui cherche
   reste connectée même cachée.
@@ -93,7 +96,7 @@ le nombre d’articles touchés. L’objet dort entre deux messages, sans couper
   perdu.
 - Hors connexion, un article ajouté à une liste qui atteint 100 articles chez les autres n’y entre pas, et disparaît ici.
 - Une page gardée hors ligne d’une version précédente ne comprend pas le lien avant sa mise à jour. Une page d’avant les réglages d’un article
-  les ignore sans les effacer.
+  les ignore sans les effacer pour les autres appareils. Un ancien onglet resté ouvert dans le même navigateur, lui, les efface s’il change la liste.
 - Une fois une version avec les objets durables en production, Cloudflare ne permet pas de revenir à une version d’avant par un
   simple retour arrière : il faut déployer une correction.
 - Un prix de livraison dit pour quelle commune il vaut. Celui d’une autre commune que celle du magasin partagé n’est ni envoyé, ni gardé.

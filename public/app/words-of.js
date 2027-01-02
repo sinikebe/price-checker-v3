@@ -31,8 +31,9 @@ export const same = (a, b) => a.fold === b.fold && (a.own === b.own || a.own ===
 
 /** « sans », as words are compared: without its last letter, like a plural. */
 const WITHOUT = 'san';
-/** What ties a word to the one before it, that « sans » still counts for: « sans sel ni sucre », « sans huile de palme ». */
-const TIES = new Set(['de', 'd', 'ni']);
+/** What « sans » takes with what it is made of: « sans huile de palme », « sans sirop de glucose ». Not any word: a « terrine sans conservateur de
+ * canard » is duck. */
+const OF = new Set(['huile', 'graisse', 'matiere', 'sirop', 'farine', 'trace']);
 /**
  * Finds these words in a name, the words of one next to each other. « sans sucre » has no sugar: what a name says is not there
  * does not count, unless « sans » was written too. Accents count when both sides have them, like everywhere.
@@ -45,7 +46,8 @@ export function banning(banned) {
     const words = wordsOf(name, true).filter(word => word.fold);
     /** @param {number} at @returns {boolean} Whether « sans » stands before this word. */
     const without = at => {
-      while (TIES.has(words[at - 1]?.fold ?? '')) at -= 2;
+      // « sans sel ni sucre ».
+      for (let tie = words[at - 1]?.fold; tie === 'ni' || ((tie === 'de' || tie === 'd') && OF.has(words[at - 2]?.fold ?? '')); tie = words[at - 1]?.fold) at -= 2;
       return words[at - 1]?.fold === WITHOUT;
     };
     return looked.some(wanted => words.some((_, at) => wanted.every((word, i) => { const one = words[at + i]; return !!one && same(one, word); }) && !without(at)));

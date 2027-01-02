@@ -308,6 +308,9 @@ async function pair(names: string[] = ['Lait', 'Pain']) {
 }
 const sharedNames = (w: ReturnType<typeof world>) => w.hub.only.items.map(item => item.name);
 
+/** What the server counts of an article: not what is asked of its products. */
+const weigh = (one: object | undefined) => JSON.stringify({ ...one, rules: undefined }).length;
+
 describe('sharing a list', () => {
   it('creates it: a key made from the owner, that is not sent, the list sent once, then the connection', async () => {
     const w = world(), one = w.browser(), a = one.open();
@@ -907,7 +910,7 @@ describe('the products and the prices of a shared list', () => {
     read(a, 0, 500); read(b, 8, 0);
     await w.advance(3000);
     const [long] = w.hub.only.items;
-    expect(JSON.stringify(long).length).toBeLessThanOrEqual(12_000);
+    expect(weigh(long)).toBeLessThanOrEqual(12_000);
     expect(long!.picks!.list).toHaveLength(10);
     expect(long!.picks!.list.flatMap(each => each.prices).length).toBeGreaterThan(20);
     for (const tab of [a, b]) expect(shareItems(tab.items, w.hub.only.items, tab.stores, w.now)).toEqual(w.hub.only.items);

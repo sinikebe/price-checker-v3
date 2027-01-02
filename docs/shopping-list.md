@@ -62,7 +62,8 @@ côté de « « … » ajouté. » juste après l’ajout, et dans l’article. 
 | `most` | Sucres, sel, matières grasses | Le plus de grammes acceptés dans 100 g ou 100 ml. |
 
 - **Peu de gestes.** Chaque choix compte aussitôt : il n’y a rien à enregistrer. Ce qui est encore dans un champ quand la fenêtre se
-  ferme, quelle que soit la façon, est pris aussi. Plusieurs mots se tapent d’un coup, séparés par des virgules.
+  ferme, quelle que soit la façon, est pris aussi, sauf ce qui ne peut pas servir. Plusieurs mots se tapent d’un coup, séparés par des
+  virgules ; ceux qui dépassent la limite sont nommés.
 - **Le bas de la fenêtre compte** les produits gardés, écartés et de composition inconnue, à mesure. Le bouton dit « Chercher les
   prix » quand un mot reste à chercher, « Terminé » sinon.
 - **Une unité par bouton.** Quand les magasins donnent des prix au kilo et à la pièce, chacun a le sien. Avant toute recherche, « prix au
