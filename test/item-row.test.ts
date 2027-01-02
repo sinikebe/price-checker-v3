@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cheapestLine, rowOf, type Found, type Running } from '../public/app/item-row.js';
+import { cheapestLine, rowOf, searchPlace, type Found, type Running } from '../public/app/item-row.js';
 import type { Item } from '../public/app/items.js';
 import type { Need } from '../public/app/quantity.js';
 import type { Reference, SeenPrice } from '../public/app/selection.js';
@@ -11,7 +11,7 @@ const seen = (s: Store, price: number | null, unit = ''): SeenPrice => ({ store:
 const reference = (id: string, prices: SeenPrice[], quantity = ''): Reference => ({ id, name: `Produit ${id}`, brand: '', quantity, prices });
 const item = (references: Reference[] = [], more: Partial<Item> = {}): Item => ({ id: 'i', name: 'Œufs', words: ['oeufs plein air'], references, chosen: false, ...more });
 const session = (more: Partial<{ stores: Store[]; found: Map<string, Found>; running: Running | null }> = {}) => ({ stores: [a, b], found: new Map<string, Found>(), running: null, ...more });
-const running = (queries: string[], now: string): Running => ({ shop: 1, shops: 2, store: a, query: now, search: 1, searches: 1, queries: new Set(queries), now });
+const running = (queries: string[], ...now: string[]): Running => ({ shops: 2, done: 0, active: [a], queries: new Set(queries), now: new Set(now) });
 const found = (more: Partial<Found>) => new Map([['i', { count: 0, products: 0, doubt: true, answered: 2, ...more }]]);
 
 describe('where an article costs the least', () => {
@@ -44,6 +44,8 @@ describe('the line of an article', () => {
     expect(rowOf(item(), session()).state).toBe('new');
     expect(rowOf(item(), session({ running: running(['oeufs plein air', 'lait'], 'lait') })).state).toBe('waiting');
     expect(rowOf(item(), session({ running: running(['oeufs plein air'], 'oeufs plein air') })).state).toBe('searching');
+    // Several shops are searched at the same time, each at its own pace.
+    expect(rowOf(item(), session({ running: running(['oeufs plein air', 'lait'], 'lait', 'oeufs plein air') })).state).toBe('searching');
     expect(rowOf(item(), session({ running: running(['lait'], 'lait') })).state).toBe('new');
     expect(rowOf(item(), session({ found: found({ products: 14, count: 3 }) }))).toMatchObject({ state: 'choose', count: 3 });
     expect(rowOf(item(), session({ found: found({}) })).state).toBe('none');
@@ -59,5 +61,16 @@ describe('the line of an article', () => {
     }
     expect(state(reference('x', [seen(a, 2)]), { chosen: true }, [b])).toBe('elsewhere');
     expect(state(reference('x', [seen(a, 2)]), {}, [b])).toBe('choose');
+  });
+});
+
+describe('where a search is', () => {
+  const at = (done: number, active: Store[], shops = 5) => searchPlace({ shops, done, active, queries: new Set(), now: new Set() }, ({ name }) => name);
+  it('names the store searched alone, and counts those that are searched together', () => {
+    expect(at(0, [])).toBe('');
+    expect(at(1, [a])).toBe('Magasin 2 sur 5\u00a0: Magasin a');
+    expect(at(0, [a, b])).toBe('2 magasins en cours, 0 fini sur 5');
+    expect(at(2, [a, b])).toBe('2 magasins en cours, 2 finis sur 5');
+    expect(at(5, [])).toBe('5 magasins finis sur 5');
   });
 });

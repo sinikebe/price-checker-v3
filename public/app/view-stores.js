@@ -498,17 +498,20 @@ export function make(session, go, sharing) {
     }
     steps.start(info);
     for (const key of [...results.keys()]) if (key.endsWith(`:${channel}`)) results.delete(key);
+    /** What the steps say of each retailer being asked. @type {Map<import('./retailers.js').LocatorTarget, ReturnType<typeof steps.shop>>} */
+    const told = new Map();
     const asked = finder = findStores(window, info, {
       channel, address,
       guide: target => {
         if (!info.guidance) return undefined;
         const mode = guidanceMode(), name = brandName(target.adapter);
-        steps.shop(target.adapter, target.channel, mode);
+        const at = steps.shop(target.adapter, target.channel, mode);
+        told.set(target, at);
         // What waits for the visitor comes into view, unless a list is being ticked: the bar then says it. What the extension does alone moves nothing.
-        return { mode, onStep: (shown, actions) => { if (shown.state === 'waiting' && !(mark && seen(mark))) steps.show(shown, actions, `Continuer sans ${name}`); else steady(() => steps.show(shown, actions, shown.state === 'waiting' ? `Continuer sans ${name}` : '')); } };
+        return { mode, onStep: (shown, actions) => { if (shown.state === 'waiting' && !(mark && seen(mark))) at.show(shown, actions, `Continuer sans ${name}`); else steady(() => at.show(shown, actions, shown.state === 'waiting' ? `Continuer sans ${name}` : '')); } };
       },
       ended: (target, locations, reason) => {
-        steady(() => steps.end(!locations ? stopLabel(reason) : locations.kind === 'stores' ? some(locations.stores.length) : `${locations.addresses.length} commune(s) proposée(s)`));
+        steady(() => told.get(target)?.end(!locations ? stopLabel(reason) : locations.kind === 'stores' ? some(locations.stores.length) : `${locations.addresses.length} commune(s) proposée(s)`));
         if (locations?.kind !== 'stores') return;
         results.set(`${target.adapter}:${target.channel}`, locations.stores);
         // A chosen store that is found again says where it is now.

@@ -1,6 +1,6 @@
 // @ts-check
-/* The search of a shopping list: store after store, so that the tab of a shop serves for all its searches before the next
- * one opens. Every answer is handed over as soon as it comes, unless it says nothing: it is then still to ask. Nothing is tried twice: a store that fails keeps its reason and
+/* The search of a shopping list. The stores of one retailer are searched one after the other, never two at once: the tab of a shop
+ * serves for all its searches before the next one opens. Different retailers are searched at the same time, when the extension can. Every answer is handed over as soon as it comes, unless it says nothing: it is then still to ask. Nothing is tried twice: a store that fails keeps its reason and
  * the next one goes on. No DOM and no storage here. */
 import { findBatch, findProducts } from './product-search.js';
 import { unreadable } from './products.js';
@@ -14,6 +14,18 @@ import { unreadable } from './products.js';
 /** What ends the whole search: the visitor stopped it, here or in the tab of the shop, or the extension cannot take the rest. */
 const ENDS = ['cancelled', 'busy', 'extension_stopped'];
 
+/** The plan as it is searched: what is in one line goes one after the other, and the lines go at the same time. One line for each
+ * retailer, or a single one. @template {{store: Store}} T @param {readonly T[]} plan @param {boolean} together @returns {[number, T][][]} */
+export function lanes(plan, together) {
+  /** @type {Map<string, [number, T][]>} */
+  const lines = new Map();
+  for (const [at, one] of plan.entries()) {
+    const key = together ? one.store.brand : '', line = lines.get(key);
+    if (line) line.push([at, one]); else lines.set(key, [[at, one]]);
+  }
+  return [...lines.values()];
+}
+
 /**
  * @param {import('./extension-probe.js').ProbeHost} win @param {import('./extension-probe.js').ExtensionInfo} extension
  * @param {readonly import('./list-results.js').ToSearch[]} plan What to search, from `toSearch`. An extension that takes one search
@@ -21,14 +33,18 @@ const ENDS = ['cancelled', 'busy', 'extension_stopped'];
  * @param {AbortSignal} signal Stops it: what was read stays.
  * @param {{result: (store: Store, query: string, result: import('./products.js').Results) => void, progress?: (at: Progress) => void,
  *   guide?: (store: Store) => import('./steps.js').Guide | undefined, end?: (outcome: Outcome) => void}} hooks `guide` is asked at each
- *   store, `end` is told what became of it.
- * @param {number} [timeout] @returns {Promise<Outcome[]>} One for each store of the plan, in its order.
+ *   store, `end` is told what became of it. With several retailers at once, `progress` tells of one store or the other: `shop` is its place in the plan.
+ * @param {number} [timeout] @param {boolean} [together] Whether different retailers are searched at the same time. @returns {Promise<Outcome[]>} One for each store of the plan, in its order.
  */
-export async function searchList(win, extension, plan, signal, hooks, timeout) {
+export async function searchList(win, extension, plan, signal, hooks, timeout, together = false) {
   /** @type {Outcome[]} */
   const outcomes = plan.map(({ store, groups }) => ({ store, asked: groups.flat().length, read: 0, reason: 'not_reached' }));
-  for (const [at, { store, groups }] of plan.entries()) {
-    if (signal.aborted) break;
+  // What ends the search in one shop ends it in the others too.
+  const all = new AbortController(), halt = () => all.abort(), lines = lanes(plan, together);
+  if (signal.aborted) return outcomes;
+  signal.addEventListener('abort', halt, { once: true });
+  /** @param {number} at @param {import('./list-results.js').ToSearch} what @returns {Promise<boolean>} Whether the line goes on. */
+  const one = async (at, { store, groups }) => {
     const outcome = outcomes[at], queries = groups.flat(), guide = hooks.guide?.(store);
     const read = new Set();
     const tell = () => hooks.progress?.({ shop: at + 1, shops: plan.length, store, search: Math.min(read.size + 1, outcome.asked), searches: outcome.asked,
@@ -47,16 +63,26 @@ export async function searchList(win, extension, plan, signal, hooks, timeout) {
     tell();
     try {
       for (const group of groups) {
-        if (extension.batch) await findBatch(win, extension, store, group, signal, (index, result) => got(group[index], result), timeout, guide, true);
-        else for (const query of group) got(query, await findProducts(win, extension, store, query, signal, timeout, guide, true));
+        if (extension.batch) await findBatch(win, extension, store, group, all.signal, (index, result) => got(group[index], result), timeout, guide, true);
+        else for (const query of group) got(query, await findProducts(win, extension, store, query, all.signal, timeout, guide, true));
       }
       outcome.reason = outcome.read < read.size ? 'unreadable' : '';
     } catch (error) {
       outcome.reason = error instanceof Error ? error.message : 'failed';
     }
     hooks.end?.(outcome);
-    if (ENDS.includes(outcome.reason)) break;
-  }
+    if (!ENDS.includes(outcome.reason)) return true;
+    // Busy with this retailer, because of another page: the others can go on.
+    if (outcome.reason !== 'busy') halt();
+    return false;
+  };
+  try {
+    await Promise.all(lines.map(async line => {
+      for (const [at, what] of line) if (all.signal.aborted || !await one(at, what)) break;
+      // The visitor stopped nothing: the stores left after one that is busy are to be tried again too.
+      if (!all.signal.aborted && line.some(([at]) => outcomes[at].reason === 'busy')) for (const [at] of line) if (outcomes[at].reason === 'not_reached') outcomes[at].reason = 'busy';
+    }));
+  } finally { signal.removeEventListener('abort', halt); halt(); }
   return outcomes;
 }
 

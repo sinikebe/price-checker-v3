@@ -8,7 +8,7 @@
 .list-rows .row-name small { font-weight: 400; }
 .list-progress { display: flex; flex-direction: column; gap: 0.35rem; }
 /* One line for each step, whatever it says: the lines under it stay in place. */
-.list-progress > p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-height: 1.5em; }
+.list-progress > p, .list-progress > .hint > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-height: 1.5em; }
 .list-progress > .hint { display: block; }
 .list-track { display: flex; gap: 0.25rem; }
 .list-track span { flex: 1; height: 0.5rem; border-radius: 0.25rem; background: var(--line); }

@@ -43,6 +43,8 @@ function request(win, extension, store, asked, signal, timeout, guide, read) {
   const target = searchTarget(extension,store);
   if (!target) return Promise.reject(new Error('unsupported'));
   if (signal.aborted) return Promise.reject(new Error('cancelled'));
+  // Only the steps tell that a long reading goes on.
+  const everyPage = extension.allPages === true && !!guide;
   const envelope = {source:'pc-app',id:'search-'+crypto.randomUUID(),connector_id:'basket_browser',revision:extension.revision};
   return new Promise((resolve,reject) => {
     let finished = false;
@@ -66,11 +68,11 @@ function request(win, extension, store, asked, signal, timeout, guide, read) {
         if (m.type === 'search-part') steps.leave(reason); else fail(reason);
       }
     };
-    const steps=follow(win,envelope,timeout,fail,guide);
+    const steps=follow(win,envelope,timeout,fail,guide,everyPage);
     win.addEventListener('message',receive);signal.addEventListener('abort',cancel,{once:true});
     const selection = target.selection === 'session' ? {storeHint:'session'} : {storeHint:store.key,channel:store.channel,
       store:{name:store.name,address:store.address,...(store.delivery_area ? {delivery_area:store.delivery_area} : {})}};
-    try {win.postMessage({...envelope,type:'search',adapter:store.brand,...asked,...selection,...(guide ? {guidance:guide.mode} : {})},win.location.origin);} catch {fail('extension_stopped');}
+    try {win.postMessage({...envelope,type:'search',adapter:store.brand,...asked,...(everyPage ? {all_pages:true} : {}),...selection,...(guide ? {guidance:guide.mode} : {})},win.location.origin);} catch {fail('extension_stopped');}
   });
 }
 /** @param {import('./extension-probe.js').ProbeHost} win @param {import('./extension-probe.js').ExtensionInfo} extension

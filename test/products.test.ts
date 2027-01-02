@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {parseResults,searchTarget,validEan} from '../public/app/products.js';
+import {MAX_RESULTS,parseResults,searchTarget,validEan} from '../public/app/products.js';
 import {searchTargets} from '../public/app/retailers.js';
 import type {Store} from '../public/app/stores.js';
 const store:Store={brand:'intermarche',key:'00123',name:'Intermarché Exemple',address:'1 rue Exemple 75001 Paris',channel:'drive',distance_km:2,identification:'store_id',services:['Drive','Livraison'],searched_from:'75001 Paris'};
@@ -17,6 +17,12 @@ describe('merchant product results',()=>{
   const r={...result(),context:{name:'Auchan',channel:'delivery',store_key:delivery.key,identification:'delivery_area',verified:false,channel_verified:true,delivery_area:area},items:[]};
   expect(parseResults(r,delivery).catalogue).toBe(false);
   expect(()=>parseResults({...r,context:{...r.context,delivery_area:{...area,postcode:'75002'}}},delivery)).toThrow('wrong_store');
+ });
+ it('takes the products of every page of the results, up to a limit',()=>{
+  const s:Store={...store,brand:'auchan'},r={...result(),context:{...result().context,channel_verified:true}};
+  const many=(count:number)=>Array.from({length:count},(_,at)=>({...item,ean:'',reference:`C${at+1}`,url:`https://www.auchan.fr/mayonnaise/pr-C${at+1}`}));
+  expect(parseResults({...r,items:many(300)},s).items).toHaveLength(300);
+  expect(()=>parseResults({...r,items:many(MAX_RESULTS+1)},s)).toThrow('invalid_response');
  });
  it('matches Carrefour by public name AND address, not a guessed slug',()=>{
   const s:Store={...store,brand:'carrefour',name:'Carrefour City Exemple',identification:'name_address',key:'opaque-name-address'};

@@ -7,6 +7,8 @@ import { freshness } from './freshness.js';
 /** `at` is when it was read, if it was not with the rest of the results: a later search showed it too.
  * @typedef {{ean: string, ean_options: string[], reference: string, name: string, brand: string, quantity: string, url: string, price: number | null, available: boolean, unit_price_label: string, at?: string}} Offer */
 /** @typedef {{items: Offer[], partial: boolean, skipped: number, catalogue: boolean, observedAt: string, fromManual?: true}} Results */
+/** How many products one search may give, all its pages together: more than that is no answer of the extension. */
+export const MAX_RESULTS = 10000;
 /** Whether a store showed products and none of them could be used: that says nothing of what it sells. @param {Results} result */
 export const unreadable = ({ items, skipped }) => !items.length && skipped > 0;
 /** @param {string} value */
@@ -55,7 +57,7 @@ export function readResults(value, store) {
 /** @param {Record<string, unknown>} value @param {Store} store @param {string} [kept] When kept results were read: only they may
  * date a price on its own. @returns {Pick<Results, 'items' | 'partial' | 'skipped'>} */
 function parseOffers(value, store, kept) {
-  if (!Array.isArray(value.items) || value.items.length > 100 || typeof value.partial !== 'boolean' || !Number.isSafeInteger(value.skipped) || Number(value.skipped) < 0) throw new Error('invalid_response');
+  if (!Array.isArray(value.items) || value.items.length > MAX_RESULTS || typeof value.partial !== 'boolean' || !Number.isSafeInteger(value.skipped) || Number(value.skipped) < 0) throw new Error('invalid_response');
   /** @type {Map<string, Offer>} */
   const items = new Map(); const conflicts = new Set(); let skipped = Number(value.skipped);
   for (const item of value.items) {

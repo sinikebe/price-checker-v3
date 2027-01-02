@@ -274,7 +274,7 @@ export function makeSession() {
     if (!navigator.onLine) return 'offline';
     const { signal } = controller = new AbortController(), before = stores;
     ended = null; steps.log.hidden = true;
-    running = { shop: 0, shops: where.length, store: null, query: '', search: 0, searches: 0, queries: new Set(listSearches(list).keys()), now: '' };
+    running = { shops: where.length, done: 0, active: [], queries: new Set(listSearches(list).keys()), now: new Set() };
     tell();
     try {
       /** @type {Promise<null>} */
@@ -286,25 +286,39 @@ export function makeSession() {
       if (!info) return state === 'several' ? 'extensions' : 'extension';
       const plan = toSearch(list, where, kept, info.batch ?? 1);
       if (!plan.length) return 'nothing';
-      steps.start(info); codes = new Set();
+      // A visitor who acts in the tabs of the shops has one of them at a time.
+      const together = !!info.parallel && guidanceMode() !== 'manual' && new Set(plan.map(({ store }) => store.brand)).size > 1;
+      steps.start(info, together); codes = new Set();
       for (const { store } of plan) reasons.delete(storeId(store));
       const queries = new Set(plan.flatMap(({ groups }) => groups.flat().map(searchKey)));
+      /** The stores being searched, with what is read there, and what the steps say of them. @type {Map<Store, {now: string, steps?: ReturnType<typeof steps.shop>}>} */
+      const active = new Map();
+      let done = 0;
+      const place = () => { if (controller?.signal !== signal) return; running = { shops: plan.length, done, active: [...active.keys()], queries, now: new Set([...active.values()].map(({ now }) => now)) }; tell(); };
       const outcomes = await searchList(window, info, plan, signal, {
-        progress: at => { running = { ...at, queries, now: searchKey(at.query) }; tell(); },
+        progress: ({ store, query }) => { active.set(store, { ...active.get(store), now: searchKey(query) }); place(); },
         result: (store, query, result) => got(query, { store, result }),
         guide: store => {
           if (!info.guidance) return undefined;
-          const mode = guidanceMode();
-          steps.shop(store.brand, store.channel, mode, store.name);
+          // Chosen meanwhile, acting alone is for the next search: several shops would wait for the visitor at once.
+          const mode = together ? 'auto' : guidanceMode();
+          const at = steps.shop(store.brand, store.channel, mode, store.name);
+          active.set(store, { now: '', steps: at });
           return { mode, onStep: (told, actions) => {
             const step = { ...told, text: stepText(told.text) };
             if (!step.text) return;
-            if (plan.length > 1) steps.show(step, actions, 'Continuer sans ce magasin'); else steps.show(step, { ...actions, leave: stop }, 'Arrêter');
-            tell();
+            const waited = steps.waiting;
+            if (plan.length > 1) at.show(step, actions, 'Continuer sans ce magasin'); else at.show(step, { ...actions, leave: stop }, 'Arrêter');
+            // The steps draw themselves: the views only say which shop waits.
+            if (steps.waiting !== waited) tell();
           } };
         },
-        end: ({ read, asked: wanted, reason }) => { steps.end(reason ? stopLabel(reason) : readLabel(read, wanted)); tell(); },
-      });
+        end: ({ store, read, asked: wanted, reason }) => {
+          const said = reason ? stopLabel(reason) : readLabel(read, wanted), at = active.get(store)?.steps;
+          if (at) at.end(said); else steps.note(said);
+          active.delete(store); done++; place();
+        },
+      }, undefined, together);
       // A store that is not chosen any more is not missing; one that the visitor left is only still to ask.
       const mine = outcomes.filter(({ store }) => stores.some(other => storeId(other) === storeId(store))), failed = mine.filter(({ reason }) => reason && !leftToRead(reason));
       for (const { store, reason } of failed) reasons.set(storeId(store), reason);

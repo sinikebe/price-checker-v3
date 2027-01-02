@@ -92,29 +92,34 @@ export async function keepResults(query, shown) {
   } catch { /* Refused by the browser. */ }
 }
 
-/** What is kept of a search for these stores; null when the browser keeps nothing for this site.
- * @param {string} query @param {readonly Store[]} stores @returns {Promise<Shown[] | null>} */
-export async function keptResults(query, stores) {
-  try {
-    const found = await run('readonly', (lists, prices) => Promise.all(stores.map(async store => {
-      // What cannot be read of one store says nothing of the others.
-      try {
-        const shop = shopKey(store), list = await answer(lists.get([searchKey(query), shop]));
-        const result = list && fromEntries(store, list, await Promise.all(list.products.map((/** @type {string} */ product) => answer(prices.get([shop, product])))));
-        return result ? [{ store, result }] : [];
-      } catch { return []; }
-    })));
-    return found.flat();
-  } catch { return null; }
-}
-
 /** What is kept of several searches for these stores, under the name a cache gives each (`searchKey`): what the searches of a
- * list, or of one of its items, showed. Null when the browser keeps nothing for this site.
+ * list, or of one of its items, showed. Null when the browser keeps nothing for this site. The prices of a store are read at once when most of
+ * them are needed: one by one, thousands of products take seconds.
  * @param {readonly string[]} queries @param {readonly Store[]} stores @returns {Promise<Map<string, Shown[]> | null>} */
 export async function keptSearches(queries, stores) {
-  const found = await Promise.all(queries.map(query => keptResults(query, stores)));
-  /** @type {Map<string, Shown[]>} */
-  const kept = new Map();
-  for (const [at, shown] of found.entries()) { if (!shown) return null; kept.set(searchKey(queries[at]), shown); }
-  return kept;
+  const names = queries.map(searchKey);
+  try {
+    return await run('readonly', async (lists, prices) => {
+      const read = await Promise.all(stores.map(async store => {
+        const shop = shopKey(store), all = IDBKeyRange.bound([shop], [shop, []]);
+        const [found, held] = await Promise.all([Promise.all(names.map(name => answer(lists.get([name, shop])))), answer(prices.count(all))]);
+        /** @type {string[]} */
+        const needed = [...new Set(found.flatMap(list => (Array.isArray(list?.products) ? list.products.filter((/** @type {unknown} */ product) => typeof product === 'string') : [])))];
+        /** @type {Map<string, unknown>} */
+        const known = new Map();
+        if (needed.length * 3 > held) {
+          const [keys, values] = await Promise.all([answer(prices.getAllKeys(all)), answer(prices.getAll(all))]);
+          for (const [at, key] of /** @type {[string, string][]} */ (keys).entries()) known.set(key[1], values[at]);
+        } else await Promise.all(needed.map(async product => { known.set(product, await answer(prices.get([shop, product]))); }));
+        return found.map(list => {
+          // What cannot be read of one store says nothing of the others.
+          try {
+            const result = list && fromEntries(store, list, list.products.map((/** @type {string} */ product) => known.get(product)));
+            return result ? [{ store, result }] : [];
+          } catch { return []; }
+        });
+      }));
+      return new Map(names.map((name, at) => [name, read.flatMap(shown => shown[at])]));
+    });
+  } catch { return null; }
 }

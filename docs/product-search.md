@@ -1,8 +1,7 @@
 # Chercher les prix dans ses magasins
 
 Les prix viennent des sites des magasins choisis, par l’extension, et seulement quand le visiteur le demande. Ce document décrit
-une recherche dans un magasin, ce que le site en garde et ce qu’il en montre. La recherche de toute la liste, magasin après
-magasin, est décrite avec [la liste](shopping-list.md#chercher-les-prix).
+une recherche dans un magasin, ce que le site en garde et ce qu’il en montre. La recherche de toute la liste est décrite avec [la liste](shopping-list.md#chercher-les-prix).
 
 Ce que disent les magasins n’est jamais complété ni corrigé. À côté, les produits qui ont un code-barres sûr reçoivent leur
 [fiche Open Food Facts](open-food-facts.md), lue sur l’appareil.
@@ -106,7 +105,7 @@ contient `guidance: { version: 1, modes: ['auto', 'manual'] }`. Avec une autre, 
 
 - **Choix.** Dans « Magasins », sous « Plus d’options » : « L’extension agit seule » ou « J’agis moi-même, elle me dit quoi
   faire ». Il est gardé sur l’appareil (`price-checker.guidance`). La demande porte `guidance: 'auto' | 'manual'`, relu à
-  chaque magasin. En automatique, une étape bloquée devient manuelle d’elle-même : c’est l’extension qui en décide.
+  chaque magasin, sauf quand plusieurs enseignes sont cherchées en même temps : un changement vaut alors pour la recherche suivante. En automatique, une étape bloquée devient manuelle d’elle-même : c’est l’extension qui en décide.
 - **Étape.** `pc-ext/step` porte `seq` (croissant), `state`, `text` (200 caractères au plus) et, en attente, `why`. Une étape
   mal formée, déjà reçue ou sans lettre ni chiffre visible est ignorée. Un `why` inconnu est retiré, pour ne pas cacher ce qui
   est demandé.
@@ -114,22 +113,24 @@ contient `guidance: { version: 1, modes: ['auto', 'manual'] }`. Avec une autre, 
   3 », ou au-dessus des enseignes dans « Magasins ». Un texte plus long est en entier dans le détail.
 - **`waiting`.** Un encadré « … : à vous d’agir », amené en vue et annoncé une fois. « Ouvrir l’onglet du magasin » envoie
   `pc-app/show-tab` avec l’identifiant de la demande. L’autre bouton envoie `cancel`, attend que l’extension confirme
-  (3 secondes au plus), puis passe au suivant : « Continuer sans ce magasin ». S’il n’y a qu’un magasin à chercher, il dit
+  (3 secondes au plus), puis passe au suivant : « Continuer sans ce magasin ». Quand plusieurs enseignes attendent le visiteur, une
+  seule est montrée à la fois, dans l’ordre où elles l’ont demandé : c’est aussi celui où l’extension amène leurs onglets devant. Pendant 0,7 seconde après le passage de l’une à l’autre, les
+  boutons ne font rien, et ils perdent le focus : l’appui était pour la précédente. S’il n’y a qu’un magasin à chercher, il dit
   « Arrêter » et arrête la recherche. Quand la liste n’est pas à l’écran, la vue affichée le dit au-dessus de ses actions, avec
   « Voir quoi faire », qui mène à l’encadré (`public/app/app.js`).
 - **Boutons qui disparaissent.** Le focus va au titre de l’écran, ou à l’état de la recherche dans « Magasins » : un second appui sur Entrée ne déclenche
   rien. Un second toucher au même endroit est ignoré pendant une demi-seconde.
 - **Page quittée.** Quitter ou recharger la page annule la demande.
 - **Délai.** Il est suspendu pendant une attente, bornée à 11 minutes par étape côté site, 10 côté extension. Il repart en
-  entier quand l’extension reprend.
-- **Fins possibles.** `cancelled` (« Arrêter », ici ou dans l’onglet du magasin), `busy` et `extension_stopped` arrêtent toute
-  la recherche de la liste. Toute autre fin ne concerne que son magasin : la recherche passe au suivant. `unreadable` vient du
+  entier quand l’extension reprend, et à chaque étape qui dit autre chose quand toutes les pages de résultats sont demandées.
+- **Fins possibles.** `cancelled` (« Arrêter », ici ou dans l’onglet du magasin) et `extension_stopped` arrêtent toute
+  la recherche de la liste ; `busy`, celle de l’enseigne concernée. Toute autre fin ne concerne que son magasin : la recherche passe au suivant. `unreadable` vient du
   site : le magasin a montré des produits, mais aucun d’utilisable. Ce n’est pas « Rien trouvé » : rien n’est gardé, ses autres
   recherches continuent, et celle-là peut être refaite le jour même. Une telle réponse gardée par une version précédente ne
   compte pas. Chaque raison connue a sa phrase (`searchError`, `locatorError`) et son libellé dans le détail (`stopLabel`) ; une
   raison inconnue donne une phrase générale.
 - **Détail.** « Détail de la recherche » garde les étapes de la dernière recherche, repliées, avec leur heure ; « Copier »
-  donne le même texte. Il contient la version de l’extension, l’enseigne et le mode, jamais le nom ni l’adresse du magasin. Le
+  donne le même texte. À plusieurs enseignes, chaque ligne commence par la sienne, et les pages lues tiennent sur une seule. Il contient la version de l’extension, l’enseigne et le mode, jamais le nom ni l’adresse du magasin. Le
   texte des étapes vient de l’extension, qui n’y met pas d’adresse. Après une recherche de prix, il compte aussi les
   [fiches Open Food Facts](open-food-facts.md) trouvées.
 

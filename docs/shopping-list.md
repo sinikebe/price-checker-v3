@@ -116,18 +116,26 @@ nouvelle clé écrite, elles ne sont plus relues. Rien d’autre n’est repris.
 - **Avant de partir**, le site vérifie qu’une seule extension répond et relit ce que l’appareil garde. Sinon il dit pourquoi
   rien n’est parti : pas de magasin choisi, plus de 20 magasins, pas de connexion, pas d’extension, une recherche déjà en cours,
   ou « Tous les prix sont déjà ceux d’aujourd’hui ». Sans magasin ou sans extension, il mène à « Magasins ».
-- **Magasin après magasin.** Toutes les recherches de la liste sont faites dans un magasin avant de passer au suivant, pour que
-  son onglet serve à toutes.
+- **Plusieurs enseignes en même temps, jamais deux magasins de la même.** Chaque enseigne a sa file (`lanes`) : dans une file, toutes
+  les recherches de la liste sont faites dans un magasin avant de passer au suivant, pour que son onglet serve à toutes. Les files
+  avancent ensemble quand l’extension l’annonce (`search.parallel: 1`). Sinon, ou quand le visiteur a choisi d’agir lui-même, il
+  n’y a qu’une file pour toute la liste.
+- **Toutes les pages de résultats.** Une extension qui annonce `search.all_pages: 1` et ses étapes (`guidance`) reçoit `all_pages: true` : elle lit les pages
+  une à une, avec une pause, et s’arrête après deux pages de suite où aucun produit ne porte un mot cherché. Le site accepte
+  10 000 produits au plus par recherche.
 - **Seulement ce qui manque.** Une recherche déjà faite aujourd’hui dans un magasin n’y est pas refaite (`toSearch`, dans
   `public/app/list-results.js`). Une recherche arrêtée reprend donc où elle en était. Une réponse dont aucun produit n’est
   utilisable ne compte pas : elle reste à faire, et le magasin a sa carte.
 - **Chaque réponse sert dès qu’elle arrive.** Elle est gardée, renouvelle les prix des produits de la liste, et le site refait
   sa proposition pour les articles concernés. Leur ligne change aussitôt.
 - **Un magasin qui échoue** garde sa raison, et le suivant continue. Rien n’est relancé tout seul. Seuls un arrêt demandé par
-  le visiteur, ici ou dans l’onglet du magasin, et une extension occupée ou arrêtée mettent fin à toute la recherche.
+  le visiteur, ici ou dans l’onglet du magasin, et une extension arrêtée mettent fin à toute la recherche, dans toutes les
+  enseignes. Une extension occupée ne met fin qu’à la file concernée, dont tous
+  les magasins restants proposent « Réessayer ».
 - **Arrêter** est possible à tout moment : les prix déjà trouvés restent. Un arrêt n’est pas un échec.
 - **Elle continue** quand le visiteur change de vue. Elle s’arrête s’il quitte ou recharge la page, ou change ses magasins.
-- **Pendant la recherche**, la barre du bas dit « Magasin 2 sur 5 » avec son nom, puis ce que fait l’extension. Ce que le
+- **Pendant la recherche**, la barre du bas dit « Magasin 2 sur 5 » avec son nom, puis ce que fait l’extension. À plusieurs enseignes,
+  elle dit « 4 magasins en cours, 1 fini sur 6 », puis une ligne par enseigne. Ce que le
   visiteur doit faire dans l’onglet du magasin s’affiche au-dessus de la liste : voir
   [les étapes](product-search.md#étapes-et-mode-manuel).
 - **À la fin** : « Recherche terminée. », ou « Recherche arrêtée. Les prix déjà trouvés sont gardés. ». Chaque magasin qui n’a
@@ -145,7 +153,7 @@ Une extension dont le `pong` contient `search.batch = { max: 10 }` reçoit les r
 - chaque recherche donne un message `search-part` avec son `index` et les champs d’un `search-results`, contrôlés de la même
   façon ; `search-done` termine la demande ;
 - un refus est l’`aborted` habituel : les parties déjà reçues restent valables ;
-- le délai de 120 secondes repart à chaque partie ; une fois dépassé, la demande est annulée et la suivante attend que
+- le délai de 120 secondes repart à chaque partie, et à chaque étape qui dit autre chose quand toutes les pages sont demandées ; une fois dépassé, la demande est annulée et la suivante attend que
   l’extension ait fini, 3 secondes au plus ;
 - un `index` hors de la demande ou déjà reçu, une autre forme et un message tardif sont ignorés. Une fin reçue avant toutes
   les parties vaut `invalid_response`.

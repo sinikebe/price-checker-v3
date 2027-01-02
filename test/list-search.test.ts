@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parsePong } from '../public/app/extension-probe.js';
 import type { ExtensionInfo, ProbeHost, ProbeMessage } from '../public/app/extension-probe.js';
-import { searchList, stepText } from '../public/app/list-search.js';
+import { lanes, searchList, stepText } from '../public/app/list-search.js';
 import type { Outcome, Progress } from '../public/app/list-search.js';
 import { findBatch, findProducts } from '../public/app/product-search.js';
 import type { Results } from '../public/app/products.js';
@@ -57,6 +57,15 @@ describe('what the extension says it takes', () => {
     expect(pong({ batch: { max: 4 } })?.batch).toBe(4);
     expect(pong({ batch: { max: 50 } })?.batch).toBe(10);
     for (const none of [undefined, null, 10, {}, { max: 0 }, { max: '10' }, { max: 2.5 }, [10]]) expect(pong({ batch: none }), JSON.stringify(none)).not.toHaveProperty('batch');
+  });
+});
+
+describe('what a newer extension adds', () => {
+  const pong = (search: Record<string, unknown>) => parsePong({ source: 'pc-ext', type: 'pong', id: 'p', connector_id: 'basket_browser', version: '0.20.0', revision: 'a'.repeat(40),
+    store_locator: { version: 1, targets: [] }, search: { version: 1, targets: [], ...search } }, 'p');
+  it('says that it takes several retailers at once, and that it reads every page', () => {
+    expect(pong({ parallel: 1, all_pages: 1 })).toMatchObject({ parallel: true, allPages: true });
+    for (const none of [undefined, null, 0, 2, true, '1']) { const info = pong({ parallel: none, all_pages: none }); expect(info).not.toHaveProperty('parallel'); expect(info).not.toHaveProperty('allPages'); }
   });
 });
 
@@ -254,7 +263,7 @@ describe('the search of a list', () => {
   it('does not go on when the extension cannot take more, or was stopped from the tab of the shop', async () => {
     for (const reason of ['busy', 'extension_stopped', 'cancelled']) {
       const h = host((_, say) => say('aborted', { reason }));
-      expect(brief((await run(h, batch, plan)).outcomes), reason).toEqual([['a1', 3, 0, reason], ['b2', 3, 0, 'not_reached']]);
+      expect(brief((await run(h, batch, plan)).outcomes), reason).toEqual([['a1', 3, 0, reason], ['b2', 3, 0, reason === 'busy' ? 'busy' : 'not_reached']]);
       expect(h.searches()).toHaveLength(1);
     }
   });
@@ -272,6 +281,94 @@ describe('the search of a list', () => {
     expect(asked).toEqual(['a1', 'b2']);
     expect(h.searches().map(m => m.guidance)).toEqual(['manual', 'manual']);
     expect(steps).toEqual(['a1 Recherche 1 sur 2', 'b2 Recherche 1 sur 2']);
+  });
+});
+
+describe('several retailers at the same time', () => {
+  const of = (brand: string, key: string): Store => ({ ...shop(key), brand, name: `${brand} ${key}` });
+  const able: ExtensionInfo = { ...batch, parallel: true, allPages: true, searchTargets: ['auchan', 'coursesu'].map(adapter => ({ adapter, channel: 'drive', selection: 'saved_store' as const })) };
+  const u = of('coursesu', 'u1'), v = of('coursesu', 'u2'), plan = [a, u, b, v].map(store => ({ store, groups: [['lait'], ['café']] }));
+  /** An extension that takes one request for each retailer, and answers each one when `next` is called. */
+  function many(reply?: (m: Sent, say: (type: string, more?: Record<string, unknown>) => void) => void) {
+    const listeners = new Set<(e: ProbeMessage) => void>(), open = new Map<string, Sent>(), sent: Sent[] = [], twice: string[] = [];
+    const say = (m: Sent) => (type: string, more: Record<string, unknown> = {}) => {
+      if (['aborted', 'search-done'].includes(type) && open.get(String(m.adapter)) === m) open.delete(String(m.adapter));
+      const data = { source: 'pc-ext', id: m.id, connector_id: m.connector_id, revision: m.revision, type,
+        ...(type === 'search-part' ? { context: { name: 'x', store_key: m.storeHint, channel: 'drive', verified: true, channel_verified: true, identification: 'store_id' }, items: [], partial: false, skipped: 0 } : {}), ...more };
+      [...listeners].forEach(fn => fn({ data, source: win, origin: win.location.origin }));
+    };
+    const win: ProbeHost = { location: { origin: 'https://client.example' }, setTimeout, clearTimeout, addEventListener: (_, fn) => { listeners.add(fn); }, removeEventListener: (_, fn) => { listeners.delete(fn); },
+      postMessage: message => {
+        const m = message as Sent; sent.push(m);
+        if (m.type === 'cancel') { const was = [...open.values()].find(({ id }) => id === m.id); if (was) queueMicrotask(() => say(was)('aborted', { reason: 'cancelled' })); }
+        if (m.type !== 'search') return;
+        if (open.has(String(m.adapter))) twice.push(String(m.storeHint));
+        open.set(String(m.adapter), m);
+        if (reply) queueMicrotask(() => reply(m, say(m)));
+      } };
+    return { win, sent, open, twice, next: (adapter: string) => { const m = open.get(adapter)!; all(m, say(m)); }, say: (adapter: string, type: string, more = {}) => say(open.get(adapter)!)(type, more),
+      searches: () => sent.filter(m => m.type === 'search').map(m => [m.storeHint, ...m.queries!]) };
+  }
+  const go = (h: ReturnType<typeof many>, signal = new AbortController().signal, hooks: Partial<Parameters<typeof searchList>[4]> = {}) => searchList(h.win, able, plan, signal, { result: () => {}, ...hooks }, 1000, true);
+  const settled = () => new Promise(resolve => setTimeout(resolve));
+
+  it('makes one line for each retailer, or a single one', () => {
+    expect(lanes(plan, true).map(line => line.map(([at, { store }]) => [at, store.key]))).toEqual([[[0, 'a1'], [2, 'b2']], [[1, 'u1'], [3, 'u2']]]);
+    expect(lanes(plan, false).map(line => line.map(([at]) => at))).toEqual([[0, 1, 2, 3]]);
+  });
+  it('never has two searches at the same retailer, whatever the pace of the others', async () => {
+    const h = many(), places: string[] = [], done = go(h, undefined, { progress: ({ shop, shops, store, query }) => { places.push(`${shop}/${shops} ${store.key} ${query}`); } });
+    expect(h.searches()).toEqual([['a1', 'lait'], ['u1', 'lait']]);
+    // U goes through its two stores while Auchan is still at its first search.
+    for (let n = 0; n < 4; n++) { h.next('coursesu'); await settled(); }
+    expect(h.searches().slice(2)).toEqual([['u1', 'café'], ['u2', 'lait'], ['u2', 'café']]);
+    expect([...h.open.keys()]).toEqual(['auchan']);
+    for (let n = 0; n < 4; n++) { h.next('auchan'); await settled(); }
+    expect(brief(await done)).toEqual([['a1', 2, 2, ''], ['u1', 2, 2, ''], ['b2', 2, 2, ''], ['u2', 2, 2, '']]);
+    expect(h.twice).toEqual([]);
+    expect(places.slice(0, 3)).toEqual(['1/4 a1 lait', '2/4 u1 lait', '2/4 u1 café']);
+  });
+  it('stops everywhere when the visitor stops it, here or in the tab of one shop', async () => {
+    for (const here of [true, false]) {
+      const h = many(), stop = new AbortController(), done = go(h, stop.signal);
+      await settled();
+      if (here) stop.abort(); else h.say('auchan', 'aborted', { reason: 'cancelled' });
+      expect(brief(await done), String(here)).toEqual([['a1', 2, 0, 'cancelled'], ['u1', 2, 0, 'cancelled'], ['b2', 2, 0, 'not_reached'], ['u2', 2, 0, 'not_reached']]);
+      expect(h.searches()).toHaveLength(2);
+      expect(h.sent.filter(m => m.type === 'cancel').map(m => m.id)).toHaveLength(here ? 2 : 1);
+    }
+  });
+  it('goes on with the others when a shop fails, or when the extension is busy with one retailer', async () => {
+    const failing = (reason: string) => many((m, say) => { if (m.storeHint === 'a1') say('aborted', { reason }); else all(m, say); });
+    expect(brief(await go(failing('challenge')))).toEqual([['a1', 2, 0, 'challenge'], ['u1', 2, 2, ''], ['b2', 2, 2, ''], ['u2', 2, 2, '']]);
+    expect(brief(await go(failing('busy')))).toEqual([['a1', 2, 0, 'busy'], ['u1', 2, 2, ''], ['b2', 2, 0, 'busy'], ['u2', 2, 2, '']]);
+  });
+  it('stays one store after the other when it is not asked for', async () => {
+    const h = many(), done = searchList(h.win, able, plan, new AbortController().signal, { result: () => {} }, 1000);
+    await settled();
+    expect(h.searches()).toEqual([['a1', 'lait']]);
+    for (let n = 0; n < 8; n++) { h.next([...h.open.keys()][0]!); await settled(); }
+    expect(brief(await done).every(([, , read]) => read === 2)).toBe(true);
+  });
+  it('asks for every page, and gives a search that goes on all its time at each page', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = many(), done = searchList(h.win, { ...able, guidance: true }, [plan[0]!], new AbortController().signal, { result: () => {}, guide: () => ({ mode: 'auto', onStep: () => {} }) }, 1000);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.sent[0]).toMatchObject({ all_pages: true });
+      for (let page = 2; page < 8; page++) { await vi.advanceTimersByTimeAsync(900); h.say('auchan', 'step', { seq: page, state: 'running', text: `Je lis la page ${page}.` }); }
+      h.next('auchan'); await vi.advanceTimersByTimeAsync(900); h.next('auchan'); await vi.advanceTimersByTimeAsync(0);
+      expect(brief(await done)).toEqual([['a1', 2, 2, '']]);
+      // A shop that says the same thing again and again is stuck.
+      const stuck = many(), left = searchList(stuck.win, { ...able, guidance: true }, [plan[0]!], new AbortController().signal, { result: () => {}, guide: () => ({ mode: 'auto', onStep: () => {} }) }, 1000);
+      for (let seq = 1; seq < 3; seq++) { stuck.say('auchan', 'step', { seq, state: 'running', text: 'J’attends les produits.' }); await vi.advanceTimersByTimeAsync(600); }
+      expect(stuck.sent.at(-1)?.type).toBe('cancel'); await vi.advanceTimersByTimeAsync(LEAVING_LIMIT); expect(brief(await left)).toEqual([['a1', 2, 0, 'timeout']]);
+      // Nor is it asked without the steps, which alone tell that it goes on, or of an older extension.
+      const silent = many(all); await searchList(silent.win, able, [plan[0]!], new AbortController().signal, { result: () => {} }, 1000);
+      expect(silent.sent[0]).not.toHaveProperty('all_pages');
+      const older = host(all); await run(older, batch, [{ store: a, groups: [['lait']] }]);
+      expect(older.sent[0]).not.toHaveProperty('all_pages');
+    } finally { vi.useRealTimers(); }
   });
 });
 
