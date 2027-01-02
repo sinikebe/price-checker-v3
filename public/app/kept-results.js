@@ -104,7 +104,7 @@ export async function keptSearches(queries, stores) {
         const shop = shopKey(store), all = IDBKeyRange.bound([shop], [shop, []]);
         const [found, held] = await Promise.all([Promise.all(names.map(name => answer(lists.get([name, shop])))), answer(prices.count(all))]);
         /** @type {string[]} */
-        const needed = [...new Set(found.flatMap(list => (Array.isArray(list?.products) ? list.products : [])))];
+        const needed = [...new Set(found.flatMap(list => (Array.isArray(list?.products) ? list.products.filter((/** @type {unknown} */ product) => typeof product === 'string') : [])))];
         /** @type {Map<string, unknown>} */
         const known = new Map();
         if (needed.length * 3 > held) {

@@ -103,7 +103,7 @@ export function stepsView(rest) {
     const [first] = asking, asks = first?.asks, order = asks ? asks.step.text : '', where = first?.name ?? '', other = first !== shown;
     // The same buttons now speak of another shop: a second Enter is not for it.
     if ((!order || (shown && other)) && buttons.contains(document.activeElement)) rest();
-    if (order && shown && other) turned = performance.now();
+    if (!order) turned = 0; else if (shown && other) turned = performance.now();
     shown = first ?? null;
     const lines = shops.flatMap(shop => {
       const words = shop === first ? '' : shop.asks ? 'attend son tour, vous aurez à agir.' : shop.doing;

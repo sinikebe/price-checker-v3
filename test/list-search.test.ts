@@ -263,7 +263,7 @@ describe('the search of a list', () => {
   it('does not go on when the extension cannot take more, or was stopped from the tab of the shop', async () => {
     for (const reason of ['busy', 'extension_stopped', 'cancelled']) {
       const h = host((_, say) => say('aborted', { reason }));
-      expect(brief((await run(h, batch, plan)).outcomes), reason).toEqual([['a1', 3, 0, reason], ['b2', 3, 0, 'not_reached']]);
+      expect(brief((await run(h, batch, plan)).outcomes), reason).toEqual([['a1', 3, 0, reason], ['b2', 3, 0, reason === 'busy' ? 'busy' : 'not_reached']]);
       expect(h.searches()).toHaveLength(1);
     }
   });
