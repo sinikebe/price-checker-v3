@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_ITEMS, addItem, addWord, choose, propose, removeItem, renameItem, setHolds, setNeed, setTaken } from '../public/app/items.js';
+import { MAX_ITEMS, addItem, addWord, choose, propose, removeItem, renameItem, setHolds, setNeed, setRules, setTaken } from '../public/app/items.js';
 import type { Item } from '../public/app/items.js';
 import { searchKey } from '../public/app/price-cache.js';
 import type { Reference, SeenPrice } from '../public/app/selection.js';
@@ -20,13 +20,16 @@ const price = seen(u, 1.25);
 const reference = (id: string, more: Partial<Reference> = {}): Reference => ({ id, name: `Produit ${id}`, brand: 'Exemple', quantity: '470 g', prices: [price], ...more });
 const pick = (id: string, prices: Price[] = [], more: Partial<Pick> = {}): Pick => ({ id, name: `Produit ${id}`, brand: 'Exemple', quantity: '470 g', ...more, prices });
 const list = (...names: string[]): List => names.reduce<List>((all, name, at) => addItem(all, `id-${at}`, name), []);
-const one = (id: string, pos: number, name: string, more: Partial<SharedItem> = {}): SharedItem => ({ id, pos, name, words: [], need: null, picks: null, taken: null, ...more });
+const one = (id: string, pos: number, name: string, more: Partial<SharedItem> = {}): SharedItem => ({ id, pos, name, words: [], need: null, rules: null, picks: null, taken: null, ...more });
 /** What a device that has nothing makes of a shared list. */
 const joined = (remote: SharedItem[], stores: Store[] = both): List => received([], { base: [], sent: [], remote, mine: false, stores, now });
 const names = (items: List) => items.map(item => item.name);
 /** What a device shares, and what it makes of what the server says, with the two stores and the clock of these tests. */
 const share = (items: List, base: SharedItem[] = [], stores: Store[] = both) => shareItems(items, base, stores, now);
 const merge = (items: List, base: SharedItem[], remote: SharedItem[], more: { sent?: Change[], mine?: boolean, stores?: Store[] } = {}) => received(items, { base, sent: [], remote, mine: false, stores: both, now, ...more });
+
+/** What the server counts of an article: not what is asked of its products. */
+const weigh = (one: object | undefined) => JSON.stringify({ ...one, rules: undefined }).length;
 
 describe('what the local list shares', () => {
   it('shares names, words, quantity, what is taken, the products kept and their last price in the shared stores', () => {
@@ -38,12 +41,12 @@ describe('what the local list shares', () => {
     items = propose(items, 'id-2', [reference('ean:5')]);
     const shared = share(items);
     expect(shared).toEqual([
-      { id: 'id-0', pos: 0, name: 'Mayonnaise', words: ['mayo'], need: { amount: 2, unit: 'pack' }, taken: null, picks: { chosen: true, list: [{ id: 'ean:1', name: 'Produit ean:1', brand: 'Exemple', quantity: '470 g', holds: { g: 470 },
+      { id: 'id-0', pos: 0, name: 'Mayonnaise', words: ['mayo'], need: { amount: 2, unit: 'pack' }, rules: null, taken: null, picks: { chosen: true, list: [{ id: 'ean:1', name: 'Produit ean:1', brand: 'Exemple', quantity: '470 g', holds: { g: 470 },
         // Sorted by store, whatever the order here.
         prices: [{ store: storeId(u), price: 1.25, unit: '2,66 € / kg', at: today, url: 'https://www.coursesu.com/p/1' }, { store: storeId(inter), price: null, unit: '', at: later, catalogue: true }] }] } },
-      { id: 'id-1', pos: 1, name: 'Lait', words: [], need: null, picks: null, taken: new Date(now).toISOString() },
+      { id: 'id-1', pos: 1, name: 'Lait', words: [], need: null, rules: null, picks: null, taken: new Date(now).toISOString() },
       // What a device only proposes is shared too, and said so.
-      { id: 'id-2', pos: 2, name: 'Riz', words: [], need: null, taken: null, picks: { chosen: false, list: [pick('ean:5', [told(u, 1.25)])] } },
+      { id: 'id-2', pos: 2, name: 'Riz', words: [], need: null, rules: null, taken: null, picks: { chosen: false, list: [pick('ean:5', [told(u, 1.25)])] } },
     ]);
     // Nothing of a store that is not shared, of the numbers of the retailers, of the names of the stores.
     expect(JSON.stringify(shared)).not.toMatch(/auchan|numbers|Magasin|channel|area/);
@@ -65,7 +68,7 @@ describe('what the local list shares', () => {
     let long = choose(list('"'.repeat(80)), 'id-0', Array.from({ length: 10 }, (_, at) => reference(`ean:${at}`, { name: '"'.repeat(249) + '🍎', brand: '\\'.repeat(150), quantity: '"'.repeat(100), prices: [] })));
     for (let at = 0; at < 5; at++) long = addWord(long, 'id-0', '"'.repeat(99 - at));
     const [shared] = share(long);
-    expect(JSON.stringify(shared).length).toBeLessThanOrEqual(12_000);
+    expect(weigh(shared)).toBeLessThanOrEqual(12_000);
     expect(shared!.picks!.list).toHaveLength(10);
     for (const each of shared!.picks!.list) { expect(each.name).toBe('"'.repeat(200)); expect(each.brand).toHaveLength(100); }
     // What was cut stays whole here when the same comes back.
@@ -93,7 +96,7 @@ describe('an article too long for the server', () => {
   const all = wide(0), [shared] = shareItems(all, [], stores, now);
   const prices = (item: SharedItem) => item.picks!.list.flatMap(each => each.prices);
   it('leaves out its oldest prices, and keeps every product', () => {
-    expect(JSON.stringify(shareItems(all, [], stores, now)[0]).length).toBeLessThanOrEqual(12_000);
+    expect(weigh(shareItems(all, [], stores, now)[0])).toBeLessThanOrEqual(12_000);
     expect(shared!.picks!.list).toHaveLength(10);
     const kept = prices(shared!), left = all[0]!.references.flatMap(each => each.prices).filter(mine => !kept.some(other => other.store === mine.store && other.at === mine.at));
     expect(kept.length).toBeGreaterThan(20);
@@ -125,7 +128,7 @@ describe('an article too long for the server', () => {
     expect(exchanged).toBeLessThanOrEqual(2);
     expect(shareItems(a, server, stores, now)).toEqual(server);
     expect(shareItems(b, server, stores, now)).toEqual(server);
-    expect(JSON.stringify(server[0]).length).toBeLessThanOrEqual(12_000);
+    expect(weigh(server[0])).toBeLessThanOrEqual(12_000);
     expect(prices(server[0]!).some(each => each.price === 9)).toBe(true);
   });
 });
@@ -313,6 +316,41 @@ describe('the local list after the server said what the shared one is', () => {
     ]);
     // Only what the server does not know is still to send.
     expect(changesOf(remote, shareItems(merged, remote))).toEqual([{ op: 'set', id: 'a', fields: { name: 'Lait entier' } }, { op: 'set', id: 'b', fields: { need: { amount: 3, unit: 'pack' } } }]);
+  });
+  it('shares what is asked of the products, which is set and taken away like the rest', () => {
+    const rules = { banned: ['caille'], most: { sugar: 5 }, sort: ['score' as const, 'price' as const] }, mine = setRules(local, 'a', rules), remote = shareItems(mine, base);
+    expect(changesOf(base, remote)).toEqual([{ op: 'set', id: 'a', fields: { rules } }]);
+    expect(received(local, { base, sent: [], remote, mine: false })).toEqual(mine);
+    expect(received(mine, { base: remote, sent: [], remote: base, mine: false })).toEqual(local);
+    expect(readShared(JSON.parse(JSON.stringify(remote)))).toEqual(remote);
+    // A server or a page of before says nothing of it, or something that is not known yet.
+    const { rules: _, ...former } = remote[0]!;
+    expect(readShared([former, { ...remote[1]!, rules: { later: true, made: ['later'] } }]).map(item => item.rules)).toEqual([null, null]);
+  });
+  it('lets each product keep the stores it is proposed for, in an order of the visitor\'s own', () => {
+    const rules = { sort: ['score' as const] }, start = propose(setRules(list('Yaourt'), 'id-0', rules), 'id-0', [reference('ean:1', { prices: [seen(u, 1), seen(inter, 1)] }), reference('ean:2', { prices: [] })]);
+    const first = share(start), other = merge([], [], first);
+    // A later search finds a better one in the second store.
+    const searched = propose(start, 'id-0', [reference('ean:1', { prices: [seen(u, 1)] }), reference('ean:2', { prices: [seen(inter, 3, later)] })]), sent = changesOf(first, share(searched, first)), remote = applied(first, sent);
+    const there = merge(other, first, remote);
+    expect(there[0]!.references.map(each => each.prices.map(({ store }) => store))).toEqual([[storeId(u)], [storeId(inter)]]);
+    expect(changesOf(remote, share(there, remote))).toEqual([]);
+    // Something else is heard before it is sent: it stays.
+    const moved = applied(first, [{ op: 'set', id: 'id-0', fields: { taken: today } }]);
+    expect(merge(searched, first, moved)[0]!.references).toEqual(searched[0]!.references);
+    // A store taken out at the same time is no change of this device's own.
+    expect(merge(other, first, remote, { stores: [u] })[0]!.references.map(each => each.prices.filter(mine => mine.store === storeId(u)).length)).toEqual([1, 0]);
+    const better = propose(start, 'id-0', [reference('ean:3', { prices: [seen(u, 3, later)] })]), found = applied(first, changesOf(first, share(better, first, [u])));
+    expect(merge(other, first, found, { stores: [u] })[0]!.references.map(each => each.id)).toEqual(['ean:3']);
+    // What was ticked is followed in every store.
+    const ticked = choose(start, 'id-0', start[0]!.references), known = share(ticked);
+    expect(merge(ticked, known, applied(known, changesOf(known, share(choose(ticked, 'id-0', searched[0]!.references), known))))[0]!.references[0]!.prices).toHaveLength(2);
+  });
+  it('leaves out the same prices whatever is asked of the products, as a page that does not know of it', () => {
+    const stores = Array.from({ length: 12 }, (_, at) => shop('coursesu', `u${at}`)), items = choose(list('Riz'), 'id-0', Array.from({ length: 10 }, (_, at) => reference(`ean:${at}`, { prices: stores.map(store => seen(store, 1)) })));
+    const [plain] = share(items, [], stores), [asked] = share(setRules(items, 'id-0', { unnamed: true, banned: ['caille', 'oie'], sort: ['price'] }), [], stores);
+    expect(plain!.picks!.list.reduce((sum, each) => sum + each.prices.length, 0)).toBeLessThan(120);
+    expect(asked!.picks).toEqual(plain!.picks);
   });
   it('lets a removal win over a change, from either side', () => {
     const renamed = renameItem(local, 'b', 'Pain complet');
@@ -576,14 +614,18 @@ function world(seed: number, count: number, { search = true }: { search?: boolea
   const read = (id: string) => reference(id, { prices: [u, inter, other].filter(() => below(3) > 0).map(store => seen(store, below(4) ? 1 + below(2) / 10 : null, moment())) });
   /** A search on this device: what it proposes for an article that nobody chose, or the prices of today for the products of one. */
   const searched = (device: Device, some: Item) => {
-    if (!some.chosen && below(2)) device.items = propose(device.items, some.id, Array.from({ length: 1 + below(2) }, () => read(`ean:${below(5)}`)));
+    if (!some.chosen && below(2)) {
+      const taken = new Set<string>();
+      // In an order of the visitor's own, each store has one product.
+      device.items = propose(device.items, some.id, Array.from({ length: 1 + below(2) }, () => read(`ean:${below(5)}`)).map(each => (some.rules?.sort ? { ...each, prices: each.prices.filter(({ store }) => !taken.has(store) && !!taken.add(store)) } : each)));
+    }
     else device.items = device.items.map(item => (item !== some ? item : { ...item, references: item.references.map(each => {
-      const found = read(each.id).prices;
+      const found = read(each.id).prices.filter(({ store }) => !some.rules?.sort || some.chosen || each.prices.some(mine => mine.store === store));
       return { ...each, prices: [...each.prices.filter(mine => !found.some(other => other.store === mine.store)), ...found] };
     }) }));
   };
   const edit = (device: Device) => {
-    const some = device.items[below(device.items.length)], kind = below(search ? 12 : 8);
+    const some = device.items[below(device.items.length)], kind = below(search ? 13 : 8);
     if (!some || kind === 0) device.items = addItem(device.items, `${device.name}-${device.made++}`, pool[below(pool.length)]!);
     else if (kind === 1) device.items = renameItem(device.items, some.id, pool[below(pool.length)]!);
     else if (kind === 2) device.items = removeItem(device.items, some.id);
@@ -592,6 +634,7 @@ function world(seed: number, count: number, { search = true }: { search?: boolea
     else if (kind === 5) device.items = choose(device.items, some.id, below(3) ? [reference(`ean:${below(3)}`, { prices: [] }), reference(`ean:${3 + below(2)}`, { prices: [] })] : []);
     else if (kind === 6) device.items = addWord(device.items, some.id, pool[below(pool.length)]!);
     else if (kind === 7) device.items = setHolds(device.items, some.id, some.references[0]?.id ?? '', 'g', 100 + below(3));
+    else if (kind === 12) device.items = setRules(device.items, some.id, [{}, { banned: ['caille'] }, { sort: ['score' as const] }, { unnamed: true as const, sort: ['price' as const] }][below(4)]!);
     else searched(device, some);
   };
   const flush = (device: Device) => {

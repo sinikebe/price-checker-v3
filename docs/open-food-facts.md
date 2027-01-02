@@ -1,9 +1,10 @@
 # Fiches Open Food Facts
 
 Chaque produit qui a un code-barres sûr peut recevoir ce qu’en dit [Open Food Facts](https://world.openfoodfacts.org) :
-catégories, Nutri-Score, groupe NOVA, note environnementale et quelques labels. Aujourd’hui le site s’en sert de deux façons :
-il affiche le Nutri-Score sur la ligne d’un produit, et les catégories aident à dire
-[quel produit va à un article](matching.md). Le reste n’est pas encore utilisé.
+catégories, Nutri-Score, groupe NOVA, note environnementale, quelques labels, sucres, sel, matières grasses, additifs, huile de palme et
+régime. Le site s’en sert de trois façons : il affiche le Nutri-Score sur la ligne d’un produit, les catégories aident à dire
+[quel produit va à un article](matching.md), et le reste sert à [personnaliser un article](shopping-list.md#personnaliser). La note
+environnementale n’est pas encore utilisée.
 
 ## Pourquoi un index à nous
 
@@ -20,11 +21,14 @@ ni marque, ni quantité, ni image : le magasin les donne déjà.
 `scripts/off-index.mjs` lit l’export CSV en continu (1,6 Go compressé, environ une minute, moins de 500 Mo de mémoire) et garde les produits
 vendus en France qui ont un code EAN-8 ou EAN-13 et au moins une catégorie, un Nutri-Score ou un groupe NOVA. Les numéros qu’une enseigne se
 donne (préfixes 02, 04 et 2 ; 0 et 2 pour un EAN-8) sont écartés : ils désignent un autre produit ailleurs. Au 27 décembre 2026 :
-588 139 produits sur 1,31 million vendus en France, 17 Mo, environ 5,4 Mo une fois compressés par Cloudflare.
+588 139 produits sur 1,31 million vendus en France. Avec la composition, mesuré sur l’export du 2 janvier 2027 : 588 195 produits, 20,5 Mo, environ 6,6 Mo une fois compressés.
+
+Part de ces produits où l’export donne chaque chose : sucres et matières grasses 82 %, sel 79 %, Nutri-Score 71 %, additifs et analyse des
+ingrédients 50 %, groupe NOVA 49 %. Les allergènes n’y sont presque jamais remplis : ils ne sont pas repris.
 
 Le workflow `Index Open Food Facts` s’exécute à chaque fusion vers `dev` ou `main` :
 
-1. il lit la date de l’index publié et s’arrête là s’il a moins de 30 jours ;
+1. il lit la date et les colonnes (`signs`) de l’index publié, et s’arrête là s’il a moins de 30 jours et toutes ses colonnes ;
 2. sinon il fabrique l’index, en une tentative par jour et par branche au plus : un échec qui dure ne retélécharge pas l’export à chaque fusion.
    Un export coupé, où une colonne manque ou s’est vidée, ou qui donnerait moins de 90 % des produits de l’index précédent est refusé : celui-ci reste.
    Si la tentative du jour a déjà eu lieu, l’exécution s’arrête avec un avertissement : un index à refaire n’est pas passé sous silence ;
@@ -44,13 +48,23 @@ poste avec `node scripts/off-index.mjs build <export .csv.gz> <dossier>`.
 
 | Fichier | Contenu |
 |---|---|
-| `index.json` | format `v`, date `built`, source, licence, et pour chaque morceau son nom, son premier code `from`, son nombre de produits et son poids |
+| `index.json` | format `v`, date `built`, colonnes `signs`, source, licence, et pour chaque morceau son nom, son premier code `from`, son nombre de produits et son poids |
 | `p/<n>-<empreinte>.json` | un seizième des produits, dans l’ordre des codes ; le nom contient le début du SHA-256 du contenu |
 | `LICENCE.txt` | mention à garder avec les fichiers |
 
 Dans un morceau, chaque colonne a une entrée par produit : `e` les codes (13 chiffres, écrits comme des écarts), `c` et `l` la liste de
 catégories et celle de labels (une position dans `lists`, dont les éléments sont des positions dans `tags`), `s` le Nutri-Score, `n` le groupe NOVA et `g` la note
-environnementale (`A` pour A+), en un caractère. `-` veut dire inconnu. Changer cette forme demande d’augmenter `OFF_FORMAT` dans `public/app/off-format.js`, que le script (`FORMAT`), la préparation du site et les pages partagent :
+environnementale (`A` pour A+), en un caractère. `-` veut dire inconnu. La composition a les siennes, décrites dans `public/app/off-format.js` :
+
+| Colonne | Contenu |
+|---|---|
+| `u`, `o`, `f` | sucres, sel et matières grasses pour 100 g, par paliers : de 0,5 g en 0,5 g jusqu’à 10 g, puis plus larges (0,1 g pour le sel jusqu’à 3 g). Toujours le palier au-dessus : un produit ne passe jamais pour en contenir moins qu’il n’en a |
+| `a` | nombre d’additifs, 9 au plus |
+| `p` | huile de palme : `y` ou `n`. « Peut en contenir » vaut `y` |
+| `w` | régime : `v` végan, `g` végétarien et pas végan, `m` végétarien et peut-être végan, `n` ni l’un ni l’autre |
+
+**Ajouter une colonne ne change pas le format** : une page d’avant ne la lit pas, et une page de maintenant qui ne la trouve pas ne sait rien de
+ce qu’elle dit. `signs` nomme les colonnes présentes : il suffit qu’il en manque une pour que l’index soit refait à la fusion suivante. Changer le reste de cette forme demande d’augmenter `OFF_FORMAT` dans `public/app/off-format.js`, que le script (`FORMAT`), la préparation du site et les pages partagent :
 l’index est refait à la fusion sous un autre nom, et le site de l’autre branche garde le sien.
 
 ## Sur le site
@@ -69,8 +83,8 @@ l’index est refait à la fusion sous un autre nom, et le site de l’autre bra
 - **Ni copie hors ligne, ni version.** `scripts/site-files.mjs` laisse `off/` hors de la liste du service worker et hors de l’empreinte du site :
   un nouvel index ne fait pas proposer « Une nouvelle version est disponible », et le navigateur ne le recopie pas à chaque version.
   `public/sw.js` n’a pas changé : il ne supprime que ses propres copies, nommées par leur version.
-- **Sur l’appareil.** `public/app/off.js` garde l’index entier dans un cache à lui (`price-checker-off`, Cache API) : environ 5 Mo à
-  télécharger la première fois, 17 Mo une fois déballés. `index.json` est demandé au réseau à la première lecture après l’ouverture du site ; sans réponse, l’index gardé sert.
+- **Sur l’appareil.** `public/app/off.js` garde l’index entier dans un cache à lui (`price-checker-off`, Cache API) : environ 7 Mo à
+  télécharger la première fois, 20 Mo une fois déballés. `index.json` est demandé au réseau à la première lecture après l’ouverture du site ; sans réponse, l’index gardé sert.
   Un nouvel index ne remplace l’ancien qu’une fois tous ses morceaux arrivés, puis les anciens morceaux sont supprimés ; un téléchargement interrompu
   reprend où il s’était arrêté. Un morceau disparu parce que le site a été déployé entre-temps fait relire `index.json`, une fois.
   Là où le navigateur ne laisse rien garder (certaines fenêtres privées, stockage plein), l’ancien index sert encore s’il est là ; sinon seuls les

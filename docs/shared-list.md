@@ -12,7 +12,7 @@ pris arrivent chez les autres en direct. L’issue de départ est la [#42](https
 
 ## Ce qui est partagé
 
-- **Partagé :** les articles (nom, autres mots, quantité, place), les produits retenus, choisis ou proposés par le site (nom, marque,
+- **Partagé :** les articles (nom, autres mots, quantité, [réglages](shopping-list.md#personnaliser), place), les produits retenus, choisis ou proposés par le site (nom, marque,
   emballage, dix au plus par article), leur dernier prix dans chaque magasin choisi avec sa date et le lien vers la page du produit,
   les magasins choisis (nom et adresse, ou commune livrée), et ce qui est pris.
 - **Jamais partagé :** l’adresse ou la commune tapée pour chercher les magasins, ni la distance de chacun, qui pourraient dire où l’on
@@ -48,6 +48,9 @@ est à envoyer : il n’y a pas de file d’attente à tenir, et le travail hors
 - **La dernière modification gagne, champ par champ.** Deux personnes qui changent l’une le nom, l’autre la quantité, ont les deux.
 - **Une suppression l’emporte** sur une modification du même article.
 - **Un choix l’emporte sur une proposition.** Ce que le site propose sur un appareil qui cherche ne remplace pas ce que quelqu’un a choisi.
+- **Un ordre choisi place chaque produit.** Quand le visiteur a choisi l’ordre des produits proposés, le dernier appareil qui propose dit aussi pour quels
+  magasins vaut chacun.
+- **Les réglages ne comptent pas dans la taille d’un article** (12 000 caractères) : ils ont leurs propres limites. Une page d’avant laisse ainsi de côté les mêmes prix.
 - **Un prix ne fait que rajeunir.** Pour chaque produit et chaque magasin, le plus récent reste, d’où qu’il vienne.
 - **Pendant une recherche de prix**, les changements partent toutes les 5 secondes au plus, puis une fois à la fin. La page qui cherche
   reste connectée même cachée.
@@ -92,7 +95,11 @@ le nombre d’articles touchés. L’objet dort entre deux messages, sans couper
 - Deux articles du même nom sont réunis pour tous : si quelqu’un renomme le second au même moment, sans connexion, ce changement est
   perdu.
 - Hors connexion, un article ajouté à une liste qui atteint 100 articles chez les autres n’y entre pas, et disparaît ici.
-- Une page gardée hors ligne d’une version précédente ne comprend pas le lien avant sa mise à jour.
+- Une page gardée hors ligne d’une version précédente ne comprend pas le lien avant sa mise à jour. Une page d’avant les réglages d’un article
+  les ignore sans les effacer pour les autres appareils. Un ancien onglet resté ouvert dans le même navigateur, lui, les efface s’il change la liste.
+- Une page d’avant les réglages peut proposer un produit qu’ils écartent. La première page d’aujourd’hui qui le reçoit le retire, et en propose un autre
+  si elle a des prix aussi récents et que le produit a un mot banni. Elle retire aussi un produit sans code-barres dont rien ne dit la
+  composition demandée. S’il a un code-barres, il reste : un autre appareil a pu lire sa fiche. Un produit choisi à la main reste.
 - Une fois une version avec les objets durables en production, Cloudflare ne permet pas de revenir à une version d’avant par un
   simple retour arrière : il faut déployer une correction.
 - Un prix de livraison dit pour quelle commune il vaut. Celui d’une autre commune que celle du magasin partagé n’est ni envoyé, ni gardé.

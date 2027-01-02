@@ -6,7 +6,8 @@ import { UNITS, contentOf, packagesFor } from './quantity.js';
 import { areaOf, storeId } from './stores.js';
 
 /** What is counted: a line of the list, with the quantity wanted, when the visitor said one, and the products that suit it. An
- * item of the list is one. @typedef {{id: string, name: string, need?: import('./quantity.js').Need, references: readonly Reference[]}} Article */
+ * item of the list is one. @typedef {{id: string, name: string, need?: import('./quantity.js').Need, rules?: import('./rules.js').Rules,
+ * references: readonly Reference[]}} Article */
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./quantity.js').Content} Content */
 /** @typedef {import('./selection.js').Reference} Reference */
@@ -111,7 +112,8 @@ function pricesOf(article, stores) {
       }
     }
   }
-  const meant = meantBy(offers);
+  // Who asked for the lowest price first means the package that costs the least, whatever it holds.
+  const meant = article.rules?.sort?.[0] === 'price' ? null : meantBy(offers);
   for (const offer of offers) {
     const { reference, seen } = offer, cents = Math.round((seen.price ?? 0) * 100), holds = meant?.holds(offer) ?? 0;
     if (!meant) keep({ article, reference, seen, content: null, count: packs, cents: packs * cents }, seen);

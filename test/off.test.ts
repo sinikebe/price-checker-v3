@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { HELD, gramsSign, signGrams } from "../public/app/off-format.js";
 import { eanOf, nutriScore, offCode, offCounts, offReader, offSummary } from "../public/app/off.js";
 
 // Made-up products and records: none of these barcodes is taken from a real index.
@@ -86,6 +87,29 @@ describe("looking products up", () => {
     expect(off.peek(NONE)).toBe("absent");
     expect(off.peek("")).toBe("unusable");
     expect(off.peek("2012345678901")).toBe("unusable");
+  });
+
+  it("reads what a product holds and is made of, and knows nothing of it from an index without those columns", async () => {
+    const files = site(), name = "/off/p/" + LOW, signs = { u: "-9A", o: "-0-", f: "-z!", a: "-09", p: "-ny", w: "-vg" };
+    files.set(name, JSON.stringify({ ...JSON.parse(files.get(name)!), ...signs }));
+    const off = device(files).reader();
+    expect(await off.lookup([TEA, MILK, JAM, RICE])).toBe("ready");
+    expect(off.peek(TEA)).toEqual({ nutriscore: "b", nova: 1, ecoscore: "a-plus", categories: ["en:teas"], labels: [] });
+    expect(off.peek(MILK)).toMatchObject({ sugar: 4.5, salt: 0, additives: 0, palm: false, diet: "vegan" });
+    expect(off.peek(JAM)).toEqual({ nutriscore: null, nova: 4, ecoscore: null, categories: [], labels: [], sugar: 5, additives: 9, palm: true, diet: "vegetarian" });
+    expect(Object.keys(off.peek(RICE) as object)).toEqual(["nutriscore", "nova", "ecoscore", "categories", "labels"]);
+  });
+
+  it("writes a share of 100 g as the step above, so that nothing passes for holding less", () => {
+    for (const { steps } of Object.values(HELD)) {
+      expect(steps.length).toBeLessThanOrEqual(62);
+      for (const grams of [0, 0.04, 0.5, 2.96, 5, 5.01, 9.9, 29.5, 33, 99.9, 100]) {
+        const read = signGrams(gramsSign(grams, steps), steps)!;
+        expect(read).toBeGreaterThanOrEqual(grams);
+        expect(steps.filter(step => step >= grams && step < read)).toEqual([]);
+      }
+      for (const wrong of [-1, 101, NaN]) expect(gramsSign(wrong, steps)).toBe("-");
+    }
   });
 
   it("asks nothing when no product has a usable barcode", async () => {

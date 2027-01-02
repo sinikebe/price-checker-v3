@@ -8,7 +8,7 @@ import { fromEntries, replaces, searchKey, shopKey, toEntries, unused } from './
 
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./selection.js').Shown} Shown */
-/** @typedef {readonly Pick<import('./items.js').Item, 'name' | 'words'>[]} Items */
+/** @typedef {readonly Pick<import('./items.js').Item, 'name' | 'words' | 'rules'>[]} Items */
 
 /** A copy in another shape is made again rather than converted: raising the version empties what the older one kept. */
 const DATABASE = 'price-checker', VERSION = 1;

@@ -8,7 +8,9 @@ type Pick = { id: string; name: string; brand: string; quantity: string; holds?:
 /** The products kept for an article. The first version kept an array, without prices: such rows are given as they are, and no
  * array is written any more. */
 export type Picks = { chosen: boolean; list: Pick[] } | null;
-export type SharedItem = { id: string; pos: number; name: string; words: string[]; need: { amount: number; unit: string } | null;
+/** What is asked of the products of an article. The pages know what each word of it means: here it only has to have the right shape. */
+type Rules = { unnamed?: true; banned?: string[]; made?: string[]; score?: string; most?: { sugar?: number; salt?: number; fat?: number }; sort?: string[] };
+export type SharedItem = { id: string; pos: number; name: string; words: string[]; need: { amount: number; unit: string } | null; rules?: Rules;
   picks: Picks | Omit<Pick, "prices">[]; taken: string | null };
 export type SharedStore = { brand: string; channel: "drive" | "delivery"; key: string; name: string; address: string;
   identification: "store_id" | "name_address" | "delivery_area"; area: { city: string; postcode: string } | null };
@@ -120,16 +122,35 @@ function readPicks(value: unknown, before: SharedItem["picks"] | undefined): Pic
   return list && typeof chosen === "boolean" ? { chosen, list } : undefined;
 }
 
+/** Nothing when there is none, which is also what a page that does not know them sends; null when they are not right. */
+function readRules(value: unknown): Rules | undefined | null {
+  if (value === undefined || value === null) return undefined;
+  if (!record(value)) return null;
+  const { unnamed, banned, made, score, most, sort } = value, held: NonNullable<Rules["most"]> = {};
+  const texts = (list: unknown, max: number, longest: number) => list === undefined ? [] : each(list, max, one => text(one, longest, 1) ? one : null);
+  const words = texts(banned, 10, 40), kinds = texts(made, 20, 20), order = texts(sort, 10, 20);
+  if ((unnamed !== undefined && unnamed !== true) || !words || !kinds || !order || (score !== undefined && !text(score, 1, 1)) || (most !== undefined && !record(most))) return null;
+  for (const key of ["sugar", "salt", "fat"] as const) {
+    const grams = most?.[key];
+    if (finite(grams)) held[key] = grams;
+    else if (grams !== undefined) return null;
+  }
+  const rules: Rules = { ...(unnamed === true && { unnamed }), ...(words.length > 0 && { banned: words }), ...(kinds.length > 0 && { made: kinds }), ...(score !== undefined && { score }),
+    ...(Object.keys(held).length > 0 && { most: held }), ...(order.length > 0 && { sort: order }) };
+  return Object.keys(rules).length ? rules : undefined;
+}
+
 /** An article as it is kept, made again from what was sent: only the known fields, always in this order, so that two equal
  * articles are the same JSON. Null when anything is not as the contract says. `before` is the article that it replaces. */
 export function readItem(value: unknown, before?: SharedItem): SharedItem | null {
   if (!record(value)) return null;
-  const { id, pos, name, words, need, taken } = value, picks = readPicks(value.picks, before?.picks);
-  if (!text(id, 60, 1) || !finite(pos) || !text(name, 80, 2) || (taken !== null && !text(taken, 40)) || picks === undefined) return null;
+  const { id, pos, name, words, need, taken } = value, picks = readPicks(value.picks, before?.picks), rules = readRules(value.rules);
+  if (!text(id, 60, 1) || !finite(pos) || !text(name, 80, 2) || (taken !== null && !text(taken, 40)) || picks === undefined || rules === null) return null;
   if (!Array.isArray(words) || words.length > 5 || !words.every((word): word is string => text(word, 100, 2))) return null;
   if (need !== null && !(record(need) && finite(need.amount) && text(need.unit, 10))) return null;
-  const item = { id, pos, name, words: [...words], need: need && { amount: need.amount as number, unit: need.unit as string }, picks, taken };
-  return JSON.stringify(item).length <= MAX_ITEM ? item : null;
+  const item = { id, pos, name, words: [...words], need: need && { amount: need.amount as number, unit: need.unit as string }, ...(rules && { rules }), picks, taken };
+  // What is asked has its own limits, above. Counted here, it would refuse an article from a page that does not know of it.
+  return JSON.stringify({ ...item, rules: undefined }).length <= MAX_ITEM ? item : null;
 }
 
 export function readStore(value: unknown): SharedStore | null {

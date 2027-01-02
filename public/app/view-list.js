@@ -13,6 +13,7 @@ import { ignoreSecondTap } from './steps-view.js';
 import { storeId } from './stores.js';
 import { undoLine } from './undo-line.js';
 import { isShared, shareAlert, shareState, whatWaits } from './view-share.js';
+import { tune } from './view-tune.js';
 import { price as euros, some } from './words.js';
 
 /** @typedef {import('./items.js').Item} Item */
@@ -44,6 +45,12 @@ export function make(session, go, sharing) {
   const look = el('a', { className: 'plain list-look', hidden: true });
   const form = el('form', { id: 'list-form', className: 'field' }, name, el('div', {}, input, add), look);
   const undo = undoLine('list-said', () => putBack());
+  /** For the article that was just added. */
+  const tuning = el('button', { type: 'button', className: 'plain', textContent: 'Personnaliser', hidden: true });
+  let latest = '';
+  tuning.setAttribute('aria-haspopup', 'dialog');
+  undo.element.append(tuning);
+  tuning.addEventListener('click', () => tune(session, latest));
   const rows = el('ul', { className: 'stack list-rows' }), aside = el('ul', { className: 'stack' });
   const where = el('p', {}), track = el('div', { className: 'list-track', ariaHidden: 'true' });
   const progress = el('div', { className: 'list-progress', tabIndex: -1, hidden: true }, where, track, session.steps.doing);
@@ -87,6 +94,7 @@ export function make(session, go, sharing) {
   };
   /** @param {string} message @param {boolean} [undoable] */
   const say = (message, undoable = false) => {
+    tuning.hidden = true;
     if (!undoable) { session.removed = null; pasted = null; }
     undo.button.textContent = pasted ? 'Annuler l’ajout' : 'Rétablir';
     undo.say(message, undoable);
@@ -111,12 +119,13 @@ export function make(session, go, sharing) {
     }
     if (!news.length) { say(!words ? 'Écrivez au moins deux caractères.' : list.length >= MAX_ITEMS ? `La liste est limitée à ${MAX_ITEMS} articles.` : `«\u00a0${words}\u00a0» est déjà dans la liste.`); return; }
     input.value = ''; typing(); say(`«\u00a0${words}\u00a0» ajouté.`);
+    latest = news[0]?.id ?? ''; tuning.hidden = !latest;
   };
   const putBack = () => {
     const gone = session.removed, paste = pasted;
     if (paste) {
       // Not what was changed since, here or in another tab.
-      session.change(all => all.filter(item => !paste.some(({ id, name }) => id === item.id && name === item.name && !item.words.length && !item.chosen)));
+      session.change(all => all.filter(item => !paste.some(({ id, name }) => id === item.id && name === item.name && !item.words.length && !item.rules && !item.chosen)));
       say('Ajout annulé.'); input.focus();
     } else if (gone) {
       const list = session.change(all => putBackItem(all, gone.item, gone.at)), back = list.some(({ id }) => id === gone.item.id);
@@ -240,6 +249,7 @@ export function make(session, go, sharing) {
     const given = isShared(sharing) && priced > 0;
     answer.className = `${todo && !given ? 'secondary' : 'primary'} list-answer`;
     typing(); tellGone();
+    if (!items.some(({ id }) => id === latest)) tuning.hidden = true;
     // The button that was pressed may have gone: the focus goes to where the search is, then to what comes next.
     if (held instanceof HTMLElement && !held.getClientRects().length) (running ? progress : answer.getClientRects().length ? answer : title).focus({ preventScroll: true });
   };

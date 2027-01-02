@@ -2,7 +2,7 @@
 /* What all the views share: the list, the chosen stores, what was read for them, and the search under way. A search goes on
  * while the visitor moves from one view to another. Nothing is asked of a store before the visitor asks for prices. */
 import { probe } from './extension-probe.js';
-import { itemSearches, listSearches, correctItems, observeItems, propose, recodeItems, ITEMS_KEY } from './items.js';
+import { itemSearches, listSearches, correctItems, observeItems, propose, recodeItems, withoutUnfit, ITEMS_KEY } from './items.js';
 import { changeItems, savedItems } from './items-store.js';
 import { forgetSearches, keepResults, keptSearches } from './kept-results.js';
 import { itemResults, searchCount, toSearch, touchedBy } from './list-results.js';
@@ -10,7 +10,8 @@ import { leftToRead, readLabel, searchList, stepText } from './list-search.js';
 import { proposal } from './match.js';
 import { offCounts, offReader, offSummary } from './off.js';
 import { searchKey, shopKey } from './price-cache.js';
-import { codeLinks, superseded } from './selection.js';
+import { judge } from './rules.js';
+import { codeLinks, eanOfId, superseded } from './selection.js';
 import { stopLabel } from './steps.js';
 import { guidanceMode, stepsView } from './steps-view.js';
 import { STORAGE_KEY, parseSelection, storeId } from './stores.js';
@@ -78,7 +79,7 @@ export function makeSession() {
     });
   };
 
-  const reader = offReader({ downloading: () => { records = 'downloading'; steps.note('Open Food Facts\u00a0: téléchargement des fiches, environ 5\u00a0Mo.'); tell(); } });
+  const reader = offReader({ downloading: () => { records = 'downloading'; steps.note('Open Food Facts\u00a0: téléchargement des fiches, environ 7\u00a0Mo.'); tell(); } });
   /** @param {string} ean */
   const facts = ean => reader.peek(ean);
   /** Grows with each answer kept for a search, and with each lookup of records: what was worked out from them is then out of date.
@@ -113,7 +114,7 @@ export function makeSession() {
     const item = items.find(other => other.id === id);
     if (!item) return undefined;
     pastPrices();
-    const stamp = JSON.stringify([goneTurn, item.name, item.words, stores.map(storeId), itemSearches(item).map(query => turns.get(searchKey(query))), item.references.map(({ numbers }) => numbers), lookups]), before = known.get(id);
+    const stamp = JSON.stringify([goneTurn, item.name, item.words, item.rules, stores.map(storeId), itemSearches(item).map(query => turns.get(searchKey(query))), item.references.map(({ numbers }) => numbers), lookups]), before = known.get(id);
     if (before?.stamp === stamp) return before.found;
     const { searches, shown } = resultsOf(item), { doubt, count } = proposal(item, shown, facts);
     const found = shown.length ? { count, doubt, products: shown.reduce((sum, { result }) => sum + result.items.length, 0), answered: shown.filter(({ read }) => read === searches).length } : undefined;
@@ -144,17 +145,33 @@ export function makeSession() {
     const ids = new Set(proposed.filter(([, references]) => references.length).map(([id]) => id));
     save(all => followed(proposed.reduce((list, [id, references]) => propose(list, id, references), first(all)), ids));
   };
+  /** Whether one of these products is not what the visitor asks for, by what is known here.
+   * @param {Item['rules']} rules @param {Item['references']} references */
+  const unfit = (rules, references) => { const says = judge(rules); return references.some(one => says([one], facts(eanOfId(one.id))) === 'out'); };
+  /** Whether what the stores showed here for an article is as recent as the prices of these products. @param {Item} item @param {Item['references']} references */
+  const upToDate = (item, references) => {
+    const read = new Map(resultsOf(item).shown.map(({ store, result }) => [storeId(store), Date.parse(result.observedAt)]));
+    return references.every(({ prices }) => prices.every(({ store, at }) => (read.get(store) ?? 0) >= Date.parse(at)));
+  };
   /** @param {string} key @returns {(item: Item) => boolean} Whether an article makes this search. */
   const making = key => item => itemSearches(item).some(query => searchKey(query) === key);
 
+  /** How many lookups of records are under way, and the searches whose articles wait for them. @type {Set<string>} */
+  const awaited = new Set();
+  let looking = 0;
   /** Looks up what Open Food Facts says of these products. @param {readonly Shown[]} shown @param {string} [key] The search whose
    * articles are then proposed something again: this page got its answer, or needs it now. */
   const enrich = (shown, key) => {
     const wanting = reader.wanting(shown.flatMap(({ result }) => result.items.map(offer => offer.ean)));
-    if (!wanting.length) return;
+    // Records already asked for, by a view that proposes nothing: this search waits for them too.
+    if (!wanting.length) { if (key !== undefined && looking) awaited.add(key); return; }
+    looking++;
     void reader.lookup(wanting).then(answer => {
-      records = answer; lookups++;
-      if (key !== undefined && answer === 'ready') settle(making(key));
+      records = answer; lookups++; looking--;
+      // Those that wait are proposed something once, when nothing is asked for any more: a long search has many lookups.
+      const keys = [...(key === undefined ? [] : [key]), ...(looking ? [] : awaited)];
+      if (!looking) awaited.clear();
+      if (keys.length && answer === 'ready') settle(item => keys.some(key => making(key)(item)));
       count(); tell();
     });
   };
@@ -358,8 +375,8 @@ export function makeSession() {
       const touched = new Set(items.filter(({ id, references }) => references.length && JSON.stringify(references) !== JSON.stringify(before.get(id)?.references)).map(({ id }) => id));
       if (followed(items, touched) !== items) save(list => followed(list, touched));
       refusal = '';
-      // What is searched for an article changed, or the visitor has no choice of their own any more: it is proposed something.
-      const ids = new Set(items.filter(item => { const old = before.get(item.id); return !old || JSON.stringify([old.name, old.words]) !== JSON.stringify([item.name, item.words]) || (old.chosen && !item.chosen); }).map(({ id }) => id));
+      // What is searched for an article, or asked of its products, changed, or the visitor has no choice of their own any more: it is proposed something.
+      const ids = new Set(items.filter(item => { const old = before.get(item.id); return !old || JSON.stringify([old.name, old.words, old.rules]) !== JSON.stringify([item.name, item.words, item.rules]) || (old.chosen && !item.chosen); }).map(({ id }) => id));
       tell();
       if (ids.size) { offer(item => ids.has(item.id)); void recall().then(() => { offer(item => ids.has(item.id) && !item.references.length); tell(); }); }
       return items;
@@ -368,12 +385,23 @@ export function makeSession() {
      * another device found. `next` are the stores of the list, when they changed too.
      * @param {(items: readonly Item[]) => readonly Item[]} change @param {readonly Store[]} [next] @returns {readonly Item[]} */
     take(change, next) {
-      const before = new Set(items.map(({ id }) => id));
+      const before = new Map(items.map(item => [item.id, item]));
       save(change); refusal = '';
       // A store that this device has already stays as it is here, with how far it is.
       const known = next?.map(store => stores.find(other => storeId(other) === storeId(store)) ?? store);
       if (known && chosen(known)) try { localStorage.setItem(STORAGE_KEY, JSON.stringify(known)); } catch { refused = true; }
       tell();
+      // Who asked for something else of the products may not know that one does not suit: this page then finds another, if it knows more. Never
+      // from prices older than those that came. With the same rules, only a page of before them proposes what is banned. What the records
+      // say is not asked then: two pages that do not have the same ones would answer each other without end.
+      const asked = new Set(items.filter(item => {
+        const { id, chosen, rules, references } = item, old = before.get(id);
+        return !!old && !chosen && (JSON.stringify(rules) !== JSON.stringify(old.rules) ? !references.length || unfit(rules, references) : unfit({ banned: rules?.banned ?? [] }, references))
+          && upToDate(item, [...references, ...old.references]);
+      }).map(({ id }) => id));
+      if (asked.size) offer(item => asked.has(item.id));
+      // Otherwise what does not suit only goes: a product less never brings an answer.
+      if (withoutUnfit(items, before, facts) !== items) { save(list => withoutUnfit(list, before, facts)); tell(); }
       const bare = new Set(items.filter(item => !before.has(item.id) && !item.references.length).map(({ id }) => id));
       if (bare.size) void recall().then(() => { offer(item => bare.has(item.id) && !item.references.length); tell(); });
       return items;

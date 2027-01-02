@@ -42,7 +42,7 @@ const backToList = () => el('a', { className: 'plain where-back', href: '/' }, e
 export function make(session, go, sharing) {
   const title = el('h1', { tabIndex: -1 }), lead = el('p', { className: 'lead' }), said = el('p', {});
   said.setAttribute('role', 'status');
-  const about = el('dl', { className: 'share-about' }, el('dt', { textContent: 'Partagé' }), el('dd', { textContent: 'Les articles, les quantités, les produits retenus avec leurs prix, vos magasins et ce qui est pris.' }),
+  const about = el('dl', { className: 'share-about' }, el('dt', { textContent: 'Partagé' }), el('dd', { textContent: 'Les articles et leurs réglages (mots bannis, composition voulue et ses limites, ordre des produits), les quantités, les produits retenus avec leurs prix, vos magasins et ce qui est pris.' }),
     el('dt', { textContent: 'Jamais partagé' }), el('dd', { textContent: 'L’adresse que vous tapez pour chercher vos magasins.' }));
   const kept = el('p', { className: 'hint', textContent: 'Vos magasins, et votre commune s’ils livrent, montrent à peu près où vous habitez\u00a0: ne donnez le lien qu’à des proches. La liste est gardée sur le serveur de Price Checker, qui peut la lire, et effacée après 90 jours sans usage.' });
   const field = el('input', { id: 'share-link', type: 'text', readOnly: true }), link = el('div', { className: 'field' }, el('label', { htmlFor: field.id, textContent: 'Lien de la liste' }), field);

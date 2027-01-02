@@ -39,13 +39,13 @@ L’écran d’un article (`/#article=<identifiant>`, `public/app/view-article.j
 (`public/app/view-prices.js`) montrent les mêmes lignes, faites par `public/app/product-list.js`. Le second n’a pas de cases.
 Rien n’est demandé à un magasin à l’ouverture d’un article.
 
-- **Tout ce que ses recherches ont trouvé**, réuni : son nom et ses autres mots (`itemResults`, dans
+- **Tout ce que ses recherches ont trouvé**, réuni : son nom, sauf s’il est décoché, et ses autres mots (`itemResults`, dans
   `public/app/list-results.js`). Chaque produit n’est là qu’une fois par magasin, tel qu’il a été vu en dernier.
 - **Un produit, une ligne.** Un produit que plusieurs magasins montrent n’est là qu’une fois, avec tous ses prix. C’est
   [son identité](#produits-gardés) qui décide, jamais un nom, un prix ou un EAN possible. Le regroupement est dans
   `public/app/by-product.js`.
-- **L’ordre** : les produits qui vont à l’article, du moins cher au plus cher au kilo, au litre ou à la pièce ; puis les moins
-  sûrs ; puis, repliés, ceux qui ne lui ressemblent pas. Voir [quel produit pour un article](matching.md). Le prix au kilo est
+- **L’ordre** : celui que le visiteur a demandé, sinon les produits qui vont à l’article, du moins cher au plus cher au kilo, au litre ou à la pièce ; puis les moins
+  sûrs ; puis, repliés, ceux qui ne lui ressemblent pas et ceux que ses réglages écartent. Voir [quel produit pour un article](matching.md). Le prix au kilo est
   celui qu’écrit le magasin, jamais un calcul.
 - **Sur la ligne** : le nom, la marque, l’emballage, le prix au kilo le plus bas, le Nutri-Score quand la fiche le connaît.
   Dessous, le prix de chaque magasin, du moins cher au plus cher.
@@ -61,7 +61,8 @@ Rien n’est demandé à un magasin à l’ouverture d’un article.
   fin. La page se recale sur ce que le visiteur touche, sur ce qui a le focus, sinon sur ce qu’il lit en haut.
 - **Au-dessus des produits** : où en est la recherche, les magasins qui n’ont pas donné tous leurs prix, et « Chercher les prix
   manquants » ou « Mettre à jour les prix » quand il reste quelque chose à chercher aujourd’hui.
-- **Dessous** : « Autres mots », pour ajouter une recherche à l’article ; « Renommer » ; « Retirer de ma liste ».
+- **Sous le titre** : [« Personnaliser »](shopping-list.md#personnaliser), avec ce qui est réglé en une ligne.
+- **Dessous** : « Renommer » ; « Retirer de ma liste ».
 - **Rien trouvé.** L’écran propose d’essayer un autre mot, ou de garder l’article sans prix.
 
 ## Résultats gardés

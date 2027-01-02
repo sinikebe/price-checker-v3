@@ -184,6 +184,9 @@ export function codeLinks(shown, references = []) {
   return links;
 }
 
+/** The EAN of a product that is known by one, as the shops write it, otherwise empty. @param {string} id */
+export const eanOfId = id => (id.startsWith('ean:') ? id.slice('ean:'.length).replace(/^(?:0{6}(?=\d{8}$)|0(?=\d{13}$))/, '') : '');
+
 /** The offers of one store, each with its EAN when a link gives it. An EAN that another product of them has already is a doubt, and
  * so are possible EANs without this one.
  * @param {string} brand @param {readonly Offer[]} offers @param {ReadonlyMap<string, string>} links @returns {Offer[]} */
@@ -193,7 +196,7 @@ export function withCodes(brand, offers, links) {
     const id = offer.ean ? '' : links.get(shopNumber(brand, offer));
     if (!id || (offer.ean_options.length && !offer.ean_options.some(ean => `ean:${ean.padStart(14, '0')}` === id)) || (taken.get(id) ?? offer.reference) !== offer.reference) return offer;
     taken.set(id, offer.reference);
-    return { ...offer, ean_options: [], ean: id.slice('ean:'.length).replace(/^(?:0{6}(?=\d{8}$)|0(?=\d{13}$))/, '') };
+    return { ...offer, ean_options: [], ean: eanOfId(id) };
   });
 }
 

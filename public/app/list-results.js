@@ -45,7 +45,7 @@ export function grouped(queries, max) {
 /**
  * What a search of the list asks for: store after store, every search of the list that was not read there today, in groups of
  * `max` at most (`grouped`). A store with nothing left is not there. A search that stopped goes on where it was this way.
- * @param {readonly Pick<Item, 'name' | 'words'>[]} list @param {readonly Store[]} stores @param {Kept} kept @param {number} max @param {number} [now]
+ * @param {readonly Pick<Item, 'name' | 'words' | 'rules'>[]} list @param {readonly Store[]} stores @param {Kept} kept @param {number} max @param {number} [now]
  * @returns {ToSearch[]}
  */
 export function toSearch(list, stores, kept, max, now = Date.now()) {
@@ -63,7 +63,7 @@ export const searchCount = plan => plan.reduce((sum, { groups }) => sum + groups
  * with a product: its number is in the answer, or in the one that the answer replaces. One without: its searches showed such a
  * number, and the answer changed what is past (`moved`).
  * @param {Kept} kept @param {readonly (Shown | undefined)[]} answers @param {boolean} moved
- * @returns {(item: Pick<Item, 'name' | 'words' | 'references'>) => boolean} */
+ * @returns {(item: Pick<Item, 'name' | 'words' | 'rules' | 'references'>) => boolean} */
 export function touchedBy(kept, answers, moved) {
   /** @param {Shown} shown */
   const own = ({ store, result }) => result.items.map(offer => referenceId(store.brand, offer)).filter(shopOwn);
@@ -77,7 +77,7 @@ export function touchedBy(kept, answers, moved) {
  * of the searches then of the site. It goes to `byProduct` and to the results view as the results of one search do.
  * A store is there once one search of the item was read in it, at any date; `read` is under `searches` when some were not.
  * A product that a store shows without its EAN has it when `links` knows it: by default, from these searches and the item itself.
- * @param {Pick<Item, 'name' | 'words'> & Partial<Pick<Item, 'references'>>} item @param {readonly Store[]} stores @param {Kept} kept
+ * @param {Pick<Item, 'name' | 'words' | 'rules'> & Partial<Pick<Item, 'references'>>} item @param {readonly Store[]} stores @param {Kept} kept
  * What a store numbers itself and gave to another product since is not there.
  * @param {ReadonlyMap<string, string>} [known] From `codeLinks`. @param {ReadonlySet<import('./products.js').Offer>} [past] From
  * `superseded`: by default, from these searches.

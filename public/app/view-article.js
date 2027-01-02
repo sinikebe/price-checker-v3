@@ -1,14 +1,17 @@
 // @ts-check
 /* One article of the list: the products that suit it, cheapest first, to tick. What the site proposes is ticked already; the first
- * tick of the visitor makes it their choice. The quantity wanted, other words to try and the name are changed here too. */
-import { el, place } from './dom.js';
-import { MAX_NAME, MAX_WORDS, addWord, choose, itemName, itemWord, named, removeItem, removeWord, renameItem, setHolds, setNeed } from './items.js';
-import { CHOICES, CHOICE_NAME, PER, arrange, asReferences, following, needFields, referenceLine, renamed, typedNeed } from './product-line.js';
+ * tick of the visitor makes it their choice. The quantity wanted and the name are changed here too; the words to try and what is asked of
+ * the products, in a window (view-tune.js). */
+import { el } from './dom.js';
+import { MAX_NAME, MAX_WORDS, addWord, choose, itemName, itemWord, named, removeItem, renameItem, setHolds, setNeed } from './items.js';
+import { CHOICES, CHOICE_NAME, PER, arrange, asReferences, following, isPlaced, needFields, nowhere, referenceLine, renamed, typedNeed } from './product-line.js';
 import { WHY, columnsOf, credit, found, onWidth, productList, progress, roomy, searching, steady, unanswered, write } from './product-list.js';
 import { amountLabel, contentOf, toAsk, typedAmount } from './quantity.js';
+import { judge, rulesLabel, sortLabel } from './rules.js';
 import { MAX_REFERENCES, keyOf } from './selection.js';
 import { ignoreSecondTap } from './steps-view.js';
 import { pricesGiven } from './view-share.js';
+import { tune } from './view-tune.js';
 import { some } from './words.js';
 
 /** @typedef {import('./items.js').Item} Item */
@@ -76,7 +79,7 @@ export function make(session, go, sharing) {
   let id = '';
   /** @type {import('./product-line.js').Placed | null} */
   let placed = null;
-  let sorting = '', enriched = '', refusal = '', said = '', renaming = false, opened = false;
+  let sorting = '', asked = '', enriched = '', refusal = '', said = '', renaming = false;
   /** The unit the visitor typed the quantity in, and what the field was last filled with. @type {Choice | undefined} */
   let chosen;
   let filled = '';
@@ -104,12 +107,12 @@ export function make(session, go, sharing) {
   const told = role(el('p', { className: 'hint' }), 'status');
   const list = productList({ tick: (line, box) => tick(line.id, box) });
 
-  const wordsTitle = el('summary', {}), wordList = el('ul', { className: 'article-words' }), word = el('input', { id: 'article-word', type: 'text', maxLength: 100, autocomplete: 'off', enterKeyHint: 'search' });
-  const wordLabel = el('label', { htmlFor: word.id }), wordAdd = el('button', { type: 'submit', className: 'secondary', textContent: 'Chercher ce mot' });
-  const wordSaid = role(el('p', { className: 'hint', id: 'article-word-said' }), 'status');
-  const wordForm = el('form', { id: 'article-word-form', className: 'field' }, wordLabel, el('div', {}, word, wordAdd), wordSaid);
-  const words = el('details', { className: 'article-fold' }, wordsTitle, wordList, wordForm);
-  role(wordList, 'list');
+  /** The way to the window, and what was asked there. */
+  const tuning = el('button', { type: 'button', className: 'secondary', textContent: 'Personnaliser' }), tuned = el('p', { className: 'hint' }), tuner = el('div', { className: 'article-tune' }, tuning, tuned);
+  tuning.setAttribute('aria-haspopup', 'dialog');
+
+  const word = el('input', { id: 'article-word', type: 'text', maxLength: 100, autocomplete: 'off', enterKeyHint: 'search' }), wordSaid = role(el('p', { className: 'hint', id: 'article-word-said' }), 'status');
+  const wordForm = el('form', { id: 'article-word-form', className: 'field', hidden: true }, el('label', { htmlFor: word.id, textContent: 'Essayer un autre mot' }), el('div', {}, word), wordSaid);
   word.setAttribute('aria-describedby', wordSaid.id);
 
   const rename = el('button', { type: 'button', className: 'plain', textContent: 'Renommer' }), remove = el('button', { type: 'button', className: 'plain', textContent: 'Retirer de ma liste' });
@@ -120,7 +123,7 @@ export function make(session, go, sharing) {
   name.setAttribute('aria-describedby', nameSaid.id);
   const tools = el('div', { className: 'article-tools' }, rename, remove);
   const source = credit();
-  const element = el('div', { className: 'article-view' }, back, title, top, need, told, list.element, words, tools, nameForm, source);
+  const element = el('div', { className: 'article-view' }, back, title, top, need, tuner, told, list.element, wordForm, tools, nameForm, source);
 
   const next = el('a', { className: 'primary' }), search = el('button', { type: 'button', className: 'primary', textContent: 'Chercher les prix' });
   const tryWord = el('button', { type: 'submit', className: 'primary', textContent: 'Chercher ce mot' }), stores = el('a', { className: 'primary', href: '#magasins', textContent: 'Choisir mes magasins' });
@@ -222,28 +225,7 @@ export function make(session, go, sharing) {
     sayWord(session.running ? `«\u00a0${tried}\u00a0» ajouté. Il sera cherché à la prochaine recherche.` : `«\u00a0${tried}\u00a0» ajouté.`);
     if (!session.running) void ask(changed);
   });
-  /** @param {Item} item */
-  const drawWords = item => {
-    const lines = new Map([...wordList.children].map(line => [/** @type {HTMLElement} */ (line).dataset.word, /** @type {HTMLElement} */ (line)]));
-    place(wordList, item.words.map(text => {
-      const known = lines.get(text);
-      if (known) return known;
-      const out = el('button', { type: 'button', className: 'plain', textContent: 'Retirer' }), line = el('li', {}, el('span', { textContent: text }), out);
-      out.setAttribute('aria-label', `Retirer le mot «\u00a0${text}\u00a0»`);
-      line.dataset.word = text;
-      out.addEventListener('click', () => {
-        const at = [...wordList.children].indexOf(line);
-        session.change(items => removeWord(items, id, text));
-        sayWord(`«\u00a0${text}\u00a0» retiré.`);
-        // To the word that takes its place, or to the field.
-        queueMicrotask(() => /** @type {HTMLElement} */ (wordList.children[at]?.querySelector('button') ?? (wordForm.hidden ? wordsTitle : word)).focus());
-      });
-      return line;
-    }));
-    wordList.hidden = !item.words.length;
-    wordForm.hidden = item.words.length >= MAX_WORDS;
-    write(wordsTitle, item.words.length ? `Autres mots (${item.words.length})` : 'Autres mots');
-  };
+  tuning.addEventListener('click', () => { if (current()) tune(session, id, { search: item => { title.focus({ preventScroll: true }); void ask(item); } }); });
 
   // The name.
   /** @param {boolean} open */
@@ -299,18 +281,20 @@ export function make(session, go, sharing) {
 
   const draw = () => {
     const item = current(), columns = !!document.querySelector('main[data-columns]');
-    for (const node of [need, told, list.element, words, tools]) node.hidden = !item;
+    for (const node of [need, tuner, told, list.element, tools]) node.hidden = !item;
     if (!item) {
       // Somebody who shares the list took it out: the focus does not stay on what goes away.
       if (title.textContent !== 'Article retiré' && (element.contains(document.activeElement) || bar.contains(document.activeElement))) title.focus({ preventScroll: true });
       write(title, 'Article retiré'); write(lead, 'Cet article n’est plus dans votre liste.'); write(state, ''); lead.hidden = false;
-      accept.hidden = missing.hidden = source.hidden = next.hidden = search.hidden = tryWord.hidden = stores.hidden = true; naming(false);
+      wordForm.hidden = accept.hidden = missing.hidden = source.hidden = next.hidden = search.hidden = tryWord.hidden = stores.hidden = true; naming(false);
       home.hidden = false; home.className = 'primary'; write(home, 'Revenir à ma liste');
       return;
     }
     now = found(session, item);
     const { shown, unit: by, names, lines, keys } = now, busy = searching(session, item), products = lines.size;
     // What the visitor ticked and no store shows now is still theirs: it stays, as it was last seen.
+    const says = judge(item.rules), held = new Set(item.references.map(tickOf));
+    for (const [key, reference] of remembered) if (!held.has(key) && says([reference], undefined) === 'out') remembered.delete(key);
     for (const reference of item.references) remembered.set(tickOf(reference), reference);
     const on = new Set([...now.products.values()].map(product => product.key)), ids = new Set(item.references.map(tickOf));
     // On screen under the number of a retailer, and named by its EAN since then: it is the same product, in the same place.
@@ -320,8 +304,11 @@ export function make(session, go, sharing) {
     if (placed && coded.size) placed = renamed(placed, coded);
     const kept = [...remembered.values()].filter(reference => !on.has(tickOf(reference))).map(reference => referenceLine(reference, names, by));
     const all = new Map([...lines, ...kept.map(line => /** @type {const} */ ([line.key, line]))]);
-    const frozen = busy && !!placed && placed.top.length + placed.rest.length + placed.away.length > 0;
-    const order = JSON.stringify([keys, kept.map(line => line.key), frozen]);
+    const frozen = busy && isPlaced(placed);
+    // Other rules, another order: what stood first has no right to stay.
+    const rules = JSON.stringify(item.rules ?? null);
+    if (rules !== asked) { asked = rules; placed = null; }
+    const order = JSON.stringify([rules, keys, kept.map(line => line.key), frozen]);
     if (order !== sorting) {
       sorting = order;
       placed = arrange(placed, { ...keys, kept: kept.map(line => line.key) }, new Set([...all.values()].filter(line => ids.has(line.id)).map(line => line.key)), frozen);
@@ -333,6 +320,8 @@ export function make(session, go, sharing) {
     const unread = !shown.length, nothing = !unread && !products && !busy, noStores = !session.stores.length;
     write(lead, noStores ? 'Choisissez vos magasins pour voir les prix.' : unread ? (!session.recalled || busy ? '' : item.references.length ? 'Derniers prix connus.' : pricesGiven(session, sharing) ? 'Pas encore de prix ici. Si un autre appareil l’a déjà cherché, le produit est peut-être à choisir là-bas.' : 'Les prix ne sont pas encore cherchés.')
       : nothing ? `Rien trouvé dans ${some(shown.length, 'magasin')}.` : !products ? ''
+      : !keys.main.length && !keys.more.length && keys.out.length ? 'Vos réglages écartent tous les produits trouvés.'
+      : item.rules?.sort ? `Dans votre ordre\u00a0: ${sortLabel(item.rules.sort)}. Cochez tout ce qui vous va.`
       : `Du moins cher ${by ? `${PER[by]} ` : ''}au plus cher. Cochez tout ce qui vous va.`);
     const failed = unanswered(session), full = ids.size >= MAX_REFERENCES ? `${MAX_REFERENCES} produits cochés\u00a0: c’est le plus possible.` : '';
     write(state, busy ? `${progress(session)}${products ? ' Vous pouvez déjà cocher.' : ''}` : [refusal, failed].filter(Boolean).join(' '));
@@ -344,17 +333,14 @@ export function make(session, go, sharing) {
 
     if (!need.contains(document.activeElement) && amount.value === filled) fill(item);
     const stand = columnsOf(session, shown, kept);
-    list.show({ lines: all, placed: placed ?? { top: [], rest: [], away: [] }, columns: stand, table: roomy(element, stand),
+    list.show({ lines: all, placed: placed ?? nowhere(), columns: stand, table: roomy(element, stand),
       ticked: ids, proposed: !item.chosen, name: item.name, under: asking(item, ids, all) });
 
-    drawWords(item);
+    // What is asked of the products: the words, then the rest. The order is said above them.
+    write(tuned, [item.words.length ? `${item.rules?.unnamed ? 'Cherché' : 'Cherché aussi'}\u00a0: ${item.words.join(', ')}` : '', rulesLabel(item.rules)].filter(Boolean).join(' · '));
     // Nothing found: the way out is another word, and it is there without being looked for.
-    if (nothing && !opened) words.open = true;
-    opened = nothing;
-    write(wordLabel, nothing ? 'Essayer un autre mot' : 'Ajouter un mot à chercher aussi');
-    word.placeholder = nothing ? '' : 'Par exemple une marque';
-    const trying = nothing && !wordForm.hidden;
-    wordAdd.hidden = trying;
+    const trying = nothing && item.words.length < MAX_WORDS;
+    wordForm.hidden = !trying;
     if (trying && !wordSaid.textContent) write(wordSaid, 'Les autres articles ne changent pas.');
     source.hidden = ![...all.values()].some(line => line.score);
 
@@ -378,9 +364,9 @@ export function make(session, go, sharing) {
     title: () => current()?.name ?? 'Article retiré',
     open(param) {
       leave();
-      id = param; placed = null; sorting = enriched = refusal = said = ''; chosen = undefined; opened = false; now = null;
+      id = param; placed = null; sorting = enriched = refusal = said = ''; chosen = undefined; now = null;
       remembered.clear(); questions = new Map(); list.fold(); naming(false);
-      words.open = false; word.value = ''; sayWord(''); sayNeed(''); write(nameSaid, '');
+      word.value = ''; sayWord(''); sayNeed(''); write(nameSaid, '');
       const item = current();
       if (item) fill(item);
       const main = watched ? null : element.closest('main');

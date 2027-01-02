@@ -67,6 +67,11 @@ describe('the basket in one store', () => {
     expect(basketTotals([article('Pain', [reference([seen(a, 1.15)], 'environ 500 g')], need)], [a])[0]).toMatchObject({ cents: 345, about: false, missing: [] });
     expect(basketTotals([article('Pain', [reference([seen(a, null)])], need)], [a])[0]?.missing[0]?.why).toBe('unavailable');
   });
+  it('counts one package of the cheapest in each store for who asked for the lowest price', () => {
+    const small = reference([seen(a, 1.25), seen(b, 1.25)], '500 g'), large = reference([seen(a, 2)], '1 kg'), cheap = { ...article('Pâtes', [small, large]), rules: { sort: ['price' as const, 'unit' as const] } };
+    expect(basketTotals([cheap], [a, b]).map(total => [total.lines[0]?.reference.id, total.lines[0]?.count, total.cents])).toEqual([[small.id, 1, 125], [small.id, 1, 125]]);
+    expect(basketTotals([{ ...cheap, rules: { sort: ['unit' as const, 'price' as const] } }], [a])[0]?.cents).toBe(200);
+  });
   it('says how many packages a weight takes', () => {
     expect(basketTotals([article('Mayonnaise', [reference([seen(a, 1.25)], '470 g')], { amount: 1000, unit: 'g' })], [a])[0]?.lines[0]).toMatchObject({ count: 3, cents: 375 });
     expect(basketTotals([article('Mayonnaise', [reference([seen(a, 1.25)], '470 g')])], [a])[0]?.lines[0]?.count).toBe(1);
