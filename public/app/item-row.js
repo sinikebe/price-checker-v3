@@ -9,8 +9,9 @@ import { basketTotals, better } from './totals.js';
 /** @typedef {import('./items.js').Item} Item */
 /** @typedef {import('./stores.js').Store} Store */
 /** @typedef {import('./totals.js').Line} Line */
-/** Where a search is. `queries` are those it makes, `now` the one being read, as a cache names them.
- * @typedef {{shop: number, shops: number, store: Store | null, query: string, search: number, searches: number, queries: ReadonlySet<string>, now: string}} Running */
+/** Where a search is: how many of its stores are done, and those being searched, one for each retailer at most. `queries` are those it makes, `now` the ones
+ * being read, as a cache names them.
+ * @typedef {{shops: number, done: number, active: readonly Store[], queries: ReadonlySet<string>, now: ReadonlySet<string>}} Running */
 /** What the site found for an article: how many products suit it, among how many, and whether it could not tell which to propose.
  * @typedef {{count: number, products: number, doubt: boolean, answered: number}} Found */
 /** `priced` has a price; `choose` waits for the visitor; `none` found nothing; `searching` and `waiting` are in the search under way;
@@ -18,6 +19,14 @@ import { basketTotals, better } from './totals.js';
  * says what a package holds; `unit` is sold in another unit than the quantity wanted, `unavailable` is not on sale.
  * @typedef {'priced' | 'choose' | 'none' | 'searching' | 'waiting' | 'new' | 'elsewhere' | 'content' | 'unit' | 'unavailable'} State */
 /** @typedef {{state: State, need: string, product: string, proposed: boolean, packs: number, count: number, cents: number | null, store: Store | null, at: string}} Row */
+
+/** Where a search is, in a few words; empty before the first store. @param {Running} running @param {(store: Store) => string} nameOf */
+export function searchPlace({ shops, done, active }, nameOf) {
+  const [only] = active;
+  if (active.length === 1) return `Magasin ${done + 1} sur ${shops}\u00a0: ${nameOf(only)}`;
+  const over = `${done} ${active.length ? '' : done > 1 ? 'magasins ' : 'magasin '}fini${done > 1 ? 's' : ''} sur ${shops}`;
+  return active.length ? `${active.length} magasins en cours, ${over}` : done ? over : '';
+}
 
 /** Where an article costs the least, as « Où acheter » counts it.
  * @param {Item} item @param {readonly Store[]} stores @returns {{store: Store, line: Line} | null} */
@@ -47,7 +56,7 @@ export function rowOf(item, { stores, found, running }) {
   const row = state => ({ state, need, product: best?.line.reference.name ?? '', proposed: !item.chosen && !!best, packs: best?.line.count ?? 0, count: known?.count ?? 0,
     cents: best?.line.cents ?? null, store: best?.store ?? null, at: best?.line.seen.at ?? '' });
   if (best) return row('priced');
-  if (running && asked.includes(running.now)) return row('searching');
+  if (running && asked.some(key => running.now.has(key))) return row('searching');
   // What the visitor chose is never asked for again as if nothing were chosen.
   const why = item.references.length && !asked.length ? uncounted(item, stores) : 'elsewhere';
   if (item.references.length && !asked.length && (item.chosen || why !== 'elsewhere')) return row(why);

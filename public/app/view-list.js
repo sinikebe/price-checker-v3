@@ -2,7 +2,7 @@
 /* « Ma liste »: what the visitor buys, one line each, with the price found for it. The search of the whole list starts here, and its
  * prices come in their lines. */
 import { el, place } from './dom.js';
-import { rowOf } from './item-row.js';
+import { rowOf, searchPlace } from './item-row.js';
 import { MAX_ITEMS, MAX_NAME, addItem, itemName, pastedLines, putBackItem } from './items.js';
 import { searchError } from './product-search.js';
 import { age } from './price-age.js';
@@ -216,10 +216,10 @@ export function make(session, go, sharing) {
 
     // The search: which store, out of how many, and what waits for the visitor.
     progress.hidden = !running; stop.hidden = !running;
-    const at = !running ? '' : running.store ? `Magasin ${running.shop} sur ${running.shops}\u00a0: ${names.get(storeId(running.store))?.name ?? running.store.name}` : 'Connexion à l’extension…';
+    const at = !running ? '' : searchPlace(running, store => names.get(storeId(store))?.name ?? store.name) || 'Connexion à l’extension…';
     if (where.textContent !== at) where.textContent = at;
     if (running && track.children.length !== running.shops) track.replaceChildren(...Array.from({ length: running.shops }, () => el('span', {})));
-    [...track.children].forEach((part, at) => part.toggleAttribute('data-done', !!running && at < running.shop - 1));
+    [...track.children].forEach((part, at) => part.toggleAttribute('data-done', !!running && at < running.done));
     const missing = running ? [] : stores.filter(store => reasons.has(storeId(store)));
     failed = new Map(missing.map(store => [storeId(store), keep(failed, storeId(store), JSON.stringify([store.name, reasons.get(storeId(store))]), () => {
       const again = el('button', { type: 'button', className: 'secondary', textContent: 'Réessayer', ariaLabel: `Réessayer ${store.name}` });

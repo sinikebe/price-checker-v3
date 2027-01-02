@@ -71,7 +71,7 @@ Choix faits jusqu'ici :
 | `public/app/totals.js` | Prix de la liste dans chaque magasin choisi et articles non comptés ; sans interface, donc testable seul |
 | `public/app/split.js` | Liste répartie entre les magasins cochés et économie de chacun ; sans interface, donc testable seul |
 | `public/app/list-results.js` | Ce qui reste à chercher par magasin et résultats réunis d'un article ; sans interface, donc testable seul |
-| `public/app/list-search.js` | Recherche d'une liste, magasin après magasin ; sans interface, donc testable seul |
+| `public/app/list-search.js` | Recherche d'une liste, une file par enseigne ; sans interface, donc testable seul |
 | `public/app/kept-results.js`, `public/app/price-cache.js` | Résultats des recherches gardés sur l'appareil (IndexedDB) |
 | `public/app/by-product.js` | Résultats réunis produit par produit, tri au kilo, au litre ou à la pièce ; sans interface |
 | `public/app/selection.js` | Identité d'un produit et prix vus pour lui, sans interface |

@@ -6,6 +6,7 @@
 import { columnNames } from './by-product.js';
 import { el, place } from './dom.js';
 import { freshness } from './freshness.js';
+import { searchPlace } from './item-row.js';
 import { itemSearches } from './items.js';
 import { sorted } from './match.js';
 import { searchKey } from './price-cache.js';
@@ -51,8 +52,8 @@ export function searching(session, item) {
 /** Where the search is, in one sentence. @param {Session} session */
 export function progress(session) {
   const { running, stores } = session;
-  if (!running?.store) return 'Recherche en cours…';
-  return `Recherche en cours\u00a0: magasin ${running.shop} sur ${running.shops}, ${storeNames(stores).get(storeId(running.store)) ?? running.store.name}.`;
+  const place = running ? searchPlace(running, store => storeNames(stores).get(storeId(store)) ?? store.name) : '';
+  return place ? `Recherche en cours. ${place}.` : 'Recherche en cours…';
 }
 
 /** The stores that did not give all their prices at the last search, in one sentence. @param {Session} session */

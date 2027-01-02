@@ -2,8 +2,8 @@
 // Public handshake contract only; no retailer implementation or automatic requests.
 import { locatorTargets, searchTargets } from './retailers.js';
 /** @typedef {{version: string, revision: string, search: string[], stores: string[], targets: import('./retailers.js').LocatorTarget[], searchTargets?: import('./retailers.js').SearchTarget[],
- * guidance?: true, batch?: number, manualCache?: true}} ExtensionInfo Guidance: it says its steps, and lets the visitor act instead of it. Batch: how many
- * searches it takes at once for one store. */
+ * guidance?: true, batch?: number, manualCache?: true, parallel?: true, allPages?: true}} ExtensionInfo Guidance: it says its steps, and lets the visitor act instead of it. Batch: how many
+ * searches it takes at once for one store. Parallel: it searches several retailers at the same time, one store each. AllPages: it reads the next pages of the results too. */
 const BRANDS = /** @type {Record<string, string>} */ ({
   carrefour: 'Carrefour', auchan: 'Auchan', intermarche: 'Intermarché', coursesu: 'U', chronodrive: 'Chronodrive',
 });
@@ -45,7 +45,8 @@ export function parsePong(value, id) {
   if (!search || !stores) return null;
   return { version: value.version, revision: value.revision, search, stores, targets: locatorTargets(value.store_locator), searchTargets: searchTargets(value.search),
     ...(guides(value.guidance) ? { guidance: true } : {}), ...(batch(value.search) ? { batch: batch(value.search) } : {}),
-    ...(record(value.search) && value.search.manual_cache === 1 ? { manualCache: true } : {}) };
+    ...(record(value.search) && value.search.manual_cache === 1 ? { manualCache: true } : {}),
+    ...(record(value.search) && value.search.parallel === 1 ? { parallel: true } : {}), ...(record(value.search) && value.search.all_pages === 1 ? { allPages: true } : {}) };
 }
 
 /** @typedef {'connected' | 'compatible' | 'different-package' | 'multiple' | 'incompatible' | 'absent' | 'wrong-site' | 'error'} ProbeState */

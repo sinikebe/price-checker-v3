@@ -66,11 +66,11 @@ function request(win, extension, store, asked, signal, timeout, guide, read) {
         if (m.type === 'search-part') steps.leave(reason); else fail(reason);
       }
     };
-    const steps=follow(win,envelope,timeout,fail,guide);
+    const steps=follow(win,envelope,timeout,fail,guide,extension.allPages);
     win.addEventListener('message',receive);signal.addEventListener('abort',cancel,{once:true});
     const selection = target.selection === 'session' ? {storeHint:'session'} : {storeHint:store.key,channel:store.channel,
       store:{name:store.name,address:store.address,...(store.delivery_area ? {delivery_area:store.delivery_area} : {})}};
-    try {win.postMessage({...envelope,type:'search',adapter:store.brand,...asked,...selection,...(guide ? {guidance:guide.mode} : {})},win.location.origin);} catch {fail('extension_stopped');}
+    try {win.postMessage({...envelope,type:'search',adapter:store.brand,...asked,...(extension.allPages ? {all_pages:true} : {}),...selection,...(guide ? {guidance:guide.mode} : {})},win.location.origin);} catch {fail('extension_stopped');}
   });
 }
 /** @param {import('./extension-probe.js').ProbeHost} win @param {import('./extension-probe.js').ExtensionInfo} extension
