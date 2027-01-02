@@ -89,7 +89,8 @@ Bio, sans gluten, sans lactose, origine protégée, Label Rouge et fabriqué en 
 fiche sans le label écarte le produit : du riz que personne n’a étiqueté « sans gluten » est écarté, même s’il n’en contient pas. Il
 reste consultable.
 
-**L’ordre demandé** remplace celui du prix au kilo, dans les évidents et dans les moins sûrs. Ce qui n’est pas connu passe en dernier. Le
+**L’ordre demandé** remplace celui du prix au kilo, dans les évidents et dans les moins sûrs. Ce qui n’est pas connu passe en dernier. À égalité,
+le prix au kilo, au litre ou à la pièce départage, puis le prix à payer, à l’écran comme dans la proposition. Le
 site propose alors le premier produit sûr de chaque magasin dans cet ordre, et ce produit n’y est compté que pour les magasins où il vient en premier.
 
 **Un nouveau réglage** retire aussitôt ce que le site proposait s’il ne convient plus, ou si rien ne dit qu’il convient encore, même quand

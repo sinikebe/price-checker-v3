@@ -7,7 +7,7 @@ import { byProduct, byUnitPrice } from './by-product.js';
 import { itemSearches } from './items.js';
 import { eanOf } from './off.js';
 import { unitPrice } from './quantity.js';
-import { comparing, judge, measures, placeable, sortUnit } from './rules.js';
+import { judge, measures, ordering, placeable, sortUnit } from './rules.js';
 import { addReference, observe } from './selection.js';
 import { storeId } from './stores.js';
 import { same, wordsOf } from './words-of.js';
@@ -167,8 +167,8 @@ function answerOf(product, facts) { const ean = eanOf(product); return facts ? (
 /**
  * @param {Wanted} item @param {readonly Shown[]} shown @param {Facts} [facts]
  * @returns {{main: Product[], more: Product[], away: Product[], out: Product[], unit: Unit | null, usual: Unit | null, units: Unit[], unknown: Set<Product>, safe: Set<Product>,
- *   split: boolean}} `safe` are the products that may be proposed; `split` says that the records tell more of the products they compare
- * apart than together.
+ *   compare: ReturnType<typeof ordering>, split: boolean}} `compare` is the order of the products; `safe` are those that may be proposed;
+ * `split` says that the records tell more of the products they compare apart than together.
  */
 function sort(item, shown, facts) {
   const searches = itemSearches(item), alternatives = searches.map(asked).filter(({ words }) => words.length);
@@ -216,13 +216,13 @@ function sort(item, shown, facts) {
   const plain = asked(searches[0] ?? '').words.length === 1;
   const safe = new Set(best < 4 ? [] : kept.filter(one => !(plain && TURNS.has(one.next) && !written.has(one.next)) && (sure.includes(one) || (!(recorded && one.answer === 'absent') && ordinary(one))))
     .map(({ product }) => product));
-  const { products: main, units: [usual = null] } = byUnitPrice(kept.map(({ product }) => product)), sort = item.rules?.sort;
+  const { products: main, units: priced } = byUnitPrice(kept.map(({ product }) => product)), [usual = null] = priced, sort = item.rules?.sort, compare = ordering(sort ?? [], priced);
   const more = found.filter(({ product, sure }) => sure > 0 && (sure < best || apart.has(product) || unknown.has(product))).map(({ product }) => product);
   if (sort) {
-    const known = new Map([...main, ...more].map(product => [product, measures(product.sales, answerOf(product, facts))])), compare = comparing(sort, usual);
+    const known = new Map([...main, ...more].map(product => [product, measures(product.sales, answerOf(product, facts))]));
     for (const group of [main, more]) group.sort((a, b) => compare(/** @type {import('./rules.js').Measures} */ (known.get(a)), /** @type {import('./rules.js').Measures} */ (known.get(b))));
   }
-  return { main, more, away: found.filter(({ sure }) => !sure).map(({ product }) => product), out, unit: sortUnit(item.rules, usual), usual,
+  return { main, more, away: found.filter(({ sure }) => !sure).map(({ product }) => product), out, unit: sortUnit(item.rules, usual), usual, compare,
     units: byUnitPrice([...main, ...more]).units, unknown, safe, split: like.filter(one => other.has(one)).length * 2 > like.length };
 }
 
@@ -263,14 +263,14 @@ function worth({ offer }, unit) {
  * @param {number} [now] @returns {{references: Reference[], doubt: boolean, count: number}}
  */
 export function proposal(item, shown, facts, now = Date.now()) {
-  const { main, unit, usual, safe, split } = sort(item, shown, facts), count = main.length, order = item.rules?.sort;
+  const { main, unit, usual, compare, safe, split } = sort(item, shown, facts), count = main.length, order = item.rules?.sort;
   if (!safe.size || split) return { references: [], doubt: true, count };
-  /** `by` is null without a price to compare, `measured` is for the order that the visitor asked for.
+  /** `by` is null without a price to compare, `measured` is what places it.
    * @typedef {{sale: Sale, by: number | null, id: string, key: string, measured: import('./rules.js').Measures}} Candidate */
-  const compare = comparing(order ?? [], usual), known = placeable(order ?? [], usual);
+  const known = placeable(order ?? [], usual);
   /** The one that costs the least for a unit, then to pay, then a fixed rule: the order of the stores never decides.
    * @param {Candidate} a @param {Candidate} b */
-  const cheaper = (a, b) => compare(a.measured, b.measured) || (a.by ?? 0) - (b.by ?? 0) || (a.sale.offer.price ?? 0) - (b.sale.offer.price ?? 0) || (a.key < b.key ? -1 : Number(a.key > b.key));
+  const cheaper = (a, b) => compare(a.measured, b.measured) || (a.key < b.key ? -1 : Number(a.key > b.key));
   let unsettled = false;
   const stores = shown.map(({ store }) => {
     const all = main.flatMap(product => product.sales.filter(sale => sale.store === store).slice(-1).map(sale => ({ sale, product })));

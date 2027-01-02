@@ -168,6 +168,21 @@ export function setRules(items, id, rules, facts) {
   });
 }
 
+/** The list where these articles are not proposed any more what is known not to suit them: a page of before the rules may have proposed it.
+ * What the visitor chose stays. @param {readonly Item[]} items @param {ReadonlySet<string>} ids
+ * @param {(ean: string) => import('./off.js').Answer | undefined} [facts] @returns {readonly Item[]} */
+export function withoutUnfit(items, ids, facts) {
+  let any = false;
+  const next = items.map(item => {
+    if (!ids.has(item.id) || item.chosen || !item.rules) return item;
+    const says = judge(item.rules), references = item.references.filter(one => says([one], facts?.(eanOfId(one.id))) !== 'out');
+    if (references.length === item.references.length) return item;
+    any = true;
+    return { ...item, references };
+  });
+  return any ? next : items;
+}
+
 /** When an article was taken, or nothing: too long ago, unreadable, or later than tomorrow, a clock that was wrong. The clock of
  * another device may be a little ahead. @param {unknown} at @param {number} [now] @returns {string | null} */
 export function readTaken(at, now = Date.now()) {

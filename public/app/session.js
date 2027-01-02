@@ -2,7 +2,7 @@
 /* What all the views share: the list, the chosen stores, what was read for them, and the search under way. A search goes on
  * while the visitor moves from one view to another. Nothing is asked of a store before the visitor asks for prices. */
 import { probe } from './extension-probe.js';
-import { itemSearches, listSearches, correctItems, observeItems, propose, recodeItems, ITEMS_KEY } from './items.js';
+import { itemSearches, listSearches, correctItems, observeItems, propose, recodeItems, withoutUnfit, ITEMS_KEY } from './items.js';
 import { changeItems, savedItems } from './items-store.js';
 import { forgetSearches, keepResults, keptSearches } from './kept-results.js';
 import { itemResults, searchCount, toSearch, touchedBy } from './list-results.js';
@@ -391,14 +391,19 @@ export function makeSession() {
       const known = next?.map(store => stores.find(other => storeId(other) === storeId(store)) ?? store);
       if (known && chosen(known)) try { localStorage.setItem(STORAGE_KEY, JSON.stringify(known)); } catch { refused = true; }
       tell();
-      const bare = new Set(items.filter(item => !before.has(item.id) && !item.references.length).map(({ id }) => id));
       // Who asked for something else of the products may not know that one does not suit: this page then finds another, if it knows more. Never
-      // from prices older than those that came.
+      // from prices older than those that came. With the same rules, only a page of before them proposes what is banned. What the records
+      // say is not asked then: two pages that do not have the same ones would answer each other without end.
       const asked = new Set(items.filter(item => {
         const { id, chosen, rules, references } = item, old = before.get(id);
-        return !!old && !chosen && JSON.stringify(rules) !== JSON.stringify(old.rules) && (!references.length || unfit(rules, references)) && upToDate(item, [...references, ...old.references]);
+        return !!old && !chosen && (JSON.stringify(rules) !== JSON.stringify(old.rules) ? !references.length || unfit(rules, references) : unfit({ banned: rules?.banned ?? [] }, references))
+          && upToDate(item, [...references, ...old.references]);
       }).map(({ id }) => id));
       if (asked.size) offer(item => asked.has(item.id));
+      // Otherwise what does not suit only goes: a product less never brings an answer.
+      const came = new Set(items.filter(({ id, rules, references }) => { const old = before.get(id); return JSON.stringify([rules, references]) !== JSON.stringify([old?.rules, old?.references]); }).map(({ id }) => id));
+      if (withoutUnfit(items, came, facts) !== items) { save(list => withoutUnfit(list, came, facts)); tell(); }
+      const bare = new Set(items.filter(item => !before.has(item.id) && !item.references.length).map(({ id }) => id));
       if (bare.size) void recall().then(() => { offer(item => bare.has(item.id) && !item.references.length); tell(); });
       return items;
     },

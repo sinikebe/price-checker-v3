@@ -97,6 +97,8 @@ le nombre d’articles touchés. L’objet dort entre deux messages, sans couper
 - Hors connexion, un article ajouté à une liste qui atteint 100 articles chez les autres n’y entre pas, et disparaît ici.
 - Une page gardée hors ligne d’une version précédente ne comprend pas le lien avant sa mise à jour. Une page d’avant les réglages d’un article
   les ignore sans les effacer pour les autres appareils. Un ancien onglet resté ouvert dans le même navigateur, lui, les efface s’il change la liste.
+- Une page d’avant les réglages peut proposer un produit qu’ils écartent. La première page d’aujourd’hui qui le reçoit le retire, et en propose un autre
+  si elle a des prix aussi récents et que le produit a un mot banni. Un produit choisi à la main reste.
 - Une fois une version avec les objets durables en production, Cloudflare ne permet pas de revenir à une version d’avant par un
   simple retour arrière : il faut déployer une correction.
 - Un prix de livraison dit pour quelle commune il vaut. Celui d’une autre commune que celle du magasin partagé n’est ni envoyé, ni gardé.

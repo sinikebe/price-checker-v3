@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { byProduct } from '../public/app/by-product.js';
-import { ITEMS_KEY, MAX_ITEMS, MAX_NAME, MAX_WORDS, addItem, addWord, choose, correctItems, itemName, itemSearches, itemWord, listSearches, migrate, named, observeItems, pastedLines, propose, putBackItem, recodeItems, readItems, removeItem, removeWord, renameItem, setHolds, setNeed, setRules, wanted, writeItems, TAKEN_MS, readTaken, setTaken } from '../public/app/items.js';
+import { ITEMS_KEY, MAX_ITEMS, MAX_NAME, MAX_WORDS, addItem, addWord, choose, correctItems, itemName, itemSearches, itemWord, listSearches, migrate, named, observeItems, pastedLines, propose, putBackItem, recodeItems, readItems, removeItem, removeWord, renameItem, setHolds, setNeed, setRules, wanted, withoutUnfit, writeItems, TAKEN_MS, readTaken, setTaken } from '../public/app/items.js';
 import type { Item } from '../public/app/items.js';
 import { changeItems, savedItems } from '../public/app/items-store.js';
 import { grouped, itemResults, readToday, searchCount, toSearch } from '../public/app/list-results.js';
@@ -101,6 +101,15 @@ describe('what is asked of the products of an item', () => {
     const quail = { ...reference('ean:1'), name: 'Œufs de caille' }, hen = { ...reference('ean:2'), name: 'Œufs frais' }, proposed = propose(list('Œufs'), 'id-0', [quail, hen]);
     expect(setRules(proposed, 'id-0', { banned: ['caille'] })[0]!.references).toEqual([hen]);
     expect(setRules(choose(proposed, 'id-0', [quail]), 'id-0', { banned: ['caille'] })[0]!.references).toEqual([quail]);
+  });
+  it('takes away what came from another page and is known not to suit, never a choice, nor what nobody knows', () => {
+    const quail = { ...reference('ean:1'), name: 'Œufs de caille' }, hen = { ...reference('ean:2'), name: 'Œufs frais' }, ids = new Set(['id-0']);
+    const ruled = setRules(list('Œufs'), 'id-0', { banned: ['caille'] }), came = propose(ruled, 'id-0', [quail, hen]);
+    expect(withoutUnfit(came, ids)[0]!.references).toEqual([hen]);
+    expect(withoutUnfit(came, new Set())).toBe(came);
+    const chosen = choose(ruled, 'id-0', [quail]), unknown = propose(setRules(list('Œufs'), 'id-0', { most: { sugar: 5 } }), 'id-0', [hen]);
+    expect(withoutUnfit(chosen, ids)).toBe(chosen);
+    expect(withoutUnfit(unknown, ids, () => 'absent')).toBe(unknown);
   });
   it('takes away what was proposed when nobody knows if it suits what is asked from now on, until something else is', () => {
     const bare = reference('auchan:C1'), coded = reference(`ean:0${A}`), proposed = propose(list('Yaourt'), 'id-0', [bare, coded]);

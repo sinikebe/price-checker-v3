@@ -396,6 +396,16 @@ describe('what the visitor asks besides', () => {
     expect(first(rules, shown, facts).map(([name]) => name)).toEqual(['Yaourt nature']);
     expect(first({ sort: ['unit:piece', 'unit'] }, shown, facts).map(([name]) => name)).toEqual(['Yaourt entier']);
   });
+  it('settles what the order leaves equal as the screen does: a product without the usual unit comes after the others', () => {
+    const shown = [show(u, kg('Yaourt nature', 1, 2), kg('Yaourt brassé', 1.5, 3), offer('Yaourt entier', { price: 1, unit_price_label: '1 € la pièce' }))];
+    const facts = told({ 'Yaourt nature': { nutriscore: 'a' }, 'Yaourt brassé': { nutriscore: 'a' }, 'Yaourt entier': { nutriscore: 'a' } }), rules: Rules = { sort: ['score'] };
+    expect(names(sorted({ name: 'yaourt', words: [], rules }, shown, facts).main)).toEqual(['Yaourt nature', 'Yaourt brassé', 'Yaourt entier']);
+    expect(first(rules, shown, facts).map(([name]) => name)).toEqual(['Yaourt nature']);
+    // Without any price for a unit, the one that costs the least comes first in both.
+    const bare = [show(u, offer('Yaourt nature', { price: 3, unit_price_label: '' }), offer('Yaourt brassé', { price: 2, unit_price_label: '' }), offer('Yaourt entier', { price: 4, unit_price_label: '' }))];
+    expect(names(sorted({ name: 'yaourt', words: [], rules }, bare, facts).main)[0]).toBe('Yaourt brassé');
+    expect(first(rules, bare, facts).map(([name]) => name)).toEqual(['Yaourt brassé']);
+  });
   it('proposes for each store the first one of its own, with the price of that store alone', () => {
     const both = { ean: ean('Yaourt nature') }, facts = told({ 'Yaourt nature': { nutriscore: 'b' }, 'Yaourt brassé': { nutriscore: 'a' }, 'Yaourt entier': { nutriscore: 'b' } });
     // The store that has the better one has the other too, for less: that is not what it is asked for there.

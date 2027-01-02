@@ -148,6 +148,16 @@ export function comparing(sort, usual) {
     return 0;
   };
 }
+/** The order of the products, on screen as in what the site proposes: the one that the visitor asked for, then the price in the first of `units`
+ * that one of the two has, the one without it last, then the price to pay. @param {readonly Sort[]} sort
+ * @param {readonly Unit[]} units The most frequent first. @returns {(a: Measures, b: Measures) => number} */
+export function ordering(sort, units) {
+  const asked = comparing(sort, units[0] ?? null), toPay = comparing(['price'], null);
+  return (a, b) => {
+    const unit = units.find(unit => a.units.has(unit) || b.units.has(unit));
+    return asked(a, b) || (unit ? comparing([`unit:${unit}`], null)(a, b) : 0) || toPay(a, b);
+  };
+}
 /** Whether something of this order is known of a product. @param {readonly Sort[]} sort @param {Unit | null} usual */
 export function placeable(sort, usual) {
   /** @type {Measures} */
