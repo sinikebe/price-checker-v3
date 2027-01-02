@@ -103,18 +103,20 @@ describe('what is asked of the products of an item', () => {
     expect(setRules(choose(proposed, 'id-0', [quail]), 'id-0', { banned: ['caille'] })[0]!.references).toEqual([quail]);
   });
   it('takes away what came from another page and is known not to suit, never a choice, nor what another device may know', () => {
-    const quail = { ...reference('ean:1'), name: 'Œufs de caille' }, hen = { ...reference('ean:2'), name: 'Œufs frais' }, ids = new Set(['id-0']);
+    const quail = { ...reference('ean:1'), name: 'Œufs de caille' }, hen = { ...reference('ean:2'), name: 'Œufs frais' }, none = new Map();
     const ruled = setRules(list('Œufs'), 'id-0', { banned: ['caille'] }), came = propose(ruled, 'id-0', [quail, hen]);
-    expect(withoutUnfit(came, ids)[0]!.references).toEqual([hen]);
-    expect(withoutUnfit(came, new Set())).toBe(came);
+    expect(withoutUnfit(came, none)[0]!.references).toEqual([hen]);
+    expect(withoutUnfit(came, new Map([['id-0', structuredClone(came[0]!)]]))).toBe(came);
     const chosen = choose(ruled, 'id-0', [quail]), limited = setRules(list('Œufs'), 'id-0', { most: { sugar: 5 } }), unknown = propose(limited, 'id-0', [hen]);
-    expect(withoutUnfit(chosen, ids)).toBe(chosen);
-    expect(withoutUnfit(unknown, ids, () => 'absent')).toBe(unknown);
+    expect(withoutUnfit(chosen, none)).toBe(chosen);
+    expect(withoutUnfit(unknown, none, () => 'absent')).toBe(unknown);
     // Without a barcode nobody can look it up: only its name may tell.
     const own = { ...reference('auchan:C1'), name: 'Œufs' }, bio = { ...reference('auchan:C2'), name: 'Œufs bio' }, picked = choose(limited, 'id-0', [own]);
-    expect(withoutUnfit(propose(limited, 'id-0', [own, hen]), ids, () => 'absent')[0]!.references).toEqual([hen]);
-    expect(withoutUnfit(picked, ids)).toBe(picked);
-    expect(withoutUnfit(propose(setRules(list('Œufs'), 'id-0', { made: ['bio'] }), 'id-0', [own, bio]), ids)[0]!.references).toEqual([bio]);
+    expect(withoutUnfit(propose(limited, 'id-0', [own, hen]), none, () => 'absent')[0]!.references).toEqual([hen]);
+    expect(withoutUnfit(picked, none)).toBe(picked);
+    // The same product at the same price, once the choice is undone elsewhere.
+    expect(withoutUnfit([{ ...picked[0]!, chosen: false }], new Map([['id-0', picked[0]!]]))[0]!.references).toEqual([]);
+    expect(withoutUnfit(propose(setRules(list('Œufs'), 'id-0', { made: ['bio'] }), 'id-0', [own, bio]), none)[0]!.references).toEqual([bio]);
   });
   it('takes away what was proposed when nobody knows if it suits what is asked from now on, until something else is', () => {
     const bare = reference('auchan:C1'), coded = reference(`ean:0${A}`), proposed = propose(list('Yaourt'), 'id-0', [bare, coded]);

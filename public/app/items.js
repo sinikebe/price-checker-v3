@@ -168,15 +168,24 @@ export function setRules(items, id, rules, facts) {
   });
 }
 
-/** The list where these articles are not proposed any more what is known not to suit them: a page of before the rules may have proposed it.
- * Without a barcode, no device can tell more than this one: what its name does not say goes too. With one, another device may know it.
- * What the visitor chose stays. @param {readonly Item[]} items @param {ReadonlySet<string>} ids
- * @param {(ean: string) => import('./off.js').Answer | undefined} [facts] @returns {readonly Item[]} */
-export function withoutUnfit(items, ids, facts) {
+/** Whether a product that another page proposed may stay. Without a barcode, no device can tell more than this one: what its name does not
+ * say is a no. With one, another device may know it. @param {ReturnType<typeof judge>} says @param {Reference} one
+ * @param {((ean: string) => import('./off.js').Answer | undefined) | undefined} facts */
+function mayStay(says, one, facts) {
+  const ean = eanOfId(one.id);
+  return ean ? says([one], facts?.(ean)) !== 'out' : says([one], 'unusable') === 'fits';
+}
+
+/** The list where the articles that changed since `before` are not proposed any more what does not suit them: a page of before the rules may
+ * have proposed it. What the visitor chose stays, until it is only proposed. @param {readonly Item[]} items
+ * @param {ReadonlyMap<string, Item>} before @param {(ean: string) => import('./off.js').Answer | undefined} [facts] @returns {readonly Item[]} */
+export function withoutUnfit(items, before, facts) {
+  /** @param {Item | undefined} item */
+  const told = item => JSON.stringify([item?.rules, item?.references, item?.chosen]);
   let any = false;
   const next = items.map(item => {
-    if (!ids.has(item.id) || item.chosen || !item.rules) return item;
-    const says = judge(item.rules), references = item.references.filter(one => { const ean = eanOfId(one.id), said = says([one], ean ? facts?.(ean) : 'unusable'); return said === 'fits' || (said === 'unknown' && !!ean); });
+    if (item.chosen || !item.rules || told(item) === told(before.get(item.id))) return item;
+    const says = judge(item.rules), references = item.references.filter(one => mayStay(says, one, facts));
     if (references.length === item.references.length) return item;
     any = true;
     return { ...item, references };

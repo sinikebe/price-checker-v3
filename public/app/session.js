@@ -401,8 +401,7 @@ export function makeSession() {
       }).map(({ id }) => id));
       if (asked.size) offer(item => asked.has(item.id));
       // Otherwise what does not suit only goes: a product less never brings an answer.
-      const came = new Set(items.filter(({ id, rules, references }) => { const old = before.get(id); return JSON.stringify([rules, references]) !== JSON.stringify([old?.rules, old?.references]); }).map(({ id }) => id));
-      if (withoutUnfit(items, came, facts) !== items) { save(list => withoutUnfit(list, came, facts)); tell(); }
+      if (withoutUnfit(items, before, facts) !== items) { save(list => withoutUnfit(list, before, facts)); tell(); }
       const bare = new Set(items.filter(item => !before.has(item.id) && !item.references.length).map(({ id }) => id));
       if (bare.size) void recall().then(() => { offer(item => bare.has(item.id) && !item.references.length); tell(); });
       return items;
